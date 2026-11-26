@@ -268,7 +268,7 @@ and a package's from its restore. See [IDEs](https://asmfoundation.github.io/Asm
 
 ## Development
 
-Only the .NET SDK (10 or later) is needed:
+Only the .NET SDK (10 or 11, both supported) is needed:
 
 ```sh
 dotnet run toolchain/fetch.cs -- --rid win-x64                 # or win-arm64, linux-x64, linux-arm64, osx-arm64: stages the tools

@@ -109,6 +109,17 @@ public sealed class SdkUnderTest : IAsyncLifetime
             _environment[name] = null;
         }
 
+        // ASMSDK_TEST_MSBUILD_LOGGING_ARGS, when set, reaches every command as MSBUILD_LOGGING_ARGS
+        // (MSBuild 18 of the .NET 11 SDK; it takes -bl and -check only), which the scrub above
+        // would otherwise remove: "-bl:<folder>/{}.binlog" records a binary log of every build of
+        // the run, {} a unique name per build (measured), and the coverage report reads the
+        // targets, tasks and diagnostics in them. Unset, nothing changes.
+        string? loggingArguments = Environment.GetEnvironmentVariable("ASMSDK_TEST_MSBUILD_LOGGING_ARGS");
+        if (!string.IsNullOrEmpty(loggingArguments))
+        {
+            _environment["MSBUILD_LOGGING_ARGS"] = loggingArguments;
+        }
+
         _environment["NUGET_PACKAGES"] = Path.Combine(Repo.Artifacts, "test-nuget");
         _environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         _environment["DOTNET_NOLOGO"] = "1";

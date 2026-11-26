@@ -28,8 +28,11 @@ build the same things by hand.
 
 ## What you need
 
-- **The .NET SDK.** AsmSdk's own CI uses .NET 10. `.slnx` solutions need the .NET 9.0.200
-  SDK or later.
+- **The .NET 10 or .NET 11 SDK.** AsmSdk supports both, every .NET 10 band included: its CI
+  builds and tests with SDK 10.0.4xx and 11.0.100, and the test suite has also been run with
+  10.0.101. A few CLI features depend on the band (`dotnet run -e` through wasmtime, WSL and
+  Docker from 10.0.300 on; `dotnet watch` needs `--no-hot-reload` before 10.0.300): see
+  [The dotnet CLI](dotnet-cli.md).
 - **A build machine with a bundled toolchain:** Windows (x64 or Arm64), Linux (x64 or ARM64,
   glibc) or an Apple silicon Mac. For anything else, see
   [supported build machines](../toolchain/index.md#supported-build-machines).

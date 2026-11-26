@@ -127,6 +127,12 @@ Each SDK release names the one it was tested with.
   warning switches by NASM name; `CliGraph` the static graph with `-isolate` (build, rebuild,
   clean, `-o`, a program's and an app's publish). The scenario format gained a step's `cwd`,
   `missing` files, and the `{os}`, `{arch}` and `{otherarch}` placeholders.
+- **Test harness: `ASMSDK_TEST_MSBUILD_LOGGING_ARGS`.** When it is set, every command the tests
+  run gets it as `MSBUILD_LOGGING_ARGS`, which the harness otherwise clears with the other
+  `MSBUILD*` variables. That variable belongs to MSBuild 18 (the .NET 11 SDK), which accepts only
+  `-bl` and `-check` in it. `-bl:<folder>/{}.binlog` writes a binary log of every build in a run,
+  each under its own name. The test coverage report of 2026-11-26 read the targets, tasks and
+  diagnostics from those logs. Unset, nothing changes.
 
 ### Fixed
 
@@ -195,6 +201,11 @@ Each SDK release names the one it was tested with.
     bit. It also checks the kept swarm and the newcomers on the ring, the density each frame
     adds, the way back to 120,000, and six commands that are no count. `swarm.wasm` is 2.8 KB
     (it was 2.5).
+- **The supported .NET SDKs are stated: .NET 10, every band, and .NET 11** (the owner's decision
+  of 2026-11-26). The "What you need" section of Getting started now says so and names the CLI
+  features that depend on the band. It used to say only that CI used .NET 10, which was no
+  longer true: the Arm64 runners build with 11.0.100. The README's Development section now reads
+  "10 or 11, both supported" instead of "10 or later".
 
 ## [0.4.0] — 2026-11-26
 
