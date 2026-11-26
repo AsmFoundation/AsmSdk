@@ -25,6 +25,7 @@ namespace AsmSdk.Tests;
 /// no prefix map. A Release build with DebugSymbols=true does too.
 /// </para>
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class ReproducibleBuildTests(SdkUnderTest sdk)
 {
     /// <summary>

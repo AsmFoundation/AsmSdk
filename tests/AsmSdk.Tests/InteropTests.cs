@@ -24,6 +24,7 @@ namespace AsmSdk.Tests;
 /// 2026-11-20 could not tell an emulator fault from a real one).
 /// </remarks>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class InteropTests(SdkUnderTest sdk)
 {
     /// <summary>The tour's program project.</summary>

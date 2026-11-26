@@ -13,6 +13,7 @@ namespace AsmSdk.Tests;
 /// Examples pages state about them is checked here.
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class ExampleTests(SdkUnderTest sdk)
 {
     /// <summary>

@@ -16,6 +16,7 @@ namespace AsmSdk.Tests;
 /// order does not matter: the include test ends with a rebuild, so the tree is up to date after
 /// it too. The option test builds tests/projects/RidNone in Debug, which no other test builds.
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class IncrementalBuildTests(SdkUnderTest sdk)
 {
     /// <summary>

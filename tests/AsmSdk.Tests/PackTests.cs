@@ -9,6 +9,7 @@ namespace AsmSdk.Tests;
 /// repository pins the version being tested.
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class PackTests(SdkUnderTest sdk)
 {
     /// <summary>

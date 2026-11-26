@@ -18,6 +18,7 @@ namespace AsmSdk.Tests;
 /// here. The design-time builds replay the targets and properties Rider's MSBuild host uses, and
 /// for the C# bindings also Visual Studio's (DesignTimeCompilation says how the two differ).
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class IdeIntegrationTests(SdkUnderTest sdk)
 {
     /// <summary>A tool command line at normal verbosity (assemble, link or archive): IncrementalBuildTests' pattern.</summary>

@@ -17,6 +17,7 @@ namespace AsmSdk.Tests;
 /// program compiled against the header calls the real library and reads back every kind of struct
 /// field. Elsewhere that test skips with the reason; the others run everywhere.
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class CHeaderTests(SdkUnderTest sdk)
 {
     /// <summary>

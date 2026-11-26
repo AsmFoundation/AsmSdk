@@ -18,6 +18,7 @@ namespace AsmSdk.Tests;
 /// folder), so each CI machine proves its own platform's calling convention: Windows x64 passes
 /// arguments in rcx/rdx/r8, System V in rdi/rsi/rdx, ARM64 in x0-x2.
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class BindingsTests(SdkUnderTest sdk)
 {
     /// <summary>

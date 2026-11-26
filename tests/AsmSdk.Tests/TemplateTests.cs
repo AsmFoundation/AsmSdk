@@ -20,6 +20,7 @@ namespace AsmSdk.Tests;
 /// that action would search up to the repository root and edit the AsmSdk repository's own
 /// global.json.
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class TemplateTests(SdkUnderTest sdk)
 {
     /// <summary>The six templates' short names, as dotnet new lists them.</summary>

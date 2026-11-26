@@ -10,6 +10,7 @@ namespace AsmSdk.Tests;
 /// install and run: here, and in Linux containers (glibc and musl) where Docker runs them.
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class ToolTests(SdkUnderTest sdk)
 {
     /// <summary>The tool project.</summary>

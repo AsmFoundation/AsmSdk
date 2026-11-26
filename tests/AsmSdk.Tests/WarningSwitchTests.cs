@@ -21,6 +21,7 @@ namespace AsmSdk.Tests;
 /// another case with the same options the object was up to date and the warning did not show
 /// (the order of the cases decided it). Every case therefore builds with --no-incremental.
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class WarningSwitchTests(SdkUnderTest sdk)
 {
     /// <summary>NASM's text for the warning, the same as a warning and as an error.</summary>

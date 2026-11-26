@@ -24,6 +24,7 @@ namespace AsmSdk.Tests;
 /// </para>
 /// </remarks>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class ProgramTests(SdkUnderTest sdk)
 {
     /// <summary>The program that references Everywhere.asmproj.</summary>

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
+using System.Runtime.CompilerServices;
+using AsmSdk.Tests.Infrastructure.TestFramework;
 using Xunit;
 
 [assembly: AssemblyFixture(typeof(AsmSdk.Tests.Infrastructure.SdkUnderTest))]
@@ -188,6 +190,51 @@ public sealed class SdkUnderTest : IAsyncLifetime
         Command.Run("dotnet", arguments, Repo.Root, _environment);
 
     /// <summary>
+    /// Runs an MSBuild-based <c>dotnet</c> command (build, publish, pack, clean, restore, msbuild)
+    /// in a folder of a test's copy, with the test environment and without node reuse: what the
+    /// mirrored tests' commands (TestFramework/SdkCommands.cs) run.
+    /// </summary>
+    /// <param name="workingDirectory">The folder to run in: the copy's project folder, so the muxer and NuGet find its global.json and nuget.config, as a user's shell would.</param>
+    /// <param name="arguments">The verb, the project and the test's arguments.</param>
+    /// <returns>The command's result.</returns>
+    /// <exception cref="System.ComponentModel.Win32Exception">dotnet could not be started (none on PATH).</exception>
+    /// <remarks>
+    /// Thread-safe: parallel tests call it at once. The shared environment is only read here;
+    /// each call starts a process of its own.
+    /// </remarks>
+    public CommandResult DotnetIn(string workingDirectory, IEnumerable<string> arguments) =>
+        Command.Run("dotnet", [.. arguments, "-nologo", "-nodeReuse:false"], workingDirectory, _environment);
+
+    /// <summary>
+    /// Copies a test project of tests/projects, and every folder its project files point into, to
+    /// a fresh folder of the calling test's own (dotnet/sdk's TestAssetsManager.CopyTestAsset).
+    /// </summary>
+    /// <param name="name">The folder name under tests/projects.</param>
+    /// <param name="identifier">What tells this copy from the method's others (a theory row's values), or null.</param>
+    /// <param name="testMethod">The calling test's method (filled in by the compiler).</param>
+    /// <param name="testFile">The calling test's source file, whose name is its class (filled in by the compiler).</param>
+    /// <returns>The copy.</returns>
+    /// <exception cref="DirectoryNotFoundException">There is no such test project.</exception>
+    /// <exception cref="InvalidOperationException">A project file points outside the folders a copy can mirror.</exception>
+    /// <remarks>A theory must pass an identifier per row: otherwise its rows share, and delete, one copy.</remarks>
+    public TestAsset CopyTestAsset(string name, string? identifier = null,
+        [CallerMemberName] string testMethod = "", [CallerFilePath] string testFile = "") =>
+        TestAssetsManager.CopyTestAsset(name, Path.GetFileNameWithoutExtension(testFile), testMethod, identifier);
+
+    /// <summary>
+    /// Writes a project made by the calling test (and the projects it references) into a fresh
+    /// folder of its own (dotnet/sdk's TestAssetsManager.CreateTestProject).
+    /// </summary>
+    /// <param name="project">The project to write.</param>
+    /// <param name="identifier">What tells this project from the method's others, or null.</param>
+    /// <param name="testMethod">The calling test's method (filled in by the compiler).</param>
+    /// <param name="testFile">The calling test's source file (filled in by the compiler).</param>
+    /// <returns>The written project.</returns>
+    public TestAsset CreateTestProject(TestAsmProject project, string? identifier = null,
+        [CallerMemberName] string testMethod = "", [CallerFilePath] string testFile = "") =>
+        TestAssetsManager.CreateTestProject(project, Path.GetFileNameWithoutExtension(testFile), testMethod, identifier);
+
+    /// <summary>
     /// Runs <c>dotnet run</c> of a project with the test environment: its options, then the
     /// program's own arguments after "--".
     /// </summary>
@@ -351,8 +398,9 @@ public sealed class SdkUnderTest : IAsyncLifetime
 
     /// <summary>
     /// Removes what a previous run left: the isolated NuGet cache, the test package folder,
-    /// the input files of the tool runs, the scenarios' work folders, the sample, test and
-    /// scenario packages in the local feed, and every project's bin/ and obj/.
+    /// the input files of the tool runs, the scenarios' work folders, the mirrored tests' copies
+    /// (artifacts/tests), the sample, test and scenario packages in the local feed, and every
+    /// project's bin/ and obj/.
     /// </summary>
     private static void Clean()
     {
@@ -360,6 +408,9 @@ public sealed class SdkUnderTest : IAsyncLifetime
         DeleteDirectory(Path.Combine(Repo.Artifacts, "test-packages"));
         DeleteDirectory(Path.Combine(Repo.Artifacts, "test-run"));
         DeleteDirectory(ScenarioRunner.WorkRoot);
+        // The mirrored tests' own copies (TestFramework/TestAssetsManager): each test recreates
+        // its folder anyway, but a renamed or removed test would otherwise leave its copy behind.
+        DeleteDirectory(TestAssetsManager.Root);
         string feed = Path.Combine(Repo.Artifacts, "packages");
         if (Directory.Exists(feed))
         {
@@ -383,13 +434,13 @@ public sealed class SdkUnderTest : IAsyncLifetime
         }
     }
 
-    /// <summary>Deletes a folder and everything in it, if it exists.</summary>
+    /// <summary>
+    /// Deletes a folder and everything in it, if it exists, waiting a few seconds for a process
+    /// of the previous run that still holds something in it (TestAssetsManager.DeleteFolder
+    /// says why: a run started right after another failed here, and every test with it).
+    /// </summary>
     /// <param name="path">The folder.</param>
-    private static void DeleteDirectory(string path)
-    {
-        if (Directory.Exists(path))
-        {
-            Directory.Delete(path, recursive: true);
-        }
-    }
+    /// <exception cref="IOException">The folder is still held after the wait; the message names it and what to do.</exception>
+    /// <exception cref="UnauthorizedAccessException">The same, for a file the system refuses to delete.</exception>
+    private static void DeleteDirectory(string path) => TestAssetsManager.DeleteFolder(path);
 }

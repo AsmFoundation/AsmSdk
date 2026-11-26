@@ -26,6 +26,7 @@ namespace AsmSdk.Tests;
 /// </remarks>
 /// <param name="sdk">The SDK under test (assembly fixture): the local feed the scenarios restore from.</param>
 /// <param name="log">The test's log: every command, its exit status, duration and output.</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class ScenarioTests(SdkUnderTest sdk, ITestOutputHelper log)
 {
     /// <summary>

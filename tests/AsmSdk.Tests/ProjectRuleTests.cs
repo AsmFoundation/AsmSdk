@@ -13,6 +13,7 @@ namespace AsmSdk.Tests;
 /// multi-targeted project referencing a single-targeted one.
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class ProjectRuleTests(SdkUnderTest sdk)
 {
     /// <summary>Packs tests/projects/LibcPackage (Test.LibcOnly, a libc-only package) into the local feed, once.</summary>

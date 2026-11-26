@@ -33,6 +33,7 @@ namespace AsmSdk.Tests;
 /// </para>
 /// </remarks>
 /// <param name="sdk">The SDK under test (assembly fixture), whose samples build made the library.</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class CallerTests(SdkUnderTest sdk)
 {
     /// <summary>

@@ -19,6 +19,7 @@ namespace AsmSdk.Tests;
 /// the asm code read it back, on this machine, so each CI machine proves its own layout.
 /// tests/projects/StructErrors and NetStructsErrors hold one wrong case each.
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class StructTests(SdkUnderTest sdk)
 {
     /// <summary>ApiStruct's structs, sorted by name: size, alignment, canonical declaration and each field's offset.</summary>

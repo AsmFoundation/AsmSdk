@@ -23,6 +23,7 @@ namespace AsmSdk.Tests;
 /// nothing, so code written for 0.3.0 keeps building. A source that wants absolute addressing
 /// writes "default abs", which wins (tests/projects/ImageFixups, whose ASM0080 needs it).
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class ImplicitUsingsTests(SdkUnderTest sdk)
 {
     /// <summary>The ARM64 RIDs: their .s sources are assembled through a generated wrapper.</summary>

@@ -11,6 +11,7 @@ namespace AsmSdk.Tests;
 /// Outputs go to bin/&lt;Configuration&gt;/&lt;TargetFramework&gt;/, as in .NET.
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class ElfOutputTests(SdkUnderTest sdk)
 {
     /// <summary>Hello.Library's freestanding build.</summary>

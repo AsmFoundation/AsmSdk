@@ -18,6 +18,7 @@ namespace AsmSdk.Tests;
 /// platform; musl through Docker's alpine image when Docker is there; the portable .NET build
 /// with the host's runtime.
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class CrossPlatformTests(SdkUnderTest sdk)
 {
     /// <summary>Every RID AsmSdk builds, in the order the projects list them.</summary>

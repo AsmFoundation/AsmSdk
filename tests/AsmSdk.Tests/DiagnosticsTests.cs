@@ -12,6 +12,7 @@ namespace AsmSdk.Tests;
 /// 2026-11-20.
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class DiagnosticsTests(SdkUnderTest sdk)
 {
     /// <summary>

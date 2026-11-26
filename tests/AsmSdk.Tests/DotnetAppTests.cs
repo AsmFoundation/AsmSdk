@@ -19,6 +19,7 @@ namespace AsmSdk.Tests;
 /// for). Outputs go to artifacts/test-run/, which each test run starts without.
 /// </remarks>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class DotnetAppTests(SdkUnderTest sdk)
 {
     /// <summary>The NetThroughLibrary project file.</summary>

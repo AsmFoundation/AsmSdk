@@ -23,6 +23,7 @@ namespace AsmSdk.Tests;
 /// package's. The fixture clears the feed's test packages and the isolated NuGet cache before each
 /// run, so nothing restored earlier can stand in for a package packed now.
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class PackageBindingsTests(SdkUnderTest sdk)
 {
     /// <summary>The package with three functions and a struct.</summary>

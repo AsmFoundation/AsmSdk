@@ -13,6 +13,7 @@ namespace AsmSdk.Tests;
 /// changed nothing until a .asm file was saved).
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture): its environment for the watch.</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class WatchTests(SdkUnderTest sdk)
 {
     /// <summary>

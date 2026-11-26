@@ -17,6 +17,7 @@ namespace AsmSdk.Tests;
 /// NASM, ARM64 in GNU syntax). tests/projects/ApiErrors has one wrong case per folder, each built
 /// in a configuration of its own so that no case sees another's objects.
 /// </remarks>
+[Collection(InPlaceCollection.Name)]
 public sealed class ApiTests(SdkUnderTest sdk)
 {
     /// <summary>The functions of ApiProto, sorted by name, with their logical files and canonical prototypes.</summary>

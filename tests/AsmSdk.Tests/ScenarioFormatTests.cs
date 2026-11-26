@@ -9,6 +9,7 @@ namespace AsmSdk.Tests;
 /// the {version} placeholder, and the checks that turn a typo into an error rather than a step
 /// that checks less. The scenarios themselves (ScenarioTests) only show that valid files run.
 /// </summary>
+[Collection(InPlaceCollection.Name)]
 public sealed class ScenarioFormatTests
 {
     /// <summary>A scenario with one step, as text: the step's JSON object goes in as given.</summary>

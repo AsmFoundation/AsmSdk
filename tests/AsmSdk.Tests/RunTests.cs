@@ -9,6 +9,7 @@ namespace AsmSdk.Tests;
 /// elsewhere). Where neither is available the tests are skipped, with the reason.
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class RunTests(SdkUnderTest sdk)
 {
     /// <summary>Runs a program and checks its exit status and output.</summary>

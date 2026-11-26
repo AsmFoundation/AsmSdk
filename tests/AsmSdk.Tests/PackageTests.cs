@@ -11,6 +11,7 @@ namespace AsmSdk.Tests;
 /// consumption by version from another project.
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
+[Collection(InPlaceCollection.Name)]
 public sealed class PackageTests(SdkUnderTest sdk)
 {
     /// <summary>
