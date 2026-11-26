@@ -297,6 +297,22 @@
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <_AsmRid>$(RuntimeIdentifier.ToLowerInvariant())</_AsmRid>
   </PropertyGroup>
+  <!--
+    A RID's build is an inner build for NuGet's pack targets, as a framework's build of a
+    multi-targeted project is (NuGet sets IsInnerBuild there itself; it reads the property only
+    to skip pack-on-build and the package's deletion on clean). Why: with
+    GeneratePackageOnBuild=true, NuGet packs after every Build that is not an inner build, and
+    each RID's inner build packed the whole package in parallel with the others; with two RIDs
+    or more the build failed with "The process cannot access the file '<id>.<version>.nupkg'"
+    (measured with SDK 11.0.100, four RIDs: three errors beside the one package that was
+    written). Now only the RID outer build packs, once, after building every RID, as dotnet
+    pack does. Footgun, as with "dotnet build -f" in .NET: "dotnet build -r <rid>" with
+    GeneratePackageOnBuild builds that RID and writes no package (a package holds every RID:
+    build or pack the project without -r).
+  -->
+  <PropertyGroup Condition="'$(_AsmRid)' != ''">
+    <IsInnerBuild>true</IsInnerBuild>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(_AsmRid)' == 'win-x64'"><_AsmOs>Windows</_AsmOs><_AsmArch>x64</_AsmArch></PropertyGroup>
   <PropertyGroup Condition="'$(_AsmRid)' == 'win-arm64'"><_AsmOs>Windows</_AsmOs><_AsmArch>arm64</_AsmArch></PropertyGroup>
   <PropertyGroup Condition="'$(_AsmRid)' == 'linux-x64'"><_AsmOs>Linux</_AsmOs><_AsmArch>x64</_AsmArch></PropertyGroup>
@@ -350,6 +366,9 @@
 
     <TargetName Condition="'$(TargetName)' == '' and ('$(_AsmOutputKind)' == 'SharedLibrary' or '$(_AsmOutputKind)' == 'StaticLibrary')">$(_AsmLibraryPrefix)$(AssemblyName)</TargetName>
     <TargetName Condition="'$(TargetName)' == ''">$(AssemblyName)</TargetName>
+    <!-- AssemblyName as TargetName just took it: AsmFoundation.Build.targets restores it, so
+         every output is named from this one name (see there). -->
+    <_AsmAssemblyName>$(AssemblyName)</_AsmAssemblyName>
     <TargetFileName Condition="'$(TargetFileName)' == '' and '$(_AsmOutputKind)' == 'SharedLibrary'">$(TargetName)$(_AsmSharedExtension)</TargetFileName>
     <TargetFileName Condition="'$(TargetFileName)' == '' and '$(_AsmOutputKind)' == 'StaticLibrary'">$(TargetName)$(_AsmStaticExtension)</TargetFileName>
     <TargetFileName Condition="'$(TargetFileName)' == ''">$(TargetName)$(_AsmExecutableExtension)</TargetFileName>

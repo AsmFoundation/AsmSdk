@@ -312,6 +312,7 @@ No code is needed in the app. Measured with .NET 10 on Windows and Linux:
 | portable, `dotnet build` / `dotnet run` | `deps.json` (`runtimeTargets` + `localPath`) |
 | `-r <rid>`, framework-dependent | `deps.json` (`native` + `localPath`) |
 | `-r <rid> --self-contained` | `deps.json` (`native` + `localPath`) |
+| `-r <rid> -p:PublishTrimmed=true` | `deps.json` (`native` + `localPath`): publish writes its own, and the SDK adds the entries to it |
 | `-p:PublishSingleFile=true` | the library stays in its folder beside the bundle |
 | `-p:PublishAot=true` | the generated loader |
 

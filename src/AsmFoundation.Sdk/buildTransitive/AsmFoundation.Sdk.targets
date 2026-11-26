@@ -938,13 +938,32 @@
                                   MainAssemblyFileName="$(TargetFileName)" />
   </Target>
 
-  <!-- The publish deps.json, when publish writes its own instead of copying the build's. -->
+  <!--
+    _AsmAddNativeAssetsToPublishDepsFile: the publish deps.json, when publish writes its own
+    instead of copying the build's (GeneratePublishDependencyFile, for PublishTrimmed, a
+    self-contained single file, a runtime store or a package left out of publish; PublishAot
+    writes none).
+    The file to edit is IntermediateDepsFilePath, the one GenerateDepsFile writes: obj/ by
+    default, or PublishDepsFilePath when a project sets that. The .NET SDK fills
+    PublishDepsFilePath (the publish folder's copy) inside GeneratePublishDependencyFile only
+    after computing IntermediateDepsFilePath from the empty value, and copies the file there
+    later, from ResolvedFileToPublish. Edited at PublishDepsFilePath, as before, a first
+    publish found no file (the target skipped itself), and a later one edited a copy that the
+    copy step then replaced: the published deps.json of a trimmed app never listed its asm
+    libraries (measured with SDKs 10.0.101 and 11.0.100, which share this sequence). With the
+    library outside the app folder (BinariesCopyPath="native") and without the generated
+    loader (AsmGenerateNativeLibraryLoader=false, or a VB or F# app, which never gets it), the
+    app failed with DllNotFoundException. A self-contained single-file publish bundles this
+    same file (PublishDepsFilePath is empty there), so its bundle now carries the entries too.
+    The task replaces each library's entries and writes only on a change, so running again on
+    a deps file the SDK left up to date (Inputs/Outputs) changes nothing.
+  -->
   <Target Name="_AsmAddNativeAssetsToPublishDepsFile"
           AfterTargets="GeneratePublishDependencyFile"
           DependsOnTargets="_AsmComputeDeployedNativeAssets"
-          Condition="'$(UsingAsmFoundationSdk)' != 'true' and '$(GenerateDependencyFile)' == 'true' and Exists('$(PublishDepsFilePath)')">
+          Condition="'$(UsingAsmFoundationSdk)' != 'true' and '$(GenerateDependencyFile)' == 'true' and '$(IntermediateDepsFilePath)' != '' and Exists('$(IntermediateDepsFilePath)')">
     <AsmAddNativeAssetsToDepsFile Condition="'@(_AsmNativeAssetForDeps)' != ''"
-                                  DepsFilePath="$(PublishDepsFilePath)"
+                                  DepsFilePath="$(IntermediateDepsFilePath)"
                                   NativeAssets="@(_AsmNativeAssetForDeps)"
                                   MainAssemblyFileName="$(TargetFileName)" />
   </Target>

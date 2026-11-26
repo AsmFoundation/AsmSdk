@@ -28,6 +28,17 @@
        MSBuild and Visual Studio's load it. -->
   <PropertyGroup>
     <_AsmTasksAssembly>$(AsmFoundationSdkDirectory)tasks/netstandard2.0/AsmFoundation.Sdk.Tasks.dll</_AsmTasksAssembly>
+    <!--
+      AssemblyName as TargetName took it (AsmFoundation.Properties.targets). A value set later,
+      in Directory.Build.targets (which Microsoft.Common.targets imports between that file and
+      this one), named the API file, the C header and the import library while the binary kept
+      the earlier name, so the import library named a DLL that did not exist (measured
+      2026-11-26: lib.dll beside fromtargets.dll.lib, fromtargets.h; found by
+      GivenThatWeWantToSetPropertiesInDirectoryBuildProps). .NET names every output from
+      TargetName, which a late AssemblyName does not change either; restored here, a late
+      AssemblyName renames nothing in an asm project too, and every output keeps one name.
+    -->
+    <AssemblyName Condition="'$(_AsmAssemblyName)' != ''">$(_AsmAssemblyName)</AssemblyName>
   </PropertyGroup>
   <UsingTask TaskName="AsmFoundation.Sdk.Tasks.AsmSelectSources" AssemblyFile="$(_AsmTasksAssembly)" />
   <UsingTask TaskName="AsmFoundation.Sdk.Tasks.AsmReadExports" AssemblyFile="$(_AsmTasksAssembly)" />

@@ -169,6 +169,35 @@ Each SDK release names the one it was tested with.
   ("being used by another process"). The top-level pack now passes each RID package its id; a
   pack of one RID (`-r`) with such a `PackageId` stops with `ASM0056`, which says what to do.
 - **`--include-symbols` with `SymbolPackageFormat=snupkg` wrote an empty `.snupkg`,** which
+- **An `AssemblyName` set in `Directory.Build.targets` split an asm project's outputs.** The
+  binary kept the earlier name, while the API file, the C header and the import library took the
+  later one. On Windows that gave `lib.dll` beside `fromtargets.dll.lib` and `fromtargets.h`,
+  and the import library and the bindings named a library that did not exist. A late
+  `AssemblyName` now renames no output, as in .NET, where `TargetName` is fixed before
+  `Directory.Build.targets` is read. Found by the new
+  `GivenThatWeWantToSetPropertiesInDirectoryBuildProps`.
+
+- **The `deps.json` of a trimmed app (`PublishTrimmed`) did not list its asm libraries.** When
+  publish writes its own `deps.json` (trimming, a runtime store, a package left out of publish),
+  the SDK edited `PublishDepsFilePath`, the publish folder's copy. The .NET SDK writes the file
+  in `obj/` and copies it there afterwards, so a first publish found nothing to edit and a later
+  one edited a copy that was then replaced (measured with SDKs 10.0.101 and 11.0.100). The app
+  still ran when the library sat in the app folder, or when the generated loader found it. With
+  `BinariesCopyPath="native"` and no generated loader (`AsmGenerateNativeLibraryLoader=false`,
+  or a VB or F# app), it failed with `DllNotFoundException`. The SDK now edits the file the .NET
+  SDK generates (`IntermediateDepsFilePath`), which publish then copies, or a single-file
+  publish bundles. Found by the new `Publish/GivenThatWeWantToPublishATrimmedApp`; the coverage
+  run of 2026-11-26 had listed the target as never run.
+
+- **`GeneratePackageOnBuild=true` failed the build of a library for two RIDs or more.** NuGet
+  packs after every build that is not an inner build, and each RID's build packed the whole
+  package at the same time as the others: "The process cannot access the file
+  '<id>.<version>.nupkg'" (measured with four RIDs: three errors beside the one package that was
+  written). A RID's build is now an inner build for NuGet (`IsInnerBuild`), as a framework's
+  build of a multi-targeted .NET project is. Only the build without a RID packs, once, after
+  building every RID. As with `dotnet build -f` in .NET, `dotnet build -r <rid>` writes no
+  package. Found by the new `Pack/GivenThatWeWantToPackAnAsmLibrary`.
+
   nuget.org refuses: that format holds portable PDBs, and an asm package has none. An asm
   package makes no `.snupkg` now, and the pack says why; the legacy `.symbols.nupkg` is unchanged.
 - **The Linux and macOS C library lists lacked common calls:** `getcwd`, `chdir`, `fchdir`,
