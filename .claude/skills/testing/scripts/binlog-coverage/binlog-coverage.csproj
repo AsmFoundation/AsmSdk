@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    binlog-coverage: replays every binary log of a test run that recorded one per build
+    (ASMSDK_TEST_MSBUILD_LOGGING_ARGS, see ../../references/coverage.md) and writes, as JSON,
+    which of the SDK's targets ran, which tasks ran, which ASM diagnostics were raised, and
+    which RIDs the asm projects really built. A tool of the testing skill, not part of AsmSdk:
+    no solution or test lists it.
+
+    Run it from the repository root with dotnet run on this folder, then the binary log folder
+    and the JSON file to write as its arguments: references/coverage.md has the exact command
+    (an XML comment cannot hold its double dashes).
+
+    net11.0, because the logs come from MSBuild 18 (the .NET 11 SDK), and a replay needs an
+    MSBuild at least as new as the writer. MSBuildLocator loads the installed SDK's MSBuild at
+    run time; ExcludeAssets="runtime" keeps the packages' own copies out of the output, which
+    would otherwise load first and could not read the newer format.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Build.Locator" Version="1.9.1" />
+    <PackageReference Include="Microsoft.Build" Version="17.14.28" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Build.Framework" Version="17.14.28" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

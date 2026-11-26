@@ -1,0 +1,112 @@
+# The suite, class by class
+
+What each class of `tests/AsmSdk.Tests` proves, what a machine needs to run all of it, the
+fixture's helpers, the switches, and every skip reason the sources can give. Counts are from
+the full run of 2026-11-26 (520 cases); `--list-tests` gives today's.
+
+## Contents
+
+- [Classes](#classes)
+- [The fixture and its helpers](#the-fixture-and-its-helpers)
+- [Switches](#switches)
+- [Skip reasons](#skip-reasons)
+
+## Classes
+
+"Needs" lists what makes some of the class's cases skip where it is missing. A dash means the
+class runs everywhere the toolchain is staged.
+
+| Class | Cases | What it proves | Needs |
+|---|---|---|---|
+| `CrossPlatformTests` | 79 | One `.asmproj` for all eight RIDs (`tests/projects/Everywhere*`), the .NET project that references it, its package, the RID rules (ASM0011, ASM0020, ASM0024, ...); the machine runs its own RID's build in-process, the musl build on Alpine, the x64 build under emulation | Docker with Linux containers (amd64/arm64); x64 emulation (Windows on Arm, Rosetta) |
+| `ProgramTests` | 57 | Asm programs: the libraries they link reach the output with the run paths that find them; `dotnet run` on the host, through WSL or Docker, with `-e` and launch profiles; publish; a .NET app starting one | a WSL distribution (Windows); Docker; SDK 10.0.300+ for `-e` |
+| `ImplicitUsingsTests` | 56 | What every source gets without writing it (`asmsdk.inc`, `default rel`, `asmsdk-gnu.inc`, `.note.GNU-stack`, ...), per RID and assembler | - |
+| `WebAssemblyTests` | 54 | browser-wasm and wasi-wasm modules (read by the suite's own wasm reader), run in Node and wasmtime; .NET wasm apps linking asm (ASM0054, ASM0055); the run launcher | Node; wasmtime; .NET's wasm-tools and wasi-experimental workloads on an SDK that builds net10.0 apps; Windows for the launcher's stop tests |
+| `NativeLayoutTests` | 29 | `BinariesCopyPath`: where a .NET output keeps its asm natives, and that the program loads them, in every way .NET deploys | NativeAOT's platform linker for its AOT cases |
+| `ApiTests` | 26 | PROTO lines: the metadata section of each object, the API file per RID | - |
+| `ExampleTests` | 22 | The docs' samples: Crc32C (packages, unit tests, benchmark self-check, NuGet consumer, browser), WordCount, HexDump; the Wasm Demos bit for bit | Linux or WSL to run the Linux programs; Node; the wasm workloads for Crc32C.Browser |
+| `ProjectRuleTests` | 18 | `tests/projects` that must build or fail with their code: NU1201/NU1202, the replaced settings ASM0100-ASM0112, ASM0003, ASM0025, ... | - |
+| `StructTests` | 18 | STRUCT lines: constants for the assembler, structs for C# | - |
+| `ScenarioFormatTests` | 17 | The `scenario.json` reader's own rules (stderr, absent, `{version}`, a typo is an error) | - |
+| `ScenarioTests` | 15 | `tests/scenarios`, one case per scenario, named by its commands | Docker running linux/amd64 for KvAsmClient |
+| `BindingsTests` | 14 | The generated C# bindings of a referenced asm project | - |
+| `ElfOutputTests` | 14 | The samples' ELF outputs read with the bundled llvm-readobj: types, SONAMEs, DT_NEEDED, interpreters, symbols, archives | - |
+| `ToolTests` | 13 | `PackAsTool`: install and run an asm program as a .NET tool, here and in the glibc and musl .NET SDK containers | Docker running linux/amd64 |
+| `PackageBindingsTests` | 11 | The bindings an asm package carries | - |
+| `WarningSwitchTests` | 10 | `NoWarn`, `WarningsAsErrors`, `WarningsNotAsErrors` reaching NASM by warning name | - |
+| `TemplateTests` | 10 | The `dotnet new` templates: layout, version stamp, every name form | the wasm workloads for the browser template's build |
+| `IdeIntegrationTests` | 10 | What IDEs see: items, design-time builds, the fast up-to-date check | - |
+| `PackTests` | 7 | The SDK and toolchain packs; every consumer pins the version under test | - |
+| `PackageTests` | 6 | Packages of `.asmproj` projects: layout per target framework, dependencies, consumption | - |
+| `DotnetAppTests` | 6 | A .NET program through a RID-agnostic class library: build, `-o`, publish, single file | - |
+| `RunTests` | 6 | The samples' Linux programs and the .NET sample that P/Invokes them | Linux or WSL; Linux or Docker |
+| `CallerTests` | 5 | Crc32C from C++, Python, Rust, Go and Zig through the generated header | each language's tools (C++ and Go callers: Linux or macOS) |
+| `IncrementalBuildTests` | 4 | A no-change rebuild runs no tool; include files and extra inputs are dependencies | - |
+| `CHeaderTests` | 4 | The C header written from PROTO and STRUCT lines; a C program compiles against it | a C compiler (Linux or macOS) |
+| `DiagnosticsTests` | 3 | Assembler errors as MSBuild errors at file and line; the System toolchain's checks | - |
+| `InteropTests` | 3 | The interop tour (`tests/projects/Interop`): every way C# calls an asm library, run natively | - |
+| `WatchTests` | 2 | `dotnet watch` builds, runs, and restarts on an `.inc` edit | SDK 10.0.300+ for hot-reload mode (`--no-hot-reload` before) |
+| `ReproducibleBuildTests` | 1 | Two checkouts, two NuGet caches: byte-identical Release outputs for all eight RIDs | - |
+
+## The fixture and its helpers
+
+All in `tests/AsmSdk.Tests/Infrastructure`. Read the member's XML docs before using it: they
+say why each exists.
+
+| Helper | What it gives a test |
+|---|---|
+| `SdkUnderTest` (the assembly fixture) | `Dotnet(...)`: an MSBuild command with the test environment, `-nologo -nodeReuse:false` added. `DotnetCommand(...)`: a non-MSBuild command (`tool install`, `nuget`), arguments as given. `DotnetRun(project, options, args)`: `dotnet run` with the program's arguments after `--`, optionally with extra variables. `Once(name, step)`: a step several tests share, run once. `BuildTestProject(name, args)`. `SdkVersion()` and `DotnetRunPassesEnvironmentToBuild()` for band-dependent tests. `ReadElf`, `ReadObj` (the bundled llvm-readobj), `PackageEntries(nupkg)`. `Version`, `Tools`, `StagedRids`, `SamplesBuild`, `TestEnvironment` |
+| `Repo` | `Root`, `Samples`, `TestProjects`, `Scenarios`, `Artifacts`, `HostRid`, `Sample(...)`, `TestProject(name)`, `TestProjectPath(...)`, `SdkVersion()` (the AsmFoundation.Sdk version), `Relative(path)` |
+| `Command` | `Run` (both pipes read concurrently; killed with its process tree after `Timeout`, 20 minutes), `RunCommandLine` (a raw command line, for `.cmd` files), `RunWithInput`, `OnPath(name)`; a result's `Tail()` for messages |
+| `LinuxRunner` | `RunExecutable`, `RunShell`, `RunDotnetSample`, `RunDotnetProgram`: Linux programs natively, through WSL or in Docker, by `ASMSDK_TEST_RUN` / `ASMSDK_TEST_DOTNET_RUN`, skipping with the reason when neither is there |
+| `Scenario`, `ScenarioRunner` | The strict `scenario.json` reader (placeholders, command splitting, display names) and the runner: a fresh copy in `artifacts/scenarios/<Name>`, a .NET CLI home of its own, services in Docker, `SkipReason(scenario)` |
+| `MachO`, `WasmBinary` | Readers of the suite's own: Mach-O run paths; wasm imports, exports, custom sections and records |
+
+The test environment `SdkUnderTest` builds: `NUGET_PACKAGES=artifacts/test-nuget`, no
+`MSBUILD*` variable of the host, `DOTNET_CLI_TELEMETRY_OPTOUT=1`, `DOTNET_NOLOGO=1`, and on
+Windows `ProgramFiles(x86)` restored with the Visual Studio Installer on `PATH` (NativeAOT finds
+its linker through `vswhere.exe`, which a suite started from Git Bash could not find).
+`DotnetRun` and the scenarios add `MSBUILDDISABLENODEREUSE=1`.
+
+## Switches
+
+Environment variables of the test process. An unknown value stops the run with the variable's
+name and the values it takes.
+
+| Variable | Values | Default | CI |
+|---|---|---|---|
+| `ASMSDK_TEST_RUN` | `auto`, `native`, `wsl`, `none` | `auto`: native on Linux, WSL on Windows when `wsl` is on PATH, else none | `native` on linux-x64, `none` elsewhere |
+| `ASMSDK_TEST_DOTNET_RUN` | `auto`, `native`, `docker`, `none` | `auto`: native on Linux, Docker when it answers now with Linux containers, else none | the same value as `ASMSDK_TEST_RUN` |
+| `ASMSDK_TEST_WASM_APPS` | `auto`, `required`, `none`, or the RIDs `browser-wasm` and `wasi-wasm` | `auto`: run the .NET wasm app tests, or skip with .NET's own reason | `required` on linux-x64 and win-x64 (they install the workloads), `auto` elsewhere |
+| `ASMSDK_TEST_CALLERS` | `auto`, `required`, `none` | `auto`: run each caller whose tools are on PATH | `required` on linux-x64 |
+| `ASMSDK_TEST_MSBUILD_LOGGING_ARGS` | an `MSBUILD_LOGGING_ARGS` value (MSBuild 18: `-bl`, `-check` only) | unset: nothing changes | unset |
+
+`required` turns the skips of a path into failures, so a machine meant to prove that path can
+never pass without running it.
+
+## Skip reasons
+
+Every `Assert.Skip` in the sources on 2026-11-26, grouped by what provides the missing thing.
+`{...}` is filled in at run time.
+
+| Missing | Reason text |
+|---|---|
+| Linux to run Linux programs | `No Linux to run the executables on (ASMSDK_TEST_RUN=none, or neither Linux nor WSL)`; `No WSL with a Linux distribution here` |
+| Docker | `No Docker running Linux containers here`; `No Docker running linux/amd64 containers here`; `Docker here runs no {platform} containers (no emulation for that CPU)`; `No Linux, nor a running Docker with Linux containers, to run {assembly} on (...)`; a scenario's `{Name} needs Docker for its {service} service (...)`: not installed, not running, or Windows containers |
+| x64 emulation | `{rid} runs no x64 build under emulation (Windows on Arm and Apple silicon do)`; `Rosetta 2 is not installed on this Mac` |
+| A runtime for wasm | `No wasmtime on PATH to run WASI programs here (https://wasmtime.dev)`; `No Node on PATH to run ...` |
+| .NET's wasm build | `The dotnet on PATH ({version}) has no native WebAssembly build for {project}: ...` (the workloads, or an SDK whose workloads serve net10.0 apps); `ASMSDK_TEST_WASM_APPS=none` |
+| NativeAOT | `this machine lacks NativeAOT's platform linker (https://aka.ms/nativeaot-prerequisites)` |
+| A caller's tools | `No C compiler (cc) here, or a Windows machine: ...`; `No C++ compiler (c++) on PATH, ...`; `No Go, or no C compiler (cc) for cgo, on PATH, ...`; `No Zig on PATH`; `ASMSDK_TEST_CALLERS=none` |
+| The SDK band | `SDK {version}'s dotnet run passes -e to no build, so the SDK cannot ... (it can from SDK 10.0.300 on)`; `SDK {version}'s dotnet watch refuses a project that is not .NET 6 or later in its hot reload mode; ...` |
+| The OS | `The launcher is a program on Windows only; elsewhere a shell script execs the command` |
+| A supported build machine | `AsmSdk builds no library for this machine ({rid})`, `... no program ...`, `... nothing ...`: a host the SDK has no toolchain for |
+
+On 2026-11-26 the run on the owner's Windows 11 x64 PC (SDK 11.0.100) skipped 20:
+- 15 .NET wasm app cases: 11.0.100's workloads serve net11.0 apps, and these are net10.0;
+- 4 compiler cases: the C++ and Go callers and the C header's C program, which run on Linux and
+  macOS only, and the Zig caller (no Zig installed);
+- the x64-emulation case, which only Arm64 machines run.
+
+CI skipped 12 (linux-x64) to 47 (osx-arm64) per machine. The 4 WSL cases of `ProgramTests` ran
+on no CI machine.
