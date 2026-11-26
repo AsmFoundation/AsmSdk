@@ -22,7 +22,7 @@ in the catalog, `asmsdk/plans/sdk-mirrored-tests.md`). There are now three proje
 
 | Project | What it holds | Time |
 |---|---|---|
-| `tests/AsmSdk.Tests` | the end-to-end suite. Today's 29 classes build `tests/projects` in place, one at a time, in the `InPlaceCollection`. The mirrored kinds are folders (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`, `Pack/`, `TestFrameworkTests/`) whose tests each build a copy of their own, in parallel. | about 22 min |
+| `tests/AsmSdk.Tests` | the end-to-end suite. Today's 29 classes build `tests/projects` in place, one at a time, in the `InPlaceCollection`. The mirrored kinds are folders (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`, `Pack/`, `TestFrameworkTests/`) whose tests each build a copy of their own, in parallel. | about 21-26 min |
 | `tests/AsmSdk.Tasks.Tests` | the 23 MSBuild tasks in-process with a `MockBuildEngine`; the ASM code registry (`GivenThatWeHaveAsmCodes`); the public surface baseline (`GivenThatWeHaveAPublicSurface`, `Surface.Shipped.txt`) | seconds |
 | `tests/AsmSdk.Bindings.Tests` | the bindings generator in Roslyn's `CSharpGeneratorDriver`, with generated C# compared against `Approved/` | seconds |
 
@@ -334,14 +334,19 @@ Each of these cost a session real time.
   folder when the next run's fixture deletes `artifacts/tests`. `TestAssetsManager.DeleteFolder`
   waits up to 10 s, then fails with what to do. Before it waited, a 32-thread run started
   right after another failed all 43 tests in 3 s.
-- **A run that prints nothing for minutes, at no CPU:** look before waiting longer. On
-  2026-11-27 the fixture's first `dotnet pack` waited in the C# compiler task for the shared
-  compiler server (VBCSCompiler), which had hung. It used no CPU, and `dotnet-stack` got no
-  answer from it. `dotnet tool install dotnet-stack --tool-path <scratch>/tools`, then
-  `dotnet-stack report -p <pid>` of the `dotnet pack` process shows the waiting frame
-  (`ManagedCompiler.ExecuteTool`). Every SDK 11.0.100 C# build that uses that server hangs
-  the same way, other sessions' too. Don't kill it or run `dotnet build-server shutdown`
-  (shared, the owner's call); tell the owner. To go on meanwhile, set the environment variable
-  `UseSharedCompilation=false` (each compile in its own process) and
-  `DOTNET_CLI_USE_MSBUILD_SERVER=0`, in a separate worktree when a stuck run still holds this
-  one's `obj/` folders.
+- **A run that prints nothing for minutes, at no CPU: look for a benchmark's core guard.**
+  On 2026-11-27 the fixture's first `dotnet pack` waited 13 minutes in the C# compiler task,
+  then a trimmed publish waited in ILLink. Both programs run with Server GC
+  (`System.GC.Server: true` in their runtimeconfig), whose GC threads are pinned one per
+  processor. Another session's benchmark ran `guard.exe 3,5,7,9`, spinning at High priority on
+  those processors, so the GC threads pinned there got no time: every collection, and with it
+  the whole process, waited. Signs: the process gains no CPU, one of its threads stays
+  "Ready", and `dotnet-stack report -p <pid>` gets no answer. On the waiting client,
+  `dotnet-stack` (installed with `dotnet tool install dotnet-stack --tool-path <scratch>/tools`)
+  shows `ManagedCompiler.ExecuteTool`. Proven with a probe: Server GC with the threads pinned,
+  worst collection 23.2 s; with `DOTNET_GCNoAffinitize=1`, 43.6 ms. Look with Get-Process for
+  High-priority processes (`guard`, `crc32c-*`). Don't stop another session's benchmark or
+  the shared compiler server (`dotnet build-server shutdown`); tell the owner. To go on, run
+  with `DOTNET_GCNoAffinitize=1`, `UseSharedCompilation=false` (no shared server, each compile
+  in its own process) and `DOTNET_CLI_USE_MSBUILD_SERVER=0`. Use a separate worktree when a
+  stalled run still holds this one's `obj/` folders.
