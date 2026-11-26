@@ -16,7 +16,7 @@ It was first done on 2026-11-26 (main `dde0601`); the baseline is at the end.
 |---|---|---|
 | Which cases ran, passed, skipped, failed | `scripts/test-log-summary.cs` on a detailed log; CI logs for the other machines | nothing in the run, but a case skipped everywhere you ran it covers nothing |
 | Which SDK targets and tasks ran | a binary log of every build, replayed by `scripts/binlog-coverage` | `dotnet run`'s own in-process build; targets skipped for a false condition (MSBuild 18 logs none) |
-| Which ASM diagnostics fire | the same logs (errors and warnings with an ASM code) | codes a test asserts without a build raising them in a log: count those from the test sources |
+| Which ASM diagnostics fire | the same logs (errors and warnings with an ASM code); `GivenThatWeHaveAsmCodes` checks on every run that each code is asserted or listed as untested | codes a test asserts without a build raising them in a log: count those from the test sources |
 | Which RIDs really built | the same logs (`RuntimeIdentifier` of each `.asmproj` build) | - |
 | Which C# lines of the tasks and the generator ran | dotnet-coverage over the whole run (`scripts/coverage.settings.xml`) | code that runs only on another OS when you measure on one |
 
@@ -118,6 +118,26 @@ Gaps it found:
 - `docs/guide/extending.md` says a referencing `.csproj` calls
   `GetTargetPathWithTargetPlatformMoniker`; in fact it builds the asm project, whose `Build`
   returns nothing because that target never runs.
+
+Closed since, by the tests that mirror the .NET SDK's kinds (same day, branch `tests/mirror`):
+
+- 12 of the 13 fault-injection codes, in `tests/AsmSdk.Tasks.Tests` (a file held open with
+  `FileShare.None`, or a folder where a file should be): all but ASM0094;
+- ASM0001 and ASM0002 (`Build/GivenThatWeWantDiagnosticsWhenTheToolchainCannotBeFound`),
+  ASM0022 (`GivenAnAsmSelectSources`), ASM0147 (`GivenABindingsGenerator`);
+- the replaced settings ASM0100 to ASM0112, each asserted by its literal code
+  (`Build/GivenThatWeWantToUseReplacedSettings`), not only through a computed range.
+
+`GivenThatWeHaveAsmCodes` now keeps this count on every run: a code is asserted by a test, or
+listed in its `Untested` table with the reason. That table holds ASM0004, 0006, 0046, 0048, 0060,
+0094 and 0148. The measurement above stays the way to see which codes a real build raises.
+
+A target the logs never show can be broken, not only untested: `_AsmAddNativeAssetsToPublishDepsFile`
+(in the table above as "none: no test publishes that way") did nothing at all. Its condition
+named the publish folder's deps.json, which the .NET SDK writes only later; the first test
+that published trimmed (`Publish/GivenThatWeWantToPublishATrimmedApp`) found it, and the fix
+made it edit `IntermediateDepsFilePath`. Write the test for a never-run target before
+believing its comment.
 
 The owner's copy of the full report (an HTML page with its data) is in their main checkout's
 git-ignored `artifacts/coverage/2026-11-26/`, and the catalog note

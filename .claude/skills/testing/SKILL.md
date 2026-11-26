@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Run, read, extend and measure AsmSdk's test suite, and take a change through the .NET SDK bands and CI. tests/AsmSdk.Tests holds 520 end-to-end xunit v3 cases on Microsoft.Testing.Platform (2026-11-26). The skill covers filters for one class, test, theory row or scenario; reading a local or CI log with the bundled summarizer; every ASMSDK_TEST_* switch and skip reason; adding a fact, a tests/scenarios scenario.json, a test project or a sample; running another .NET 10 or 11 band locally; CI on a temporary branch; target, task, diagnostic and C# line coverage. Use it whenever you run, write, fix, debug or review AsmSdk tests or scenarios, chase a failing or skipped test or a red CI run, check how an SDK band behaves, or answer "is this covered?", even when the user only says "run the tests" in the AsmSdk repository.
+description: Run, read, extend and measure AsmSdk's test suite, and take a change through the .NET SDK bands and CI. Three xunit v3 projects on Microsoft.Testing.Platform mirror the .NET SDK's test kinds. tests/AsmSdk.Tests is end to end (520 in-place cases, plus Build/Clean/Rebuild/Evaluation copies run in parallel); tests/AsmSdk.Tasks.Tests and tests/AsmSdk.Bindings.Tests run in-process. The skill covers filters for one class, test, theory row or scenario; reading a local or CI log with the bundled summarizer; every ASMSDK_TEST_* switch and skip reason; adding a fact, a tests/scenarios scenario.json, a test project or a sample; running another .NET 10 or 11 band locally; CI on a temporary branch; target, task, diagnostic and C# line coverage. Use it whenever you run, write, fix, debug or review AsmSdk tests or scenarios, chase a failing or skipped test or a red CI run, check how an SDK band behaves, or answer "is this covered?", even when the user only says "run the tests" in the AsmSdk repository.
 keywords: asmsdk tests, AsmSdk.Tests, dotnet test, xunit v3, Microsoft.Testing.Platform, scenario.json, tests/scenarios, ASMSDK_TEST_RUN, ci.yml, sdk band, test coverage
 keywords-sparse: run the tests, add a test, why was this skipped, ci is red, run one scenario, test on 10.0.1xx, is this covered, coverage report
 ---
@@ -16,6 +16,15 @@ was not tried.
 
 On 2026-11-26 the suite had 29 classes and 520 cases, 15 of them scenarios. The whole suite
 took about 25 minutes on the owner's Windows PC and 17 to 23 minutes per CI machine.
+
+The same day, the tests began mirroring the .NET SDK's own test kinds (the owner's choice; plan
+in the catalog, `asmsdk/plans/sdk-mirrored-tests.md`). There are now three projects:
+
+| Project | What it holds | Time |
+|---|---|---|
+| `tests/AsmSdk.Tests` | the end-to-end suite. Today's 29 classes build `tests/projects` in place, one at a time, in the `InPlaceCollection`. The mirrored kinds are folders (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`, `Pack/`, `TestFrameworkTests/`) whose tests each build a copy of their own, in parallel. | about 22 min |
+| `tests/AsmSdk.Tasks.Tests` | the 23 MSBuild tasks in-process with a `MockBuildEngine`; the ASM code registry (`GivenThatWeHaveAsmCodes`); the public surface baseline (`GivenThatWeHaveAPublicSurface`, `Surface.Shipped.txt`) | seconds |
+| `tests/AsmSdk.Bindings.Tests` | the bindings generator in Roslyn's `CSharpGeneratorDriver`, with generated C# compared against `Approved/` | seconds |
 
 This skill covers running the suite, reading what it says, adding to it, taking a change
 through the other SDK bands and CI, and measuring coverage. Read the repository's own pages
@@ -63,9 +72,19 @@ This skill's own files, for when the task needs them:
 
 ## 2. Run it
 
-Run from the repository root:
+The in-process projects need no fixture and no toolchain, and finish in seconds. They may run
+beside an end-to-end run, which no second end-to-end run may (§1):
+
+```sh
+dotnet test --project tests/AsmSdk.Tasks.Tests/AsmSdk.Tasks.Tests.csproj
+dotnet test --project tests/AsmSdk.Bindings.Tests/AsmSdk.Bindings.Tests.csproj
+```
+
+The end-to-end suite runs from the repository root as
 `dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj -c Release`, plus the options
-below. Release is what CI runs. Each line was checked with `--list-tests` on 2026-11-26.
+below, which work for every project. Release is what CI runs. Each line was checked with
+`--list-tests` on 2026-11-26. A whole mirrored kind runs with `--filter-namespace`, for
+example `AsmSdk.Tests.Build`.
 
 | To run | Add |
 |---|---|
@@ -144,15 +163,41 @@ What the outcomes mean:
 
 | What you are proving | Where it goes |
 |---|---|
-| one rule of the SDK: a property, a diagnostic, a layout, a file | a `[Fact]` or `[Theory]` in the class that owns the area (`references/suite-map.md`) |
+| a task's logic or error path (a file that cannot be read or written, an odd input) | `tests/AsmSdk.Tasks.Tests`, `GivenAn<Task>`: set the task's parameters and a `MockBuildEngine`, then check `Execute()`, the engine's `Errors`, `Warnings` and `Messages`, and the files written. `TestFolder.Lock(file)` makes a read or write fail on every OS |
+| what the bindings generator writes or reports | `tests/AsmSdk.Bindings.Tests`, through `GeneratorHarness.Run` (the app's source, API files, C# version); generated C# goes through `Approval.Verify` |
+| a default of the SDK (a property, an item list) | `tests/AsmSdk.Tests/Evaluation/`, with `GetValuesCommand` (MSBuild's `-getProperty` and `-getItem`): nothing is built |
+| a build, clean, rebuild, publish or pack behaviour | the kind's folder of `tests/AsmSdk.Tests`, named after the dotnet/sdk class it mirrors. The project comes from `sdk.CopyTestAsset("<tests/projects name>")` (copied with every folder it points into) or `sdk.CreateTestProject(new TestAsmProject { ... })`, and runs through `new BuildCommand(sdk, asset).Execute(...).ShouldPass()` and the folder assertions |
 | a user's journey: several `dotnet` commands on a small repository | a scenario: `tests/scenarios/<Name>/` with a `.slnx`, its projects and `scenario.json`, and no C#. The format and its rules are in `docs/ecosystem/scenarios.md` |
-| a project shape the SDK must build, or must refuse with a code | `tests/projects/<Name>/`, and a test that builds it (`sdk.BuildTestProject("<Name>")`) |
+| a project shape the SDK must build, or must refuse with a code | `tests/projects/<Name>/`, used through `CopyTestAsset` in a mirrored class. An older class builds it in place with `sdk.BuildTestProject("<Name>")` |
 | a sample the docs walk through | `samples/`, and a test in `ExampleTests` |
+
+Reviewed data that a change must update in the same commit:
+
+- **A new ASM code:** document it, and assert it in a test. If no test can assert it yet,
+  add it to `GivenThatWeHaveAsmCodes.Untested` with the reason. A code raised in a second
+  place goes into `SharedCodes` with its one meaning.
+- **A new, renamed or removed public target, property, item type or task:** run the surface
+  test with `ASMSDK_TEST_ACCEPT=1`, review the diff of `Surface.Shipped.txt`, and add a
+  CHANGELOG entry.
+- **A change to the generated C#:** run the generator tests with `ASMSDK_TEST_ACCEPT=1` and
+  review the diff of `Approved/`.
 
 How tests are written here:
 
+- **Copies, in parallel, for anything new.** A mirrored class builds only its own copies,
+  so it runs in parallel with the other mirrored classes. A class that builds
+  `tests/projects` or `samples` in place carries `[Collection(InPlaceCollection.Name)]`, which
+  runs it alone after the parallel ones. Give each theory row its own copy: pass an identifier
+  to `CopyTestAsset` or `CreateTestProject`, or the rows share one folder and delete it under
+  each other. `maxParallelThreads` is 8 (`xunit.runner.json`), the fastest measured on
+  2026-11-26 for the 43 first copy tests. On this PC's 32 threads: serial 129-136 s, 4 threads
+  54-56 s, 8 threads 41 s (one outlier at 73 s), 16 threads 44 s, 32 threads 43 s. Pinned to 4
+  logical processors, like a CI runner: serial 156 s, 4 threads 130 s, 8 threads 117 s.
+  Measure again before changing it (`--max-threads N` overrides it for one run).
 - **Through the fixture.** A class takes it in its primary constructor:
-  `public sealed class FooTests(SdkUnderTest sdk)`. It runs commands with:
+  `public sealed class FooTests(SdkUnderTest sdk)`. The mirrored classes run their commands
+  through the framework's command classes, which go through `sdk.DotnetIn`. The older classes
+  run them with:
   - `sdk.Dotnet(...)` for MSBuild commands;
   - `sdk.DotnetCommand(...)` for the others (`tool install`, `nuget`), which reject `-nologo`;
   - `sdk.DotnetRun(...)` for `dotnet run`.
@@ -270,3 +315,33 @@ Each of these cost a session real time.
   started without a window as EcoQoS background work, on the i9's efficiency cores, about 2×
   slower. Compare like with like.
 - **Don't kill `dotnet` processes on the owner's machine** to unstick a run. Stop and ask.
+- **`ASMSDK_TEST_ACCEPT=1` rewrites every baseline its run reaches:** the generator's
+  `Approved/` files and `Surface.Shipped.txt`. Filter the run to what you meant to accept,
+  and read the diff before committing.
+- **A test that builds while an end-to-end run is going:** the running test host locks
+  `tests/AsmSdk.Tests/bin/Release`. Compile with `-c Debug` to check your code, and don't start
+  a second end-to-end run.
+- **Trying a fix by editing the extracted SDK** (`<NUGET_PACKAGES>/asmfoundation.sdk/<v>/...`)
+  in a scratch project: run every `dotnet` command there with `-nodeReuse:false` and
+  `DOTNET_CLI_USE_MSBUILD_SERVER=0`. A node left by an earlier command keeps the file's old
+  text: on 2026-11-26 a patched target still showed its old condition in `-preprocess`, and
+  the fix looked like it had failed. The tests pass `-nodeReuse:false` themselves.
+- **"Did this target run?"** MSBuild 18's console logger never prints a target skipped for a
+  false condition, not even at `-v:diag`. Record a binary log (`-bl:<scratch>/x.binlog`) and
+  replay it with `scripts/binlog-coverage`: its `conditionFalse` and `executed` counts answer.
+  A target missing from both was never scheduled at all.
+- **Two runs back to back:** a process of the last build of one run can still hold its copy
+  folder when the next run's fixture deletes `artifacts/tests`. `TestAssetsManager.DeleteFolder`
+  waits up to 10 s, then fails with what to do. Before it waited, a 32-thread run started
+  right after another failed all 43 tests in 3 s.
+- **A run that prints nothing for minutes, at no CPU:** look before waiting longer. On
+  2026-11-27 the fixture's first `dotnet pack` waited in the C# compiler task for the shared
+  compiler server (VBCSCompiler), which had hung. It used no CPU, and `dotnet-stack` got no
+  answer from it. `dotnet tool install dotnet-stack --tool-path <scratch>/tools`, then
+  `dotnet-stack report -p <pid>` of the `dotnet pack` process shows the waiting frame
+  (`ManagedCompiler.ExecuteTool`). Every SDK 11.0.100 C# build that uses that server hangs
+  the same way, other sessions' too. Don't kill it or run `dotnet build-server shutdown`
+  (shared, the owner's call); tell the owner. To go on meanwhile, set the environment variable
+  `UseSharedCompilation=false` (each compile in its own process) and
+  `DOTNET_CLI_USE_MSBUILD_SERVER=0`, in a separate worktree when a stuck run still holds this
+  one's `obj/` folders.

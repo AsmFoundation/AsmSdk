@@ -7,7 +7,9 @@ the full run of 2026-11-26 (520 cases); `--list-tests` gives today's.
 ## Contents
 
 - [Classes](#classes)
+- [The mirrored kinds and the in-process projects](#the-mirrored-kinds-and-the-in-process-projects)
 - [The fixture and its helpers](#the-fixture-and-its-helpers)
+- [The test framework of the mirrored tests](#the-test-framework-of-the-mirrored-tests)
 - [Switches](#switches)
 - [Skip reasons](#skip-reasons)
 
@@ -48,6 +50,35 @@ class runs everywhere the toolchain is staged.
 | `WatchTests` | 2 | `dotnet watch` builds, runs, and restarts on an `.inc` edit | SDK 10.0.300+ for hot-reload mode (`--no-hot-reload` before) |
 | `ReproducibleBuildTests` | 1 | Two checkouts, two NuGet caches: byte-identical Release outputs for all eight RIDs | - |
 
+## The mirrored kinds and the in-process projects
+
+Added 2026-11-26, each named after the dotnet/sdk class it mirrors (`GivenThatWeWantTo...`
+with `It_...` methods; `GivenA<Thing>` for tasks and the generator). Everything here runs in
+parallel; the classes above run alone afterwards (`InPlaceCollection`).
+
+| Where | Class | What it proves |
+|---|---|---|
+| `AsmSdk.Tests/TestFrameworkTests` | `GivenThatWeWantToCopyTestAssets` | a copy brings its reference closure (samples too), leaves bin/obj out, makes the root files' paths absolute, gives each row its own folder; a written project builds |
+| `AsmSdk.Tests/Build` | `GivenThatWeWantToBuildACrossTargetedLibrary` | freestanding;libc side by side, the whole output tree pinned; `-f` builds one framework |
+| | `GivenThatWeWantToBuildWithGlobalJson` | the four ways to name the SDK and its version; MSB4236 without one |
+| | `GivenThatWeWantToSetPropertiesInDirectoryBuildProps` | RIDs and symbols from Directory.Build.props; a late AssemblyName (Directory.Build.targets) renames no output (found the split-name bug) |
+| | `GivenThatWeWantToUseReplacedSettings` | each replaced setting alone: its code, ASM0108, its replacement |
+| | `GivenThatWeWantDiagnosticsWhenTheToolchainCannotBeFound` | ASM0001, ASM0002 |
+| | `GivenThatWeWantToBuildWithMultithreadedMSBuild` | an app with asm references builds under `-mt` (SDK 11) |
+| `AsmSdk.Tests/Clean` | `GivenThatWeWantToCleanAnAsmProject` | every RID's build cleaned; the C header and API file too |
+| `AsmSdk.Tests/Rebuild` | `GivenThatWeWantToRebuildAnAsmProject` | Rebuild links again, and stays incremental after |
+| `AsmSdk.Tests/Evaluation` | `GivenThatWeWantTheSdkDefaults`, `GivenThereAreDefaultItems` | TargetFramework, toolchain, ImplicitUsings, DefineConstants per configuration/framework/RID, an executable hidden from the managed SDK; default Compile and None items |
+| `AsmSdk.Tests/Publish` | `GivenThatWeWantToPublishAnAsmLibrary` | the library alone per RID (cross publish, Release by default), every RID into `publish/<rid>/`, CopyToPublishDirectory rules, the PDB and CopyOutputSymbolsToPublishDirectory |
+| | `GivenThatWeWantToPublishIncrementally` | a second publish runs no tool and copies nothing; a changed source is published |
+| | `GivenThatWeWantToPublishATrimmedApp` | a trimmed NetLayout publish lists this RID's library in its own deps.json and loads it with the generated loader off (found the publish deps.json bug) |
+| | `PublishItemsOutputGroupTests` | the output group names what publish copies |
+| `AsmSdk.Tests/Pack` | `GivenThatWeWantToPackAnAsmLibrary` | the nuspec metadata (license, readme, repository), IsPackable=false, Release by default, `--no-build` after and before a build, GeneratePackageOnBuild once and not with `-r` (found the pack-on-build race) |
+| | `SolutionPackTests` | one package per packable project of a .slnx |
+| `AsmSdk.Tasks.Tests` | `GivenAn<Task>` (12 tasks so far) | each task's results and logged codes, its I/O failures (ASM0008, 0026, 0041, 0042, 0045, 0050, 0052, 0061, 0070, 0082, 0135, 0144) |
+| | `GivenThatWeHaveAsmCodes` | every code well formed, documented (ranges count), one meaning per code (`SharedCodes`), asserted or listed in `Untested` with the reason |
+| | `GivenThatWeHaveAPublicSurface` | the public targets, properties, item types, tasks and codes equal `Surface.Shipped.txt` |
+| `AsmSdk.Bindings.Tests` | `GivenABindingsGenerator` | the attribute; the baseline and copies against `Approved/`; ASM0140, 0141, 0142, 0143, 0144, 0146, 0147 |
+
 ## The fixture and its helpers
 
 All in `tests/AsmSdk.Tests/Infrastructure`. Read the member's XML docs before using it: they
@@ -67,6 +98,25 @@ The test environment `SdkUnderTest` builds: `NUGET_PACKAGES=artifacts/test-nuget
 Windows `ProgramFiles(x86)` restored with the Visual Studio Installer on `PATH` (NativeAOT finds
 its linker through `vswhere.exe`, which a suite started from Git Bash could not find).
 `DotnetRun` and the scenarios add `MSBUILDDISABLENODEREUSE=1`.
+
+## The test framework of the mirrored tests
+
+In `tests/AsmSdk.Tests/Infrastructure/TestFramework`, modelled on dotnet/sdk's
+Microsoft.NET.TestFramework:
+
+| Piece | Use |
+|---|---|
+| `sdk.CopyTestAsset(name, identifier)` | a fresh copy of `tests/projects/<name>` under `artifacts/tests/<method>-<hash>/`, laid out like the repository, with every folder its project files point into (`../X`, `../../../samples/Y`) and the root files, their relative paths made absolute. `test.txt` in the folder names the test |
+| `sdk.CreateTestProject(new TestAsmProject { ... }, identifier)` | a project written from code: Name, TargetFramework(s), OutputType, RuntimeIdentifiers, AssemblyName, Properties, Files (default: the asmlib template's add.asm and add.s), ReferencedProjects |
+| `TestAsset` | `ProjectFolder`, `ProjectFile`, `Path(...)`, `Folder(...)`, `OutputFolder(configuration, framework, rid)`, `WithProjectChanges(xml => ...)`, `WithProperty`, `WithFile` (relative paths may climb: `../global.json`) |
+| `BuildCommand`, `RebuildCommand`, `CleanCommand`, `RestoreCommand`, `PublishCommand`, `PackCommand` | `.Execute(args)` in the project's folder with the fixture's environment (`sdk.DotnetIn`) |
+| `GetValuesCommand` | `GetValues(args)` for a property (split at `;`), `GetItems(args)` for an item type with metadata; restores first unless `Restore = false` |
+| `ShouldPass`, `ShouldFail`, `ShouldReport(code)`, `ShouldNotReport`, `ShouldHaveStdOutContaining`, `ShouldNotHaveStdOutContaining` | checks of a result, chained; failures show the output's tail |
+| `ShouldOnlyHaveFiles`, `ShouldHaveFiles`, `ShouldNotHaveFiles` | checks of a folder (relative paths, forward slashes) |
+
+Packing in a copy: the copies share the local feed and the NuGet cache, so a test that packs
+gives its package a version, or a folder, of its own. Otherwise a parallel test's package of the
+same name and version would serve stale content from the shared cache.
 
 ## Switches
 

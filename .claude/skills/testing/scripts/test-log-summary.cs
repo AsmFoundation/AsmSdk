@@ -281,12 +281,19 @@ internal static class TestLogSummary
             return ("ScenarioTests", $"ScenarioTests[{scenario.Groups[1].Value}]");
         }
 
-        const string Namespace = "AsmSdk.Tests.";
-        if (display.StartsWith(Namespace, StringComparison.Ordinal))
+        // A fully qualified name: Namespace.Class.Method, optionally with a theory row's
+        // arguments in parentheses, which may hold dots and spaces of their own. The class is
+        // the segment before the method, wherever the namespace ends: the mirrored kinds live
+        // in folders (AsmSdk.Tests.Build.GivenThatWeWantTo....It_...), and the unit tests in
+        // other projects (AsmSdk.Tasks.Tests.GivenA...).
+        int arguments = display.IndexOf('(');
+        string qualified = arguments < 0 ? display : display[..arguments];
+        string[] segments = qualified.Split('.');
+        if (segments.Length >= 2 && !qualified.Contains(' ', StringComparison.Ordinal))
         {
-            string rest = display[Namespace.Length..];
-            int dot = rest.IndexOf('.');
-            return (dot > 0 ? rest[..dot] : rest, rest);
+            string cls = segments[^2];
+            int start = display.IndexOf(cls + "." + segments[^1], StringComparison.Ordinal);
+            return (cls, start >= 0 ? display[start..] : display);
         }
 
         return ("(other)", display);
@@ -390,9 +397,11 @@ internal static class TestLogSummary
         {
             Console.WriteLine();
             Console.WriteLine("by class (passed / skipped / failed)");
+            // As wide as the longest class name: the mirrored classes' names run to 45 characters.
+            int width = cases.Count == 0 ? 0 : cases.Max(c => c.Class.Length);
             foreach (IGrouping<string, Case> cls in cases.GroupBy(c => c.Class).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
-                Console.WriteLine($"  {cls.Key,-26} {cls.Count(c => c.Outcome == "passed"),4} {cls.Count(c => c.Outcome == "skipped"),4} {cls.Count(c => c.Outcome == "failed"),4}");
+                Console.WriteLine($"  {cls.Key.PadRight(width)} {cls.Count(c => c.Outcome == "passed"),4} {cls.Count(c => c.Outcome == "skipped"),4} {cls.Count(c => c.Outcome == "failed"),4}");
             }
         }
     }
