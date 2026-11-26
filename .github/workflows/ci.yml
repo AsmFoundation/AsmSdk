@@ -10,7 +10,9 @@
 #      nasm.exe, which it runs under emulation. The staged folder is cached by the hash of the
 #      pins and the program, so the 0.7-2 GB LLVM archives are only downloaded when a pin
 #      changes.
-#   2. tests/AsmSdk.Tests (xunit v3, dotnet test) packs the SDK, the templates and that
+#   2. tests/AsmSdk.Tasks.Tests and tests/AsmSdk.Bindings.Tests run in-process (the tasks with a
+#      mock build engine, the ASM code registry, the bindings generator in Roslyn's driver), in
+#      seconds. Then tests/AsmSdk.Tests (xunit v3, dotnet test) packs the SDK, the templates and that
 #      toolchain, builds the samples and the test projects with them for every RID, and checks
 #      the outputs with the bundled llvm-readobj, the package layouts, incremental builds and
 #      IDE integration.
@@ -229,6 +231,18 @@ jobs:
         run: |
           ls -l artifacts/toolchain/${{ matrix.rid }}/tools
           cat artifacts/toolchain/${{ matrix.rid }}/tools/VERSIONS.txt
+
+      # The in-process tests: the MSBuild tasks with a mock build engine and the ASM code registry
+      # (tests/AsmSdk.Tasks.Tests), the bindings generator in Roslyn's driver against approved
+      # sources (tests/AsmSdk.Bindings.Tests). Seconds, and no toolchain needed, so a regression
+      # in a task shows before the end-to-end suite starts. bash, not the Windows runners' pwsh:
+      # pwsh goes on after a native command fails, so a failing first project would be masked by
+      # a passing second one; bash -e stops at the first.
+      - name: Unit tests (tasks, bindings generator)
+        shell: bash
+        run: |
+          dotnet test --project tests/AsmSdk.Tasks.Tests/AsmSdk.Tasks.Tests.csproj -c Release
+          dotnet test --project tests/AsmSdk.Bindings.Tests/AsmSdk.Bindings.Tests.csproj -c Release
 
       # global.json selects Microsoft.Testing.Platform, which `dotnet test --project` needs.
       # ASMSDK_TEST_WASM_APPS (matrix.wasm-apps): "required" on Linux x64 and Windows x64, which

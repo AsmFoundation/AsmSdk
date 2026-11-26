@@ -87,6 +87,16 @@ expectation:
   KvAsm.Client; asm programs that link libraries, that a C# app starts, and that are packed as
   .NET tools (see [Scenario tests](scenarios.md)).
 
+Two more projects test the SDK's parts in-process, as the .NET SDK tests its own (since the
+round of 2026-11-26, after 0.4.0). `tests/AsmSdk.Tasks.Tests` runs the MSBuild tasks with a
+mock build engine, including the errors a full build never reaches (a file that cannot be read
+or written), checks every `ASM` code (documented, one meaning, asserted by a test), and keeps
+the SDK's public surface as a reviewed baseline. `tests/AsmSdk.Bindings.Tests` runs the
+bindings generator in Roslyn's driver and compares the C# it writes with approved files. The
+end-to-end project's newer tests are grouped by the .NET SDK's kinds (`Build/`, `Clean/`,
+`Rebuild/`, `Evaluation/`, `Publish/`, `Pack/`), and each builds its own copy of its project,
+so they run in parallel.
+
 The .NET programs (Crc32C's tests, its benchmark's check, the NuGet consumer) run natively on
 every machine: their portable output carries every RID's library. The Linux x64 programs run
 natively on Linux x64, and elsewhere through WSL or Docker when available. Where neither is,

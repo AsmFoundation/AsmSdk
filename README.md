@@ -271,15 +271,20 @@ and a package's from its restore. See [IDEs](https://asmfoundation.github.io/Asm
 Only the .NET SDK (10 or 11, both supported) is needed:
 
 ```sh
-dotnet run toolchain/fetch.cs -- --rid win-x64                 # or win-arm64, linux-x64, linux-arm64, osx-arm64: stages the tools
-dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj   # packs, builds the samples, checks and runs them
-dotnet run tests/qa/delivery-matrix.cs                         # before a release: every delivery path, RID and layout
+dotnet run toolchain/fetch.cs -- --rid win-x64                                  # or win-arm64, linux-x64, linux-arm64, osx-arm64: stages the tools
+dotnet test --project tests/AsmSdk.Tasks.Tests/AsmSdk.Tasks.Tests.csproj        # the MSBuild tasks in-process, the ASM code registry, the SDK's surface: seconds
+dotnet test --project tests/AsmSdk.Bindings.Tests/AsmSdk.Bindings.Tests.csproj  # the bindings generator against approved sources: seconds
+dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj                    # packs, builds the samples and test projects, checks and runs them
+dotnet run tests/qa/delivery-matrix.cs                                          # before a release: every delivery path, RID and layout
 ```
 
-CI builds the toolchain on each of the five build machines, then runs `tests/AsmSdk.Tests`
-on each: Windows x64 and Arm, Linux x64 and ARM64, and Apple silicon, so every platform's
-outputs run natively somewhere. Releases are tags: `vX.Y.Z` publishes to nuget.org through
-trusted publishing ([release.yml](.github/workflows/release.yml)).
+The test projects mirror the .NET SDK's own: in-process tests of the tasks and the bindings
+generator, and end-to-end kinds (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`,
+`Pack/`) whose tests each build their own copy of a project, in parallel. CI builds the toolchain on each of the
+five build machines, then runs the three projects on each: Windows x64 and Arm, Linux x64 and
+ARM64, and Apple silicon, so every platform's outputs run natively somewhere. Releases are
+tags: `vX.Y.Z` publishes to nuget.org through trusted publishing
+([release.yml](.github/workflows/release.yml)).
 
 [`tests/scenarios`](tests/scenarios) holds whole small repositories, one per folder: a
 `.slnx` with `.csproj` and `.asmproj` projects, and a `scenario.json` that lists the commands to

@@ -133,6 +133,39 @@ Each SDK release names the one it was tested with.
   `-bl` and `-check` in it. `-bl:<folder>/{}.binlog` writes a binary log of every build in a run,
   each under its own name. The test coverage report of 2026-11-26 read the targets, tasks and
   diagnostics from those logs. Unset, nothing changes.
+- **Tests mirroring the .NET SDK's own test kinds** (the owner's request of 2026-11-26). The
+  dotnet/sdk repository's test projects were mapped to AsmSdk's scope: asm sources and `.asmproj`
+  projects. The owner chose six kinds:
+  - **`tests/AsmSdk.Tasks.Tests`**, mirroring Microsoft.NET.Build.Tasks.Tests:
+    - the SDK's MSBuild tasks run in-process with a mock build engine, including the error paths
+      of files that cannot be read or written, which a full build never reaches;
+    - an ASM code registry (mirroring GivenThatWeHaveErrorCodes): every code is well formed,
+      documented, has one meaning wherever it is raised, and is asserted by a test or listed
+      with the reason;
+    - the SDK's public surface (targets, properties, item types, tasks, codes) kept as a reviewed
+      baseline, `Surface.Shipped.txt`, in the spirit of dotnet/sdk's API compatibility tests.
+  - **`tests/AsmSdk.Bindings.Tests`:** the bindings generator runs in Roslyn's
+    CSharpGeneratorDriver. It checks every diagnostic from ASM0140 to ASM0147, and the generated
+    C# against approved files (`ASMSDK_TEST_ACCEPT=1` rewrites them, for review).
+  - **End-to-end kinds as folders of `tests/AsmSdk.Tests`:** `Build/`, `Clean/`, `Rebuild/`,
+    `Evaluation/`, `Publish/` and `Pack/`. The evaluation tests read the SDK's defaults with
+    `-getProperty` and `-getItem`, as dotnet/sdk's GetValuesCommand does. Publish covers a
+    library per RID and for every RID, the files marked for publish, symbols, incremental
+    publish, `PublishItemsOutputGroup` and a trimmed .NET app. Pack covers the NuGet metadata,
+    `IsPackable`, the default configuration, `--no-build`, `GeneratePackageOnBuild` and a
+    solution. Each class carries the name of the dotnet/sdk class it mirrors
+    (`GivenThatWeWantTo...`, `It_...`).
+  - **A test framework for these tests**, modelled on dotnet/sdk's Microsoft.NET.TestFramework:
+    - each test builds its own copy of its project under `artifacts/tests/`, with every folder
+      the project points into, or a project written from code (`TestAsmProject`);
+    - command classes (Build, Rebuild, Clean, Restore, Publish, Pack, GetValues) and assertions;
+    - the copies run in parallel, while the 29 older classes, which build `tests/projects` in
+      place, run one at a time afterwards.
+
+  Before this round, 13 ASM codes were never raised by the suite. Of those, the tests now
+  assert 12. The new tests found three bugs (Fixed, below): a late `AssemblyName`, a trimmed
+  app's `deps.json`, and `GeneratePackageOnBuild`. CI runs the two in-process projects before
+  the end-to-end suite (committed, not pushed: CI time is on hold).
 
 ### Fixed
 
