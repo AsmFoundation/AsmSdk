@@ -350,9 +350,9 @@ does a build with `RunAOTCompilationAfterBuild=true`, which compiles every untri
 ### Standalone modules
 
 A `Library`'s module is what JavaScript, Node or a WASI host instantiates. The
-[Wasm Demos](../demos/index.md) are three such modules running in this site: Life on 16 million
-cells, a ray-marched scene and a particle swarm, each a single `.wasm.s` file that simulates and
-draws its own frame. A module defines and exports its own linear memory (`memory`) and imports
+[Wasm Demos](../demos/index.md) are six such modules running in this site: Life on 16 million
+cells, a ray-marched scene, a particle swarm, a galaxy collision, a cloth you can tear and a fluid
+you stir, each a single `.wasm.s` file that simulates and draws its own frame. A module defines and exports its own linear memory (`memory`) and imports
 exactly what `IMPORT_FUNCTION` declared:
 
 ```js

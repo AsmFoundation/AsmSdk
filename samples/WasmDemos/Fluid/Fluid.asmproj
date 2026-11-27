@@ -1,0 +1,23 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Fluid: the kernel of the "Fluid you stir" Wasm Demo (docs/demos/fluid.md). Jos Stam's stable
+    fluids on a grid of 480 x 270 cells: the pointer's strokes and pours of dye, viscosity by
+    implicit diffusion, vorticity confinement, a projection by 30 Jacobi sweeps of the pressure
+    (every stencil four cells per f32x4 instruction), and semi-Lagrangian carrying of the velocity
+    and the dye (r, g, b in one f32x4); drawn by the module itself, blended up to the frame, into
+    an RGBA frame the page copies to its canvas. Everything the demo does is in fluid.wasm.s; the
+    page only starts the module and hands it the pointer (docs/demos/demo.js).
+      bin/<Configuration>/freestanding/browser-wasm/fluid.wasm
+    The module the docs serve, docs/demos/fluid.wasm, is this build's output, copied by hand;
+    ExampleTests checks that the two are byte for byte the same, and that the physics and the
+    drawing equal a single-precision reference bit for bit.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>fluid</AssemblyName>
+    <!-- The demo interface (demo_init, demo_theme, demo_pointer, demo_wheel, demo_command,
+         demo_frame) and the memory: the kernel's helpers stay inside the module. -->
+    <ExportsFile>../demo.map</ExportsFile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

@@ -19,8 +19,12 @@ the frame.
       <button type="button" data-command="1">Scatter</button>
       <button type="button" data-command="3">Pause</button>
     </span>
+    <div class="wasm-demo-gestures">
+      <span class="wasm-demo-gesture" data-mouse="move"><b>Move</b> the swarm follows</span>
+      <span class="wasm-demo-gesture" data-mouse="left"><b>Hold</b> push it away</span>
+    </div>
   </div>
-  <p class="wasm-demo-help">Move the pointer over the frame and the swarm follows it. Hold the button down to push it away. Without a pointer, the swarm follows a slow figure of eight. A larger count keeps the swarm and scatters the newcomers around it; a smaller one drops particles at once.</p>
+  <p class="wasm-demo-help">Without a pointer, the swarm follows a slow figure of eight. A larger count keeps the swarm and scatters the newcomers around it; a smaller one drops particles at once.</p>
 </div>
 <script type="module" src="demo.js"></script>
 

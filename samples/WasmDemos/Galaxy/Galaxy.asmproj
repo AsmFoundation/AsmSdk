@@ -1,0 +1,21 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Galaxy: the kernel of the "Galaxy collision" Wasm Demo (docs/demos/galaxy.md). Two spiral
+    galaxies meet, and every body pulls on every other: all pairs of softened gravity, one body
+    against four per f32x4 instruction, then symplectic Euler steps; drawn by the module itself as
+    fading light into an RGBA frame the page copies to its canvas. Everything the demo does is in
+    galaxy.wasm.s; the page only starts the module and hands it the pointer (docs/demos/demo.js).
+      bin/<Configuration>/freestanding/browser-wasm/galaxy.wasm
+    The module the docs serve, docs/demos/galaxy.wasm, is this build's output, copied by hand;
+    ExampleTests checks that the two are byte for byte the same, and that a step of every body
+    equals a single-precision reference bit for bit.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>galaxy</AssemblyName>
+    <!-- The demo interface (demo_init, demo_theme, demo_pointer, demo_wheel, demo_command,
+         demo_frame) and the memory: the kernel's helpers stay inside the module. -->
+    <ExportsFile>../demo.map</ExportsFile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

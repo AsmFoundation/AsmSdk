@@ -10,8 +10,12 @@ marched through the scene four rays at a time, and the picture sharpens while yo
     <span class="wasm-demo-controls">
       <button type="button" data-command="1">First view</button>
     </span>
+    <div class="wasm-demo-gestures">
+      <span class="wasm-demo-gesture" data-mouse="left"><b>Drag</b> turn the camera</span>
+      <span class="wasm-demo-gesture" data-mouse="wheel"><b>Scroll</b> nearer or farther</span>
+    </div>
   </div>
-  <p class="wasm-demo-help">Drag to turn the camera around the scene, and use the wheel to bring it nearer. Each change starts over from blocks of 8 by 8 pixels, then 4, 2 and 1.</p>
+  <p class="wasm-demo-help">Each change starts the picture over, from blocks of 8 by 8 pixels, then 4, 2 and 1.</p>
 </div>
 <script type="module" src="demo.js"></script>
 
