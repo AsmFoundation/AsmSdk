@@ -75,7 +75,7 @@ not the package's. A defined target the logs never show has not been proven dead
 | `_AsmAddWasmNativeFileReferences`, `_AsmWarnWasmBuildInterprets` | a .NET browser app build with the wasm workload, which only CI's x64 machines have | the wasm app tests are `required` there |
 | `GetTargetPathWithTargetPlatformMoniker` | never runs, by design: the SDK's empty redefinition drops MSBuild's own `BeforeTargets="GetTargetPath"` hook, which would hand a referencing `.csproj` the native file as an assembly (MSB3246) | the C# reference tests build without MSB3246 |
 | `_AsmAddNativeAssetsToPublishDepsFile` | runs only when publish writes its own deps.json (PublishTrimmed, a package with `Publish="false"`, a runtime store) | none: no test publishes that way (a gap) |
-| `GetAsmRuntimeIdentifiers` | no caller since 13296a9 (2026-11-19), when `GetAsmConsumerInfo` took over; a comment in `References.targets` and `docs/asmproj.md` still say the consumer targets call it | none: dead, the owner's call whether to remove it |
+| `GetAsmRuntimeIdentifiers` | no caller since 13296a9 (2026-11-19), when `GetAsmConsumerInfo` took over | none: dead; removed 2026-11-27 (below) |
 
 **Tasks.** The `UsingTask` names of the package against `binlogs.json`'s `tasks`; a task the
 logs miss can still show covered lines (`AsmSelectRunTarget`, inside `dotnet run`).
@@ -129,8 +129,26 @@ Closed since, by the tests that mirror the .NET SDK's kinds (same day, branch `t
   (`Build/GivenThatWeWantToUseReplacedSettings`), not only through a computed range.
 
 `GivenThatWeHaveAsmCodes` now keeps this count on every run: a code is asserted by a test, or
-listed in its `Untested` table with the reason. That table holds ASM0004, 0006, 0046, 0048, 0060,
-0094 and 0148. The measurement above stays the way to see which codes a real build raises.
+listed in its `Untested` table with the reason. The measurement above stays the way to see
+which codes a real build raises.
+
+Closed on 2026-11-27 (round 2 of the mirrored tests, the owner's "close every gap"): the last
+seven codes, so `Untested` is empty and every one of the 85 codes (ASM0057 and ASM0058 are new
+that day) is asserted:
+
+| Code | Where | How it is raised |
+|---|---|---|
+| ASM0004 | `Build/GivenThatWeWantDiagnosticsWhenTheToolchainCannotBeFound` | a toolchain folder of empty placeholder files for nasm, lld and llvm-ar, so the tools "exist" but cannot start (RID linux-arm64, whose link step needs them) |
+| ASM0006 | the same class | `-p:AsmHostRid=osx-x64`: a host the bundled toolchain has no build for |
+| ASM0046 | `GivenAnAsmResolveNativeLayouts` (Tasks.Tests) | two references of one library with different `BinariesCopyPath` values |
+| ASM0048 | `GivenAnAsmLayOutProgramDependencies` | an import library item with no location to copy from |
+| ASM0060 | `Pack/GivenThatWeWantToConsumeAnAsmPackage` | a win-x64 program with a `PackageReference` to a static library packed only for linux-x64 |
+| ASM0094 | `GivenAnAsmSelectRunTarget` | a fake `wasmtime` on `PATH` and a folder where the launcher file goes (runs in `ProcessEnvironmentCollection`, alone: it changes the process's `PATH`) |
+| ASM0148 | `GivenAnAsmWritePackageBindings` | `add_ints` and `addInts` in one package: both bind to `AddInts` |
+
+`GetAsmRuntimeIdentifiers` (the dead target in the table above) was removed the same day, with
+no alias; the comments and `docs/asmproj.md` name `GetAsmConsumerInfo`, which the consumer
+targets really call.
 
 A target the logs never show can be broken, not only untested: `_AsmAddNativeAssetsToPublishDepsFile`
 (in the table above as "none: no test publishes that way") did nothing at all. Its condition

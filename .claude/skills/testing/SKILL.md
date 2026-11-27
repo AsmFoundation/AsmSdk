@@ -212,6 +212,19 @@ How tests are written here:
     test, and a machine's state read as an SDK failure.
   - Where CI must prove a path, a switch turns its skips into failures:
     `ASMSDK_TEST_WASM_APPS=required`, `ASMSDK_TEST_CALLERS=required`.
+- **Process-wide state: run alone.** A test that changes something every test sees (a
+  variable of the test process, such as `PATH` for a fake `wasmtime`) joins a collection
+  declared `[CollectionDefinition(DisableParallelization = true)]`, which runs after the
+  parallel ones (`ProcessEnvironmentCollection` in Tasks.Tests), and puts the value back in
+  a `finally`.
+- **A consumer in another language or framework:** `ConsumerProjects.WriteCSharp`,
+  `WriteFSharp` and `WriteVisualBasic` write the app; its output is `ConsumerProjects.Expected`.
+  .NET Framework apps (`net48`) build anywhere and run only on Windows; mind their defaults:
+  C# 7.3, and an exe's implicit RID win-x86, which the SDK refuses with ASM0040. That implicit
+  RID is Windows-only: .NET names a .NET Framework program's RID only on Windows and only for
+  `PlatformTarget` x64 (win-x64) and x86 or none (win-x86), so on CI's Linux and macOS
+  machines, and for ARM64 anywhere, the same project has no RID and builds the AnyCPU way
+  (measured 2026-11-27). Set `RuntimeIdentifier` when a test means one RID, or assert per OS.
 - **Band-dependent: branch on the band.** `sdk.SdkVersion()` gives the running SDK;
   `sdk.DotnetRunPassesEnvironmentToBuild()` (10.0.300 and later) is the model. A behaviour an
   older band lacks skips with the band in the reason.
@@ -350,3 +363,42 @@ Each of these cost a session real time.
   with `DOTNET_GCNoAffinitize=1`, `UseSharedCompilation=false` (no shared server, each compile
   in its own process) and `DOTNET_CLI_USE_MSBUILD_SERVER=0`. Use a separate worktree when a
   stalled run still holds this one's `obj/` folders.
+- **`--` inside an XML comment breaks every build.** A targets comment that quoted
+  `--no-build` made MSBuild refuse the file (MSB4024), so every project failed to load and the
+  failures looked unrelated. After editing the SDK's XML, parse each file once:
+  `python -c "import sys,xml.dom.minidom as m; [m.parse(f) for f in sys.argv[1:]]" src/AsmFoundation.Sdk/*/*.props src/AsmFoundation.Sdk/*/*.targets`
+  (the ten files of `Sdk/`, `targets/` and `buildTransitive/`; an error names the file and line).
+- **`-p:` on the command line splits at `,` and `;`,** and a property function's result is
+  escaped (`%3B` stays literal inside a property). For a list in a scratch build, use another
+  separator and split it in the project, or `[MSBuild]::Unescape`.
+- **Container image archives:** the archive may be gzip, and so may each layer, whatever its
+  name (the base image's layers are gzip blobs named `layer.tar`). Look at the first two bytes
+  (`1F 8B`) before giving a stream to `TarReader`, which otherwise fails with "Unable to parse
+  number".
+- **IDE behavior is checked by hand, on a disposable desktop** (skill `claude-desktops`), never
+  on the owner's screen. VS Code with the C# Dev Kit, 2026-11-27 (results in
+  `docs/guide/ides.md`, Per IDE):
+  - use a **Windows worker desktop** (50 GB of disk). A Linux desktop keeps its home in the
+    container layer on its k3s node's disk: installing the .NET SDK and VS Code there filled
+    the node (3.9 GB free) and Kubernetes evicted the desktop for DiskPressure;
+  - copy in the SDK's `.nupkg` (a local feed folder), a `nuget.config` mapping
+    `AsmFoundation.*` to it, a `global.json` with `msbuild-sdks`, and a two-project `.slnx`;
+  - on Tiny11's PowerShell 5.1, `Invoke-WebRequest` took about 14 minutes for VS Code's
+    406 MB zip (busy all the while, 440 s of CPU), and `Expand-Archive` had unpacked nothing
+    after several minutes. `tar.exe -xf` (in System32) unpacked it, and the Dev Kit installed,
+    within 3 minutes. Untried but the usual cures for the download: `curl.exe -L -o`, or
+    `$ProgressPreference = 'SilentlyContinue'` first. Install the Dev Kit with
+    `code.cmd --install-extension ms-dotnettools.csdevkit`;
+  - before the first start, write `%APPDATA%\Code\User\settings.json` with
+    `security.workspace.trust.enabled: false`, `workbench.startupEditor: none`,
+    `update.mode: none`; then dismiss the Copilot sign-in ("Continue without Signing In") and
+    the theme page ("Get Started");
+  - start VS Code with `PATH` and `DOTNET_ROOT` naming the installed SDK
+    (`cmd /c "set PATH=C:\dotnet;%PATH%&& start "" C:\vscode\Code.exe <folder>"`);
+  - Dev Kit 3.40 has no Solution Explorer and no ".NET: Build" command: Build, Rebuild,
+    Clean, Restore and Publish are on the solution's context menu in **C# Project Details**.
+    Its logs are under `%APPDATA%\Code\logs\<session>\window1\exthost\ms-dotnettools.*`.
+- **A changed generated row breaks other classes' string checks.** The loader's table gained a
+  third column (`"false"`, not optional) on 2026-11-27, and `NativeLayoutTests` asserted the
+  two-column row in the end-to-end run. Before changing generated text, search the tests for
+  the old text (`new[] {` in assertions).

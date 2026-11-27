@@ -63,8 +63,12 @@ parallel; the classes above run alone afterwards (`InPlaceCollection`).
 | | `GivenThatWeWantToBuildWithGlobalJson` | the four ways to name the SDK and its version; MSB4236 without one |
 | | `GivenThatWeWantToSetPropertiesInDirectoryBuildProps` | RIDs and symbols from Directory.Build.props; a late AssemblyName (Directory.Build.targets) renames no output (found the split-name bug) |
 | | `GivenThatWeWantToUseReplacedSettings` | each replaced setting alone: its code, ASM0108, its replacement |
-| | `GivenThatWeWantDiagnosticsWhenTheToolchainCannotBeFound` | ASM0001, ASM0002 |
+| | `GivenThatWeWantDiagnosticsWhenTheToolchainCannotBeFound` | ASM0001, ASM0002, ASM0004 (placeholder tool files that cannot start), ASM0006 (`-p:AsmHostRid=osx-x64`) |
 | | `GivenThatWeWantToBuildWithMultithreadedMSBuild` | an app with asm references builds under `-mt` (SDK 11) |
+| | `GivenThatWeWantToBuildASolutionWithPlatforms` | a `.slnx` with Any CPU, x64 and ARM64 platforms: x64 and ARM64 each build all four RIDs of the library into `bin/<Platform>/Release/freestanding/`, the app delivers every RID and runs where the platform is the host's architecture (found NETSDK1032 for the other architecture's RIDs) |
+| | `GivenThatWeWantToReferenceAnAsmLibraryFromNetFramework` | net48 apps. .NET names a .NET Framework program's RID only on Windows and only for x64 and x86, so several cases assert per OS: the default stops with ASM0040 (win-x86) on Windows and ASM0058 (AnyCPU) elsewhere; `PlatformTarget` x64 gets `add.dll` beside the app on Windows and ASM0058 "builds for x64, but .NET names no RuntimeIdentifier" elsewhere; ARM64 gets that ASM0058 everywhere. A `RuntimeIdentifier` (win-x64, win-arm64) puts the library in `bin/Release/net48/<rid>/` on every OS; AnyCPU with C# 9+ gets the generated loader and runs; C# 7.3 stops with ASM0058; `Prefer32Bit` throws the loader's "has no build that fits this process (a 32-bit process". The programs run on Windows only |
+| | `GivenThatWeWantToReferenceAnAsmLibraryFromFSharpAndVisualBasic` | an F# and a VB app with a `ProjectReference` to an `.asmproj` build, deliver the template's six RIDs and print `add_ints(40, 2) = 42` |
+| | `GivenThatWeWantAnAnyCpuAppToTakeTheFittingBuild` | the owner's "all payloads delivered, a fit runs, no fit throws": a library without this machine's RID throws the loader's message naming the carried builds; `OptionalOnUnlistedRuntimes` keeps .NET's own exception; a portable app in `mcr.microsoft.com/dotnet/runtime:10.0-alpine` (musl) runs on the freestanding linux build and gets the message when the library has no linux build (Docker with Linux containers) |
 | `AsmSdk.Tests/Clean` | `GivenThatWeWantToCleanAnAsmProject` | every RID's build cleaned; the C header and API file too |
 | `AsmSdk.Tests/Rebuild` | `GivenThatWeWantToRebuildAnAsmProject` | Rebuild links again, and stays incremental after |
 | `AsmSdk.Tests/Evaluation` | `GivenThatWeWantTheSdkDefaults`, `GivenThereAreDefaultItems` | TargetFramework, toolchain, ImplicitUsings, DefineConstants per configuration/framework/RID, an executable hidden from the managed SDK; default Compile and None items |
@@ -72,10 +76,12 @@ parallel; the classes above run alone afterwards (`InPlaceCollection`).
 | | `GivenThatWeWantToPublishIncrementally` | a second publish runs no tool and copies nothing; a changed source is published |
 | | `GivenThatWeWantToPublishATrimmedApp` | a trimmed NetLayout publish lists this RID's library in its own deps.json and loads it with the generated loader off (found the publish deps.json bug) |
 | | `PublishItemsOutputGroupTests` | the output group names what publish copies |
-| `AsmSdk.Tests/Pack` | `GivenThatWeWantToPackAnAsmLibrary` | the nuspec metadata (license, readme, repository), IsPackable=false, Release by default, `--no-build` after and before a build, GeneratePackageOnBuild once and not with `-r` (found the pack-on-build race) |
+| | `GivenThatWeWantToPublishAContainer` | `-t:PublishContainer -r linux-x64` and `linux-arm64` into an image archive (`ContainerArchiveOutputPath`): the asm library is in the image's app layer (the archive and each layer may be gzip); where Docker runs Linux containers, the image is loaded, run and removed (`asmsdk-test-<hash>` repository names) |
+| `AsmSdk.Tests/Pack` | `GivenThatWeWantToPackAnAsmLibrary` | the nuspec metadata (license, readme, repository), IsPackable=false, Release by default, `--no-build` after a build, and before one ASM0057 naming the missing files, GeneratePackageOnBuild once and not with `-r` (found the pack-on-build race) |
+| | `GivenThatWeWantToConsumeAnAsmPackage` | a static library packed for linux-x64 only (`Test.Mirror.Asm0060` in the shared feed), referenced by a win-x64 program: ASM0060 |
 | | `SolutionPackTests` | one package per packable project of a .slnx |
-| `AsmSdk.Tasks.Tests` | `GivenAn<Task>` (12 tasks so far) | each task's results and logged codes, its I/O failures (ASM0008, 0026, 0041, 0042, 0045, 0050, 0052, 0061, 0070, 0082, 0135, 0144) |
-| | `GivenThatWeHaveAsmCodes` | every code well formed, documented (ranges count), one meaning per code (`SharedCodes`), asserted or listed in `Untested` with the reason |
+| `AsmSdk.Tasks.Tests` | `GivenAn<Task>` (16 tasks) | each task's results and logged codes, its I/O failures (ASM0008, 0026, 0041, 0042, 0045, 0050, 0052, 0061, 0070, 0082, 0135, 0144) and the codes only a task can raise: ASM0046 (`GivenAnAsmResolveNativeLayouts`, which also checks `AsmOptional`), ASM0048 (`GivenAnAsmLayOutProgramDependencies`), ASM0094 (`GivenAnAsmSelectRunTarget`, alone in `ProcessEnvironmentCollection` because it changes `PATH`), ASM0148 (`GivenAnAsmWritePackageBindings`); `GivenAnAsmWriteNativeLibraryLoader` also compiles the .NET Framework loader |
+| | `GivenThatWeHaveAsmCodes` | every code well formed, documented (ranges count), one meaning per code (`SharedCodes`), asserted or listed in `Untested` with the reason (empty since 2026-11-27: all 85 asserted) |
 | | `GivenThatWeHaveAPublicSurface` | the public targets, properties, item types, tasks and codes equal `Surface.Shipped.txt` |
 | `AsmSdk.Bindings.Tests` | `GivenABindingsGenerator` | the attribute; the baseline and copies against `Approved/`; ASM0140, 0141, 0142, 0143, 0144, 0146, 0147 |
 
@@ -113,6 +119,7 @@ Microsoft.NET.TestFramework:
 | `GetValuesCommand` | `GetValues(args)` for a property (split at `;`), `GetItems(args)` for an item type with metadata; restores first unless `Restore = false` |
 | `ShouldPass`, `ShouldFail`, `ShouldReport(code)`, `ShouldNotReport`, `ShouldHaveStdOutContaining`, `ShouldNotHaveStdOutContaining` | checks of a result, chained; failures show the output's tail |
 | `ShouldOnlyHaveFiles`, `ShouldHaveFiles`, `ShouldNotHaveFiles` | checks of a folder (relative paths, forward slashes) |
+| `ConsumerProjects.WriteCSharp`, `WriteFSharp`, `WriteVisualBasic` | a console app of an asm library in that language, which prints `ConsumerProjects.Expected` (`add_ints(40, 2) = 42`). The C# one compiles at C# 7.3, so .NET Framework projects can use it unchanged; `properties` adds project properties (`PlatformTarget`, `LangVersion`, `Prefer32Bit`) |
 
 Packing in a copy: the copies share the local feed and the NuGet cache, so a test that packs
 gives its package a version, or a folder, of its own. Otherwise a parallel test's package of the
@@ -149,7 +156,7 @@ Every `Assert.Skip` in the sources on 2026-11-26, grouped by what provides the m
 | NativeAOT | `this machine lacks NativeAOT's platform linker (https://aka.ms/nativeaot-prerequisites)` |
 | A caller's tools | `No C compiler (cc) here, or a Windows machine: ...`; `No C++ compiler (c++) on PATH, ...`; `No Go, or no C compiler (cc) for cgo, on PATH, ...`; `No Zig on PATH`; `ASMSDK_TEST_CALLERS=none` |
 | The SDK band | `SDK {version}'s dotnet run passes -e to no build, so the SDK cannot ... (it can from SDK 10.0.300 on)`; `SDK {version}'s dotnet watch refuses a project that is not .NET 6 or later in its hot reload mode; ...` |
-| The OS | `The launcher is a program on Windows only; elsewhere a shell script execs the command` |
+| The OS | `The launcher is a program on Windows only; elsewhere a shell script execs the command`; `.NET Framework programs run only on Windows; the build above ran here` |
 | A supported build machine | `AsmSdk builds no library for this machine ({rid})`, `... no program ...`, `... nothing ...`: a host the SDK has no toolchain for |
 
 On 2026-11-26 the run on the owner's Windows 11 x64 PC (SDK 11.0.100) skipped 20:
