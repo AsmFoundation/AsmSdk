@@ -124,10 +124,10 @@ public sealed class GivenThatWeWantToPackAnAsmLibrary(SdkUnderTest sdk)
     }
 
     /// <summary>
-    /// dotnet pack --no-build before any build fails, naming the RID output folder it could not
-    /// find. The message is NuGet's own ("Could not find a part of the path"), without a code:
-    /// .NET says NU5026 for its missing assembly, and AsmSdk says ASM0092 for dotnet run
-    /// --no-build; this test keeps that the pack fails, whatever words it later uses.
+    /// dotnet pack --no-build before any build fails with ASM0057, which names the RID, the
+    /// missing file and the fix (build with the same configuration first), as ASM0092 does for
+    /// dotnet run --no-build. Until the round of 2026-11-27 the message was NuGet's own "Could not
+    /// find a part of the path", without a code (.NET says NU5026 for its missing assembly).
     /// </summary>
     [Fact]
     public void It_fails_to_pack_without_building_before_any_build()
@@ -138,7 +138,9 @@ public sealed class GivenThatWeWantToPackAnAsmLibrary(SdkUnderTest sdk)
 
         new PackCommand(sdk, asset).Execute("--no-build", "-o", output)
             .ShouldFail()
-            .ShouldHaveStdOutContaining(Path.Combine("bin", "Release", "freestanding", "linux-x64"));
+            .ShouldReport("ASM0057")
+            .ShouldHaveStdOutContaining("Lib has no Release build of linux-x64 to pack (libadd.so missing")
+            .ShouldHaveStdOutContaining("dotnet build -c Release");
 
         Assert.False(Directory.Exists(output) && Directory.EnumerateFiles(output, "*.nupkg").Any(), "a package was written");
     }

@@ -139,10 +139,12 @@ internal static class LinuxRunner
     /// <summary>
     /// Whether Docker can run Linux containers on this machine now: docker is on PATH, its
     /// daemon answers, and it is in Linux-container mode (GitHub's Windows runners answer
-    /// "windows"). Asked once, by <see cref="DotnetMode"/>'s initializer.
+    /// "windows"). Asked once by <see cref="DotnetMode"/>'s initializer, and by the tests that
+    /// need a Linux container of their own (an Alpine image, a published container image); each
+    /// call asks "docker info" again, so a test that skips sees Docker as it is at that moment.
     /// </summary>
     /// <returns>True when "docker info" reports the Linux OS type.</returns>
-    private static bool DockerRunsLinuxContainers() =>
+    internal static bool DockerRunsLinuxContainers() =>
         Command.OnPath("docker") && Command.Run("docker", ["info", "--format", "{{.OSType}}"], Repo.Root).StdOut.Trim() == "linux";
 
     /// <summary>Reads a mode variable, or decides "auto".</summary>

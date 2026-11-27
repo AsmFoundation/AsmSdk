@@ -215,9 +215,10 @@
     through the implicit AsmFoundation.Sdk PackageReference of every .asmproj (see
     Properties.targets):
       RID-specific .NET build (-r linux-arm64, a RuntimeIdentifier in the .csproj): the consumer
-        targets ask GetAsmRuntimeIdentifiers what this project builds, pick the best RID for
-        theirs by NuGet's fallback order, and build that RID here; GetCopyToOutputDirectoryItems
-        of that inner build hands over the library, flat, next to the app.
+        targets ask GetAsmConsumerInfo what this project builds (its RuntimeIdentifiers
+        metadata), pick the best RID for theirs by NuGet's fallback order, and build that RID
+        here; GetCopyToOutputDirectoryItems of that inner build hands over the library, flat,
+        next to the app.
       Portable .NET build (no RuntimeIdentifier): this project's RID outer build builds every RID
         it lists (or the ProjectReference's RuntimeIdentifiers metadata asks for);
         GetCopyToOutputDirectoryItems hands over each RID's library as
@@ -226,27 +227,19 @@
   -->
 
   <!--
-    GetAsmRuntimeIdentifiers: the RIDs this project declares, empty when it declares none (it
-    then builds whatever RID it is asked for). The caller removes its own global
-    RuntimeIdentifier first: a lone RuntimeIdentifier counts as the declared list, and the
-    caller's must not be mistaken for it.
-  -->
-  <Target Name="GetAsmRuntimeIdentifiers" Returns="@(_AsmDeclaredRuntimeIdentifier)">
-    <ItemGroup>
-      <_AsmDeclaredRuntimeIdentifier Include="$(_AsmDeclaredRuntimeIdentifiers)" />
-    </ItemGroup>
-  </Target>
-
-  <!--
     GetAsmConsumerInfo: what a referencing .NET project needs to know before it builds this
     project, as one item (the project file) with metadata:
       AsmOutputKind        SharedLibrary, StaticLibrary, Executable or Objects; a .NET app loads
                            a shared library and starts a program (Executable), and gets both;
                            a static library or object files are for asm projects to link
-      RuntimeIdentifiers   the declared RIDs (as GetAsmRuntimeIdentifiers), ";"-separated
+      RuntimeIdentifiers   the RIDs this project declares, ";"-separated; empty when it declares
+                           none (it then builds whatever RID it is asked for)
       AsmImportName        the library's name without "lib" or an extension (its AssemblyName):
                            the name [DllImport] uses, which the generated loader looks for
-    The caller removes its own global RuntimeIdentifier first, as for GetAsmRuntimeIdentifiers.
+    The caller removes its own global RuntimeIdentifier first: a lone RuntimeIdentifier counts
+    as the declared list, and the caller's must not be mistaken for it.
+    (It replaced GetAsmRuntimeIdentifiers, which returned the RID list alone; that target had no
+    caller left after 13296a9 and was removed in the round of 2026-11-27, with no alias.)
   -->
   <Target Name="GetAsmConsumerInfo" Returns="@(_AsmConsumerInfo)">
     <ItemGroup>

@@ -31,9 +31,10 @@ public sealed class AsmResolveNativeLayouts : Task
     /// The asm libraries this project deploys, one item per report (an asm project may appear
     /// several times): the item is the asm project's full path, with metadata AsmImportName (its
     /// AssemblyName), BinariesCopyPath (as written on this project's own reference to it, raw),
-    /// and for one a .NET library reported: ReportedExplicit ("true" when that library chose a
-    /// layout itself), ReportedBinariesCopyPath (its choice, normalized; "" is AppFolder) and
-    /// ReportedBy (that library, for messages).
+    /// AsmOptional ("true" when the asm project sets OptionalOnUnlistedRuntimes: the generated
+    /// loader then never throws for it), and for one a .NET library reported: ReportedExplicit
+    /// ("true" when that library chose a layout itself), ReportedBinariesCopyPath (its choice,
+    /// normalized; "" is AppFolder) and ReportedBy (that library, for messages).
     /// </summary>
     [Required]
     public ITaskItem[] Libraries { get; set; } = Array.Empty<ITaskItem>();
@@ -51,8 +52,9 @@ public sealed class AsmResolveNativeLayouts : Task
     /// One item per asm project: AsmImportName, BinariesCopyPath (normalized: Auto, "" for the app
     /// folder, or a folder pattern), Folder (resolved for this build: Auto made concrete),
     /// BinariesCopyPathSource (Reference, Project, Library or Default) and Explicit ("true" unless
-    /// Default: what a referencing project may inherit), and AsmKind (Program for an asm program,
-    /// Library otherwise; the generated loader lists libraries only).
+    /// Default: what a referencing project may inherit), AsmKind (Program for an asm program,
+    /// Library otherwise; the generated loader lists libraries only), and AsmOptional ("true" when
+    /// a report said so; reported on to referencing projects with the rest).
     /// </summary>
     [Output]
     public ITaskItem[] Layouts { get; set; } = Array.Empty<ITaskItem>();
@@ -131,6 +133,10 @@ public sealed class AsmResolveNativeLayouts : Task
             // Program or Library: the generated loader lists libraries only (a program is
             // started, never loaded through [DllImport]). Library when no report says.
             layout.SetMetadata("AsmKind", library.Select(l => l.GetMetadata("AsmKind")).FirstOrDefault(k => k.Length != 0) ?? "Library");
+            // Optional when any report says so: every report of one library comes from the same
+            // asm project's OptionalOnUnlistedRuntimes, so they agree; "any" only keeps an older
+            // report without the metadata from turning the library back into a required one.
+            layout.SetMetadata("AsmOptional", library.Any(l => string.Equals(l.GetMetadata("AsmOptional"), "true", StringComparison.OrdinalIgnoreCase)) ? "true" : "false");
             layout.SetMetadata("BinariesCopyPath", value);
             layout.SetMetadata("Folder", NativeLayout.Resolve(value, ridSpecific));
             layout.SetMetadata("BinariesCopyPathSource", source);

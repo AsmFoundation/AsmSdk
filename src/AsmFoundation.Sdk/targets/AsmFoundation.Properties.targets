@@ -331,6 +331,25 @@
     <_AsmPointerSize Condition="'$(_AsmArch)' == 'wasm'">4</_AsmPointerSize>
     <_AsmPointerSize Condition="'$(_AsmArch)' != 'wasm'">8</_AsmPointerSize>
   </PropertyGroup>
+  <!--
+    PlatformTarget: each RID's build names its own architecture, whatever the solution platform
+    (the owner's choice of 2026-11-27, "Every RID, any platform"). Why: Microsoft.NET.Sdk.props
+    copies a solution platform of x64, x86, ARM or arm64 into PlatformTarget before this file,
+    and .NET's _CheckForMismatchingPlatform then stops every RID of another architecture with
+    NETSDK1032 (measured: a .slnx declaring x64 and ARM64, built with -p:Platform=x64, failed for
+    linux-arm64 and osx-arm64, so the app that referenced the library was never built). The RID
+    decides what an asm build produces, so it decides PlatformTarget too, and every RID builds
+    under every platform; Platform itself is left alone, so the outputs move to
+    bin/<Platform>/<Configuration>/ exactly as a .csproj's do. A WebAssembly build is AnyCPU,
+    the value .NET infers for a RID with no CPU it knows. Footgun: a PlatformTarget given on the
+    command line is a global property and still wins, so -p:PlatformTarget=x64 still fails
+    every arm64 RID, with .NET's own message.
+  -->
+  <PropertyGroup Condition="'$(_AsmArch)' != ''">
+    <PlatformTarget Condition="'$(_AsmArch)' == 'x64'">x64</PlatformTarget>
+    <PlatformTarget Condition="'$(_AsmArch)' == 'arm64'">arm64</PlatformTarget>
+    <PlatformTarget Condition="'$(_AsmArch)' == 'wasm'">AnyCPU</PlatformTarget>
+  </PropertyGroup>
 
   <PropertyGroup>
     <!--

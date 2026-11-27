@@ -172,7 +172,9 @@ public sealed class NativeLayoutTests(SdkUnderTest sdk)
     /// BinariesCopyPath on the ProjectReference: a portable build puts each of the eight RIDs'
     /// libraries where the value says (presets and folders alike, "./a//b/{RID}/" read as
     /// a/b/{rid}), deps.json lists each with its localPath, the generated loader knows the
-    /// folder, and the program loads this machine's build.
+    /// folder and that the library is required (its third column "false": not
+    /// <c>OptionalOnUnlistedRuntimes</c>, so a process no build fits gets the loader's own
+    /// "has no build that fits" exception), and the program loads this machine's build.
     /// </summary>
     /// <param name="value">The value as written.</param>
     /// <param name="folder">The folder it means.</param>
@@ -194,7 +196,10 @@ public sealed class NativeLayoutTests(SdkUnderTest sdk)
         Assert.Equal(expected.Select(p => "runtimeTargets:" + p), deps.Keys);
         Assert.All(deps, entry => Assert.Equal(entry.Key["runtimeTargets:".Length..], entry.Value));
         string loader = File.ReadAllText(Repo.TestProjectPath("NetLayout", "obj", "Release", "net10.0", "AsmNativeLibraryLoader.g.cs"));
-        Assert.Contains($"new[] {{ \"everywhere\", \"{folder}\" }}", loader);
+        // The row is { name, folder, optional }: "false" because the reference does not set
+        // OptionalOnUnlistedRuntimes, so the loader throws its no-fit message instead of
+        // handing the lookup back to .NET.
+        Assert.Contains($"new[] {{ \"everywhere\", \"{folder}\", \"false\" }}", loader);
         AssertLoaded(RunHere(output, "NetLayout.dll"), rid);
     }
 

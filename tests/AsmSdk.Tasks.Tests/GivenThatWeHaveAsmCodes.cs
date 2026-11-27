@@ -52,18 +52,15 @@ public sealed partial class GivenThatWeHaveAsmCodes
 
     /// <summary>
     /// The codes no test asserts (names in a string, a scenario.json or a test project), each
-    /// with what it would take: the end-to-end coverage report of 2026-11-26 found them.
+    /// with what it would take. Empty since the round of 2026-11-27, which tested the last seven
+    /// the coverage report of 2026-11-26 had found: ASM0004 and ASM0006
+    /// (Build/GivenThatWeWantDiagnosticsWhenTheToolchainCannotBeFound), ASM0046
+    /// (GivenAnAsmResolveNativeLayouts), ASM0048 (GivenAnAsmLayOutProgramDependencies), ASM0060
+    /// (Pack/GivenThatWeWantToConsumeAnAsmPackage), ASM0094 (GivenAnAsmSelectRunTarget) and
+    /// ASM0148 (GivenAnAsmWritePackageBindings). A new code goes here only with the reason no
+    /// test can raise it yet.
     /// </summary>
-    private static readonly Dictionary<string, string> Untested = new()
-    {
-        ["ASM0004"] = "toolchain: the bundled toolchain lacks llvm-mc for a GNU-syntax source (a test needs a toolchain folder without one tool)",
-        ["ASM0006"] = "toolchain: a build machine with no bundled toolchain (Intel Mac, musl Linux: no CI machine is one)",
-        ["ASM0046"] = "project: references deploy one library with two BinariesCopyPath values",
-        ["ASM0048"] = "project: an import library whose DLL's location is unknown",
-        ["ASM0060"] = "project: an asm package without a build for the RID",
-        ["ASM0094"] = "I/O: the run launcher cannot be written (inside AsmSelectRunTarget, which only dotnet run's own build starts)",
-        ["ASM0148"] = "project: a package's bindings with colliding names",
-    };
+    private static readonly Dictionary<string, string> Untested = new();
 
     /// <summary>Every code the SDK defines, with the files that raise it.</summary>
     private static readonly Dictionary<string, SortedSet<string>> Defined = ReadDefinedCodes();

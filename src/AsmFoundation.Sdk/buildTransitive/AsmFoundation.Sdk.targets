@@ -108,7 +108,7 @@
          reference pack itself as a tool (and rename its RID builds' PackageId, the library
          name deps.json gives its files). -->
 
-    <_AsmConsumerPropertiesToRemove>SelfContained;PublishAot;PublishTrimmed;PublishSingleFile;PublishReadyToRun;_IsPublishing;OutputPath;OutDir;_CommandLineDefinedOutputPath;BinariesCopyPath;AsmGenerateNativeLibraryLoader;AsmGenerateBindings;AsmBindingsNesting;AsmBindingsSpanOverloads;AsmBindingsVisibility;AsmBindingsClassKind;AsmBindingsVirtual;AsmBindingsSealed;AsmDefaultBindings;PackAsTool</_AsmConsumerPropertiesToRemove>
+    <_AsmConsumerPropertiesToRemove>SelfContained;PublishAot;PublishTrimmed;PublishSingleFile;PublishReadyToRun;_IsPublishing;OutputPath;OutDir;_CommandLineDefinedOutputPath;BinariesCopyPath;AsmGenerateNativeLibraryLoader;AsmGenerateModuleInitializerAttribute;AsmGenerateBindings;AsmBindingsNesting;AsmBindingsSpanOverloads;AsmBindingsVisibility;AsmBindingsClassKind;AsmBindingsVirtual;AsmBindingsSealed;AsmDefaultBindings;PackAsTool</_AsmConsumerPropertiesToRemove>
     <!-- The C# bindings generator, packed beside the tasks (see the SDK project). -->
     <_AsmBindingsGenerator>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'bindings', 'netstandard2.0', 'AsmFoundation.Sdk.Bindings.dll'))</_AsmBindingsGenerator>
     <!-- Its version, for _AsmPickBindingsGenerator (the newest generator among this SDK's and the
@@ -446,7 +446,10 @@
       <!-- AsmKind Program keeps a program out of the generated loader's table: it is started,
            never loaded through [DllImport]. A static library linked into NativeAOT is neither
            copied nor listed: its code is inside the executable. -->
-      <_AsmNativeLibrary Condition="'$(_AsmReferenceDelivered)' == 'true'" Include="%(_AsmProjectReference.FullPath)" AsmImportName="$(_AsmReferenceImportName)" BinariesCopyPath="%(_AsmProjectReference.BinariesCopyPath)" AsmKind="$([MSBuild]::ValueOrDefault('$(_AsmReferenceProgramKind)', 'Library'))" />
+      <!-- AsmOptional: the asm project's OptionalOnUnlistedRuntimes, so that the generated loader
+           never throws for a library its app copes without (it catches DllNotFoundException or
+           calls NativeLibrary.TryLoad). -->
+      <_AsmNativeLibrary Condition="'$(_AsmReferenceDelivered)' == 'true'" Include="%(_AsmProjectReference.FullPath)" AsmImportName="$(_AsmReferenceImportName)" BinariesCopyPath="%(_AsmProjectReference.BinariesCopyPath)" AsmKind="$([MSBuild]::ValueOrDefault('$(_AsmReferenceProgramKind)', 'Library'))" AsmOptional="$([MSBuild]::ValueOrDefault('$(_AsmReferenceOptional)', 'false'))" />
       <!-- NativeAOT: the configured reference (with its RID and properties, so that the call
            for its link inputs reaches the very build ResolveProjectReferences ran), and
            DirectPInvoke for its name: ILC then calls the library's functions directly, and the
@@ -1155,12 +1158,52 @@
     leaves the list. Added later, a loader that a changed layout no longer needs left the old
     assembly, with the loader, in place (measured: CoreCompile was skipped as up to date).
   -->
+  <!--
+    .NET Framework (the owner's choice of 2026-11-27, "Support AnyCPU too"): an AnyCPU app gets
+    every build in runtimes/<rid>/native/ and the .NET Framework loader, which loads the fitting
+    win-x64 or win-arm64 build before the assembly's code runs (NativeLoaderSource.
+    GenerateFramework). Measured before: such an app built without a warning and failed at its
+    first call with DllNotFoundException. The loader is a module initializer, which needs C# 9;
+    a .NET Framework project compiles C# 7.3 unless it says otherwise, so below 9 the build stops
+    with ASM0058, which names the two ways out. latest, latestMajor, preview and an explicit
+    default all mean the compiler's newest version. A build for one RID (a RuntimeIdentifier)
+    puts each library next to the app and needs no loader.
+    Footgun, measured 2026-11-27 (SDKs 10.0.404 and 11.0.100): .NET names a .NET Framework
+    program's RuntimeIdentifier itself only on Windows and only for PlatformTarget x64 (win-x64)
+    and x86 or none (win-x86), in Microsoft.NET.RuntimeIdentifierInference.targets. So
+    PlatformTarget ARM64 on Windows, and any PlatformTarget on Linux or macOS, leaves the program
+    without a RID: it takes this AnyCPU way although its process can only be one CPU's (the
+    loader then loads that CPU's build, so it works with C# 9). ASM0058 says which of the two
+    the project is, so that it never calls an ARM64 program AnyCPU, and its way out of the
+    loader is a RuntimeIdentifier, the one that works for every CPU on every build machine.
+  -->
   <Target Name="_AsmGenerateNativeLibraryLoader"
           BeforeTargets="BeforeCompile"
           DependsOnTargets="_AsmResolveNativeLayouts"
-          Condition="'$(UsingAsmFoundationSdk)' != 'true' and '$(Language)' == 'C#' and '$(AsmGenerateNativeLibraryLoader)' != 'false' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion.TrimStart(`vV`))', '5.0'))">
-    <AsmWriteNativeLibraryLoader Condition="'@(_AsmNativeLayout)' != ''"
+          Condition="'$(UsingAsmFoundationSdk)' != 'true' and '$(Language)' == 'C#' and '$(AsmGenerateNativeLibraryLoader)' != 'false' and (('$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion.TrimStart(`vV`))', '5.0'))) or '$(TargetFrameworkIdentifier)' == '.NETFramework')">
+    <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
+      <_AsmLangVersion>$(LangVersion.ToLowerInvariant())</_AsmLangVersion>
+      <_AsmCompilesCSharp9 Condition="'$(_AsmLangVersion)' == 'latest' or '$(_AsmLangVersion)' == 'latestmajor' or '$(_AsmLangVersion)' == 'preview' or '$(_AsmLangVersion)' == 'default'">true</_AsmCompilesCSharp9>
+      <_AsmCompilesCSharp9 Condition="'$(_AsmCompilesCSharp9)' != 'true' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(_AsmLangVersion)', '^[0-9]+(\.[0-9]+)?$')) and $([MSBuild]::VersionGreaterThanOrEquals('$(_AsmLangVersion)', '9.0'))">true</_AsmCompilesCSharp9>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
+      <!-- What the loader would load: libraries (never programs) outside the app folder. -->
+      <_AsmFrameworkLoaderLayout Include="@(_AsmNativeLayout)" Condition="'%(_AsmNativeLayout.AsmKind)' != 'Program' and '%(_AsmNativeLayout.Folder)' != ''" />
+    </ItemGroup>
+    <!-- What ASM0058 calls the project: a named PlatformTarget without a RID (the footgun above:
+         ARM64 anywhere, any CPU off Windows) is not AnyCPU, and saying so would send its author
+         to a PlatformTarget they already set. An empty PlatformTarget compiles as AnyCPU. -->
+    <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' and '@(_AsmFrameworkLoaderLayout)' != ''">
+      <_AsmFrameworkProgramKind Condition="'$(PlatformTarget)' != '' and '$(PlatformTarget)' != 'AnyCPU'">builds for $(PlatformTarget), but .NET names no RuntimeIdentifier for it (it does for a .NET Framework program only on Windows, and only for x64 and x86)</_AsmFrameworkProgramKind>
+      <_AsmFrameworkProgramKind Condition="'$(_AsmFrameworkProgramKind)' == ''">is an AnyCPU .NET Framework project</_AsmFrameworkProgramKind>
+    </PropertyGroup>
+    <Error Code="ASM0058"
+           Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' and '$(_AsmCompilesCSharp9)' != 'true' and '@(_AsmFrameworkLoaderLayout)' != ''"
+           Text="$(MSBuildProjectName) $(_AsmFrameworkProgramKind), so its asm libraries come along for every RID in runtimes/&lt;rid&gt;/native/, and the loader that picks the one for the process (win-x64 or win-arm64) is a module initializer, which needs C# 9; the project compiles C# $([MSBuild]::ValueOrDefault('$(LangVersion)', '7.3')). Set &lt;LangVersion&gt;latest&lt;/LangVersion&gt; (or 9.0 or later; .NET Framework compiles it), or name the RID, &lt;RuntimeIdentifier&gt;win-x64&lt;/RuntimeIdentifier&gt; or win-arm64, which puts each library next to the app (on Windows, &lt;PlatformTarget&gt;x64&lt;/PlatformTarget&gt; names win-x64 too)." />
+    <AsmWriteNativeLibraryLoader Condition="'@(_AsmNativeLayout)' != '' and ('$(TargetFrameworkIdentifier)' != '.NETFramework' or '$(_AsmCompilesCSharp9)' == 'true')"
                                  Layouts="@(_AsmNativeLayout)"
+                                 TargetFrameworkIdentifier="$(TargetFrameworkIdentifier)"
+                                 IncludeModuleInitializerAttribute="$([MSBuild]::ValueOrDefault('$(AsmGenerateModuleInitializerAttribute)', 'true'))"
                                  OutputPath="$(_AsmNativeLibraryLoaderPath)"
                                  Origin="AsmFoundation.Sdk for $(MSBuildProjectName)">
       <Output TaskParameter="Written" PropertyName="_AsmNativeLibraryLoaderWritten" />

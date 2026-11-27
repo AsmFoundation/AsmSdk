@@ -1,8 +1,10 @@
 # IDEs
 
-An `.asmproj` opens in Rider, Visual Studio and VS Code next to `.csproj` projects in the same
-solution, and the IDE shows it the way it shows a `.csproj`: its files, by folder, with a build
-action each. Building from the IDE runs the same `dotnet build` targets as the command line.
+An `.asmproj` opens in Rider and Visual Studio next to `.csproj` projects in the same solution,
+and the IDE shows it the way it shows a `.csproj`: its files, by folder, with a build action
+each. VS Code shows its files in its own Explorer, while the C# Dev Kit lists it as not
+supported ([below](#per-ide)). Building from the IDE runs the same `dotnet build` targets as the
+command line.
 
 | What the IDE shows | Item type | Default |
 |---|---|---|
@@ -78,9 +80,29 @@ already diagnostics.
   (**Settings | Editor | TextMate Bundles**).
 - **Visual Studio:** a `.slnx` lists an `.asmproj` with the generic MSBuild project type,
   `Type="13B669BE-BB05-4DDF-9536-439F39A36129"` (see [Projects](projects.md)), which
-  `dotnet sln add` writes itself.
-- **VS Code:** the C# Dev Kit's solution view uses the same project system as Visual Studio.
-  Highlighting comes from a NASM or x86 grammar extension.
+  `dotnet sln add` writes itself. A solution with x64 and ARM64 platforms builds every RID of
+  an asm project whichever platform is chosen; the outputs go to `bin/<Platform>/`, as a
+  `.csproj`'s do (not released yet; before, every RID of the other architecture stopped with
+  NETSDK1032). The Configuration Manager's per-project mappings (a solution configuration that
+  builds the asm project as Release, a C# project kept at Any CPU under the x64 platform) reach
+  an `.asmproj` as they reach a `.csproj`, and a reference builds with the mapped pair too. Visual Studio 2022's own MSBuild builds `.asmproj` projects with the .NET 10
+  SDK (measured with 17.14 and SDK 10.0.101); the .NET 11 SDK needs Visual Studio 2026.
+- **VS Code with the C# Dev Kit** (measured 2026-11-27: VS Code 1.148, C# Dev Kit 3.40.215, the
+  C# extension 2.160.4, .NET SDK 10.0.404, Windows 11):
+  - The Dev Kit's project system loads C# projects only. Its **C# Project Details** view (which
+    replaced the Solution Explorer in Dev Kit 3.40) lists an `.asmproj` as "(not supported)",
+    and VS Code's own Explorer shows its files.
+  - The solution's context menu in C# Project Details offers **Build**, **Rebuild**, **Clean**,
+    **Restore** and **Publish**. **Build** (the one measured) runs as a VS Code task with
+    `dotnet build`'s output and builds every RID of the asm project. **Run** (Ctrl+F5, the
+    "C#: App" configuration) starts the C# app under the debugger, and the app loads the
+    library.
+  - **The C# bindings of a referenced library need one window reload.** The Dev Kit runs the
+    app's design-time build when the folder opens, before the library's first build, so there is
+    no binding yet, and it runs none after a build: run **Developer: Reload Window** once after
+    the first build. After that, each build's changes to the library's API reach IntelliSense
+    without a reload (measured: a new `PROTO` line, then a build, and the call to it compiled).
+  - Highlighting comes from a NASM or x86 grammar extension.
 
 ## C# bindings in the IDE
 
@@ -90,7 +112,7 @@ in IntelliSense too, from the same design-time builds:
 - **A referenced `.asmproj`:** the baseline the SDK writes (`obj/.../AsmBindings/<Namespace>.g.cs`)
   is one of the sources the IDE's C# engine compiles, from the library's first build on. A
   design-time build never builds a reference, so before that build there is no API file and
-  no binding: build the solution once.
+  no binding: build the solution once (in VS Code, then reload the window once, [above](#per-ide)).
 - **`[AsmLibrary]` in the code:** the IDE runs the bindings generator, handed to it as an
   analyzer with the library's API file, as the build does.
 - **A package:** its baseline is part of the package (`contentFiles/`), so the IDE knows it

@@ -9,20 +9,36 @@ using Microsoft.Build.Utilities;
 namespace AsmFoundation.Sdk.Tasks;
 
 /// <summary>
-/// Writes the generated fallback loader of a C# project (see <see cref="NativeLoaderSource"/>):
-/// one class that knows where this project's asm libraries are deployed.
+/// Writes the generated loader of a C# project (see <see cref="NativeLoaderSource"/>): one class
+/// that knows where this project's asm libraries are deployed. For .NET 5 and later, a fallback
+/// resolver; for .NET Framework, the up-front loader that picks win-x64 or win-arm64.
 /// </summary>
 /// <remarks>
 /// The file is written only when its text changes, so an unchanged layout leaves CoreCompile
-/// up to date. Libraries deployed to the app folder are left out (.NET finds them there by
-/// itself); with none left, nothing is written and <see cref="Written"/> is false, so the caller
-/// adds no Compile item. Error: ASM0045 (the file cannot be written).
+/// up to date. Libraries deployed to the app folder are left out (the runtime finds them there
+/// by itself); with none left, nothing is written and <see cref="Written"/> is false, so the
+/// caller adds no Compile item. Error: ASM0045 (the file cannot be written).
 /// </remarks>
 public sealed class AsmWriteNativeLibraryLoader : Task
 {
-    /// <summary>The layouts (item = asm project path, metadata AsmImportName, Folder and AsmKind; programs are skipped).</summary>
+    /// <summary>
+    /// The layouts (item = asm project path, metadata AsmImportName, Folder, AsmKind and
+    /// AsmOptional; programs are skipped).
+    /// </summary>
     [Required]
     public ITaskItem[] Layouts { get; set; } = Array.Empty<ITaskItem>();
+
+    /// <summary>
+    /// The project's TargetFrameworkIdentifier: ".NETFramework" writes the .NET Framework loader
+    /// (<see cref="NativeLoaderSource.GenerateFramework"/>), anything else the .NET 5+ one.
+    /// </summary>
+    public string TargetFrameworkIdentifier { get; set; } = "";
+
+    /// <summary>
+    /// For the .NET Framework loader: whether to define ModuleInitializerAttribute, which .NET
+    /// Framework lacks (false when the project defines it itself: AsmGenerateModuleInitializerAttribute).
+    /// </summary>
+    public bool IncludeModuleInitializerAttribute { get; set; } = true;
 
     /// <summary>Where to write the source (under the intermediate folder).</summary>
     [Required]
@@ -44,7 +60,7 @@ public sealed class AsmWriteNativeLibraryLoader : Task
     {
         // One entry per library name: two asm projects with one AssemblyName collide in the
         // output anyway (ASM0044), so the first folder is the one that matters.
-        var libraries = new Dictionary<string, string>(StringComparer.Ordinal);
+        var libraries = new Dictionary<string, (string Folder, bool Optional)>(StringComparer.Ordinal);
         foreach (ITaskItem layout in Layouts)
         {
             // A program is started, never loaded through [DllImport]: it has no place in a
@@ -58,7 +74,7 @@ public sealed class AsmWriteNativeLibraryLoader : Task
             string folder = layout.GetMetadata("Folder");
             if (name.Length != 0 && folder.Length != 0 && !libraries.ContainsKey(name))
             {
-                libraries[name] = folder;
+                libraries[name] = (folder, string.Equals(layout.GetMetadata("AsmOptional"), "true", StringComparison.OrdinalIgnoreCase));
             }
         }
 
@@ -72,7 +88,10 @@ public sealed class AsmWriteNativeLibraryLoader : Task
         {
             // Inside the try: Generate refuses a name it cannot put in a C# string literal
             // (ArgumentException), which must end as ASM0045, not as an unhandled task failure.
-            string text = NativeLoaderSource.Generate(ClassName, libraries, Origin);
+            var rows = libraries.Select(l => (l.Key, l.Value.Folder, l.Value.Optional));
+            string text = TargetFrameworkIdentifier == ".NETFramework"
+                ? NativeLoaderSource.GenerateFramework(ClassName, rows, Origin, IncludeModuleInitializerAttribute)
+                : NativeLoaderSource.Generate(ClassName, rows, Origin);
             string? existing = File.Exists(OutputPath) ? File.ReadAllText(OutputPath) : null;
             if (existing != text)
             {

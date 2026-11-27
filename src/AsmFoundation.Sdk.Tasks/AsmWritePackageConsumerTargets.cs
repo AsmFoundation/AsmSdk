@@ -56,6 +56,13 @@ public sealed class AsmWritePackageConsumerTargets : Task
     public ITaskItem[] LibraryNames { get; set; } = Array.Empty<ITaskItem>();
 
     /// <summary>
+    /// The packed project's OptionalOnUnlistedRuntimes: true marks every library of the package
+    /// optional in the loader, which then never throws its no-fit exception for them (their apps
+    /// cope without them: DllNotFoundException, NativeLibrary.TryLoad).
+    /// </summary>
+    public bool OptionalLibraries { get; set; }
+
+    /// <summary>
     /// Whether the package holds runtimes/ files for the BinariesCopyPath targets to move. False for
     /// a package whose .NET consumers link it instead (WebAssembly archives) and that is here for
     /// its C# bindings only: the move and the loader are then left out.
@@ -123,7 +130,7 @@ public sealed class AsmWritePackageConsumerTargets : Task
         // None for a package of programs only (see LibraryNames).
         const string folderMarker = "@@ASMSDK_FOLDER@@";
         string lines = names.Length == 0 ? "" : string.Join(";",
-                NativeLoaderSource.Generate("AsmNativeLibraryLoader_" + s, names.Select(n => new KeyValuePair<string, string>(n, folderMarker)), $"{Origin} for the package {PackageId}")
+                NativeLoaderSource.Generate("AsmNativeLibraryLoader_" + s, names.Select(n => (n, folderMarker, OptionalLibraries)), $"{Origin} for the package {PackageId}")
                     .Split('\n').Where(l => l.Length != 0).Select(EscapeLine))
             .Replace(EscapeText(folderMarker), $"$(_AsmPackageFolder_{s})");
 

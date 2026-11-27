@@ -358,6 +358,19 @@
     <Error Code="ASM0051"
            Condition="'@(_AsmPackNestedProgramFile)' != ''"
            Text="A packed program keeps the libraries and programs it needs next to it, and these are in subfolders: @(_AsmPackNestedProgramFile->'%(AsmBundlePath)', ', ') ($(RuntimeIdentifier)). NuGet copies a package's runtimes/ files flat into a consumer built for one RID, where the program's run path would then find nothing. Keep them next to the program: BinariesCopyPath=&quot;AppFolder&quot; (the default) on its references." />
+    <!-- ASM0057: dotnet pack with its no-build switch (NoBuild=true, a global property every RID
+         build sees) packs what a build wrote, and this RID was not built with this configuration.
+         (No double hyphen in this comment: XML forbids one, and the targets would not load.) Without
+         the check, NuGet's pack task failed on the missing file with a bare "Could not find a
+         part of the path '<...>\bin\Release\freestanding\linux-x64'" and no code (measured
+         2026-11-27; .NET says NU5026 for its own missing assembly). The run twin is ASM0092.
+         Only under NoBuild: a pack that builds first always has its files. -->
+    <ItemGroup Condition="'$(NoBuild)' == 'true'">
+      <_AsmPackMissingFile Include="@(_AsmRidPackFile)" Condition="!Exists('%(_AsmRidPackFile.FullPath)')" />
+    </ItemGroup>
+    <Error Code="ASM0057"
+           Condition="'@(_AsmPackMissingFile)' != ''"
+           Text="$(MSBuildProjectName) has no $(Configuration) build of $(RuntimeIdentifier) to pack (@(_AsmPackMissingFile->'%(Filename)%(Extension)', ', ') missing in $(OutDir)). dotnet pack --no-build packs what a build wrote: build it first with the same configuration (dotnet build -c $(Configuration)), or pack without --no-build." />
   </Target>
 
   <!--
@@ -454,6 +467,7 @@
                                     PackageVersion="$(PackageVersion)"
                                     Origin="AsmFoundation.Sdk"
                                     LibraryNames="$(_AsmPackLoaderName)"
+                                    OptionalLibraries="$([MSBuild]::ValueOrDefault('$(OptionalOnUnlistedRuntimes)', 'false'))"
                                     MovesNativeFiles="$(_AsmPackMovesNativeFiles)"
                                     BindingsLibrary="$(_AsmPackBindingsLibrary)"
                                     BindingsNamespace="$(_AsmPackBindingsNamespace)"

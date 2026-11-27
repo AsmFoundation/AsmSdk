@@ -41,6 +41,8 @@ code ASM0053
 code ASM0054
 code ASM0055
 code ASM0056
+code ASM0057
+code ASM0058
 code ASM0060
 code ASM0061
 code ASM0070
@@ -157,6 +159,7 @@ property OutputType
 property PackAsTool
 property PackageId
 property PackageType
+property PlatformTarget
 property ProduceReferenceAssembly
 property PublishAot
 property PublishReadyToRun
@@ -191,7 +194,6 @@ target GetAsmLinkInputs
 target GetAsmNativeAssets
 target GetAsmNativeLibraries
 target GetAsmNativeRuntimeAssets
-target GetAsmRuntimeIdentifiers
 target GetCopyToOutputDirectoryItems
 target GetCopyToPublishDirectoryItems
 target GetTargetPathWithTargetPlatformMoniker

@@ -305,7 +305,48 @@ No code is needed in the app. Measured with .NET 10 on Windows and Linux:
   for `<name>.dll`, `lib<name>.so` or `lib<name>.dylib` under the app folder, for this
   machine's RID, and on musl for the `linux-<arch>` build too. Turn it off with
   `<AsmGenerateNativeLibraryLoader>false</AsmGenerateNativeLibraryLoader>`; a VB or F#
-  project, or one for an older framework, never gets it.
+  project, or a .NET one before 5, never gets it.
+- **When no build fits** (not released yet): an app carries every build its library has, and
+  takes the one that fits the machine it runs on; when none does, the first call fails with a
+  `DllNotFoundException` that says so: *"The asm library add has no build that fits this
+  process (linux-musl-x64 or linux-x64; .NET reports linux-musl-x64). The app carries builds
+  for: win-x64, osx-arm64. Add linux-musl-x64 to the RuntimeIdentifiers of add's project…"*. A
+  build that is there but cannot load (a missing dependency) is named with its reason. A
+  library whose project sets `OptionalOnUnlistedRuntimes=true` is left to the app, which then
+  sees .NET's own exception, as code that copes without the library expects.
+- **Alpine and other musl Linux:** an AnyCPU app runs there with the library's `linux-musl-x64`
+  build, or with its `linux-x64` one. A freestanding library needs no C library at all, and
+  musl serves the common calls of a glibc build itself (measured in
+  `mcr.microsoft.com/dotnet/runtime:10.0-alpine`).
+
+### .NET Framework
+
+A .NET Framework 4.6.2 or later app (C#, SDK-style project) references an asm library like
+any other (not released yet):
+
+- **For one RID** (`<RuntimeIdentifier>win-x64</RuntimeIdentifier>` or `win-arm64`): the
+  library goes next to the app, where Windows finds it. On Windows,
+  `<PlatformTarget>x64</PlatformTarget>` does the same: .NET names the `win-x64` RID for it.
+- **.NET names a .NET Framework program's RID only on Windows, and only for x64 and x86**
+  (measured with SDKs 10.0.404 and 11.0.100). `<PlatformTarget>ARM64</PlatformTarget>`, and any
+  `PlatformTarget` on a Linux or macOS build machine, leaves the program without a RID, so it
+  is built the AnyCPU way below: the loader then loads its CPU's build. Name the
+  `RuntimeIdentifier` to get the library next to the app on every build machine.
+- **AnyCPU** (`<PlatformTarget>AnyCPU</PlatformTarget>`): every build goes to
+  `runtimes/<rid>/native/`, and the generated loader loads the `win-x64` or `win-arm64` build
+  that fits the process before the app's code runs: .NET Framework reads no `deps.json`, and
+  every `[DllImport]` of that name then binds to the loaded library. When none fits (a 32-bit
+  process, with `Prefer32Bit`), the app stops at once with the exception above; .NET Framework
+  has no later moment for it. The loader is a module initializer, which needs C# 9: set
+  `<LangVersion>latest</LangVersion>`, or the build stops with `ASM0058`. A project that
+  defines `ModuleInitializerAttribute` itself sets
+  `<AsmGenerateModuleInitializerAttribute>false</AsmGenerateModuleInitializerAttribute>`.
+- **The SDK's default for a .NET Framework program** is, on Windows, a 32-bit build
+  (`win-x86`), and AsmSdk builds no x86 code: the build stops with `ASM0040`. Choose AnyCPU,
+  x64 or a `RuntimeIdentifier`. On Linux and macOS the default has no RID and builds the AnyCPU
+  way.
+- **No generated bindings:** they need C# 11, so the app declares its imports with
+  `[DllImport("add")]`, as an F# or VB app does.
 
 | Publish kind | How the library in `native/` was found |
 |---|---|

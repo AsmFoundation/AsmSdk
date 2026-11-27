@@ -101,6 +101,65 @@ public sealed class GivenAnAsmWriteNativeLibraryLoader : IDisposable
         Assert.False(File.Exists(task.OutputPath));
     }
 
+    /// <summary>
+    /// For .NET Framework (TargetFrameworkIdentifier .NETFramework) the loader loads up front: a
+    /// module initializer that calls kernel32's LoadLibraryExW on the fitting build, and the
+    /// ModuleInitializerAttribute that .NET Framework lacks; the class names itself (no marker
+    /// is left in the source).
+    /// </summary>
+    [Fact]
+    public void It_writes_the_up_front_loader_for_dotnet_framework()
+    {
+        AsmWriteNativeLibraryLoader task = Task(_folder.File("Loader.cs"), Layout("add", "runtimes/{rid}/native"));
+        task.TargetFrameworkIdentifier = ".NETFramework";
+        task.ClassName = "FxLoader";
+
+        Assert.True(task.Execute());
+        string source = File.ReadAllText(task.OutputPath);
+        Assert.Contains("[global::System.Runtime.CompilerServices.ModuleInitializer]", source, StringComparison.Ordinal);
+        Assert.Contains("internal static void Load()", source, StringComparison.Ordinal);
+        Assert.Contains("LoadLibraryExW", source, StringComparison.Ordinal);
+        Assert.Contains("typeof(FxLoader)", source, StringComparison.Ordinal);
+        Assert.Contains("namespace System.Runtime.CompilerServices", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("@@", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("ResolvingUnmanagedDll", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A project that defines ModuleInitializerAttribute itself (a polyfill package) turns the
+    /// SDK's off (AsmGenerateModuleInitializerAttribute=false): the loader is written without it,
+    /// so the two never collide (CS0101).
+    /// </summary>
+    [Fact]
+    public void It_leaves_the_attribute_to_a_project_that_defines_it()
+    {
+        AsmWriteNativeLibraryLoader task = Task(_folder.File("Loader.cs"), Layout("add", "runtimes/{rid}/native"));
+        task.TargetFrameworkIdentifier = ".NETFramework";
+        task.IncludeModuleInitializerAttribute = false;
+
+        Assert.True(task.Execute());
+        string source = File.ReadAllText(task.OutputPath);
+        Assert.Contains("[global::System.Runtime.CompilerServices.ModuleInitializer]", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("namespace System.Runtime.CompilerServices", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A library its project marks OptionalOnUnlistedRuntimes (AsmOptional on the layout) is
+    /// marked in the loader's table, so the loader never throws its no-fit exception for it;
+    /// another library of the same app stays required.
+    /// </summary>
+    [Fact]
+    public void It_marks_an_optional_library_in_the_table()
+    {
+        AsmWriteNativeLibraryLoader task = Task(_folder.File("Loader.cs"), Layout("extra", "runtimes/{rid}/native", optional: true), Layout("add", "runtimes/{rid}/native"));
+
+        Assert.True(task.Execute());
+        string source = File.ReadAllText(task.OutputPath);
+        Assert.Contains("new[] { \"extra\", \"runtimes/{rid}/native\", \"true\" }", source, StringComparison.Ordinal);
+        Assert.Contains("new[] { \"add\", \"runtimes/{rid}/native\", \"false\" }", source, StringComparison.Ordinal);
+        Assert.Contains("has no build that fits this process", source, StringComparison.Ordinal);
+    }
+
     /// <summary>Deletes the test's folder.</summary>
     public void Dispose() => _folder.Dispose();
 
@@ -108,13 +167,15 @@ public sealed class GivenAnAsmWriteNativeLibraryLoader : IDisposable
     /// <param name="importName">AsmImportName, the name [DllImport] uses.</param>
     /// <param name="folder">Folder, where the library is copied.</param>
     /// <param name="program">Whether it is a program (AsmKind=Program).</param>
+    /// <param name="optional">Whether its project marks it OptionalOnUnlistedRuntimes (AsmOptional).</param>
     /// <returns>The item.</returns>
-    private static ITaskItem Layout(string importName, string folder, bool program = false)
+    private static ITaskItem Layout(string importName, string folder, bool program = false, bool optional = false)
     {
         var item = new TaskItem(importName);
         item.SetMetadata("AsmImportName", importName);
         item.SetMetadata("Folder", folder);
         item.SetMetadata("AsmKind", program ? "Program" : "Library");
+        item.SetMetadata("AsmOptional", optional ? "true" : "false");
         return item;
     }
 

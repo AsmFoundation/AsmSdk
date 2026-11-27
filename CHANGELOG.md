@@ -167,7 +167,46 @@ Each SDK release names the one it was tested with.
   app's `deps.json`, and `GeneratePackageOnBuild`. CI runs the two in-process projects before
   the end-to-end suite (committed, not pushed: CI time is on hold).
 
+  A second round (2026-11-27) took on the gaps the owner picked from the integration
+  assessment. It tested container publish (the image runs, with Docker), F# and Visual Basic
+  consumers, .NET Framework consumers, solutions with x64 and ARM64 platforms and per-project
+  configuration and platform mappings, AnyCPU apps where no build fits, and Alpine (musl)
+  containers. It also tested the last 7 codes no test named (ASM0004, 0006, 0046, 0048, 0060,
+  0094, 0148): every code is now asserted. VS Code with the C# Dev Kit was tried by hand on a
+  clean Windows 11 machine: the Dev Kit lists an `.asmproj` as "(not supported)" (it loads C#
+  projects only), builds the solution and runs the app, and shows a referenced
+  library's C# bindings after one window reload following the library's first build
+  ([IDEs](https://asmfoundation.github.io/AsmSdk/guide/ides.html#per-ide)).
+- **.NET Framework apps, AnyCPU too.** A .NET Framework 4.6.2 or later C# app references an asm
+  library like any other. Built for one RID (a `RuntimeIdentifier`, or on Windows
+  `PlatformTarget` x64, for which .NET names `win-x64`), it gets the library next to it. AnyCPU,
+  it gets every build in `runtimes/<rid>/native/` and a generated loader. Before its code runs,
+  the loader loads the `win-x64` or `win-arm64` build that fits the process, so every
+  `[DllImport]` of that name binds to it. It needs C# 9 (a module initializer). Below that the
+  build stops with the new `ASM0058`, which names `<LangVersion>latest</LangVersion>` and
+  `<RuntimeIdentifier>win-x64</RuntimeIdentifier>` as the ways out. A `PlatformTarget` that .NET
+  names no RID for (ARM64; any, on a Linux or macOS build machine: measured) takes the AnyCPU
+  way, and `ASM0058` says so rather than calling it AnyCPU. `AsmGenerateModuleInitializerAttribute=false`
+  leaves out the attribute .NET Framework lacks, for a project that defines it itself. Before,
+  an AnyCPU app built without a warning and failed at its first call with
+  `DllNotFoundException`. The owner chose this ("Support AnyCPU too": every build delivered, the
+  fitting one used, an exception when none fits) over refusing AnyCPU.
+- **`ASM0057`** for `dotnet pack --no-build` before a build of the same configuration: it names
+  the RID and its missing files, and the fix, as `ASM0092` does for `dotnet run --no-build`.
+
 ### Fixed
+
+- **A solution with x64 or ARM64 platforms failed to build an asm library for several RIDs.**
+  Microsoft.NET.Sdk copies the solution platform (`Platform`, Visual Studio's dropdown) into
+  `PlatformTarget`, and .NET's own check then stopped every RID of the other architecture with
+  `NETSDK1032` ("The RuntimeIdentifier platform 'linux-arm64' and the PlatformTarget 'x64' must
+  be compatible"), so the apps that referenced the library were never built. Each RID's build
+  now names its own architecture, so every RID builds under any solution platform, into
+  `bin/<Platform>/` as a `.csproj`'s outputs go (the owner's choice, "Every RID, any platform").
+  A solution's per-project mappings work with it: a `.slnx` that builds the asm project as
+  Release under its own `Staging` configuration, with the C# app kept at Any CPU under x64,
+  builds each project with its mapped pair, the app's reference included. Found by measuring
+  the integration's gaps; tested by `Build/GivenThatWeWantToBuildASolutionWithPlatforms`.
 
 - **An `AssemblyName` set in `Directory.Build.targets` split an asm project's outputs.** The
   binary kept the earlier name, while the API file, the C header and the import library took the
@@ -242,6 +281,18 @@ Each SDK release names the one it was tested with.
 
 ### Changed
 
+- **An app where none of a library's builds fits now says so.** The generated loader of a .NET
+  5+ C# app throws a `DllNotFoundException` at the first call: *"The asm library add has no build
+  that fits this process (linux-musl-x64 or linux-x64; .NET reports linux-musl-x64). The app
+  carries builds for: win-x64, osx-arm64. Add linux-musl-x64 to the RuntimeIdentifiers of add's
+  project…"*. It also names a build that is there but cannot be loaded, with the reason. Before,
+  .NET's own message said only that the library could not be loaded. A library whose project
+  sets `OptionalOnUnlistedRuntimes=true` is left to the app as before, because code that copes
+  without it catches .NET's exception or calls `NativeLibrary.TryLoad`. The owner's rule
+  (2026-11-27): "we can have all payloads delivered and if theres a fit we are good and if no
+  then we throw an exception", with an AnyCPU app in an Alpine container as the example. That
+  example works: the freestanding `linux-x64` build serves musl (tested in
+  `mcr.microsoft.com/dotnet/runtime:10.0-alpine`).
 - **Wasm Demos: each demo's controls in a strip joined to its frame, and a particle count for
   the swarm** (the owner's picks of 2026-11-26). The frame's border continues round a strip under
   it, with the controls on the left and the live figures on the right. In a narrow window the
@@ -268,6 +319,14 @@ Each SDK release names the one it was tested with.
   features that depend on the band. It used to say only that CI used .NET 10, which was no
   longer true: the Arm64 runners build with 11.0.100. The README's Development section now reads
   "10 or 11, both supported" instead of "10 or later".
+
+### Removed
+
+- **The target `GetAsmRuntimeIdentifiers`**, which returned an asm project's declared RIDs to
+  the consumer targets: `GetAsmConsumerInfo` has carried the same list (its
+  `RuntimeIdentifiers` metadata) since 13296a9, and nothing called the old target. A project of
+  your own that called it asks `GetAsmConsumerInfo` instead (no alias: the owner's rule of no
+  backward compatibility).
 
 ## [0.4.0] — 2026-11-26
 
