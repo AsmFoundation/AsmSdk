@@ -205,6 +205,14 @@ Each SDK release names the one it was tested with.
 
 ### Fixed
 
+- **`PublishItemsOutputGroup` of a project with several RIDs was empty** when asked without a
+  `RuntimeIdentifier`, while `dotnet publish` of the same project publishes every RID into
+  `publish/<rid>/`. IDE publish profiles, installer projects and packaging tools read that group
+  to learn what a publish copies, so they published nothing. The RID outer build now asks each
+  RID's build for its group and lists every item under its RID's folder (`linux-x64/libadd.so`,
+  with the `OutputPath` that `dotnet publish` copies it to). A test compares the group with what
+  the publish then writes.
+
 - **A solution with x64 or ARM64 platforms failed to build an asm library for several RIDs.**
   Microsoft.NET.Sdk copies the solution platform (`Platform`, Visual Studio's dropdown) into
   `PlatformTarget`, and .NET's own check then stopped every RID of the other architecture with

@@ -2029,6 +2029,77 @@
   </Target>
 
   <!--
+    PublishItemsOutputGroup of the RID outer build: the files its dotnet publish writes, listed
+    without publishing. IDE publish profiles, installer projects and packaging tools read this
+    group instead of publishing. The managed target lists the build's own ResolvedFileToPublish,
+    and the outer build has none: each RID's inner build publishes into <PublishDir><rid>/
+    (_AsmPublishEachRuntimeIdentifier). So the outer group asks every inner build for its own
+    group (_AsmGetRuntimeIdentifierPublishItems), with the global properties and the folder that
+    publish gives it, and lists each item under its RID's folder:
+      TargetPath  <rid>/<the inner build's TargetPath>: linux-x64/libadd.so, as dotnet publish
+                  lays it out (the RID and the rest joined by this OS's separator, as .NET's own
+                  relative paths are)
+      OutputPath  the inner build's own, <PublishDir><rid>/libadd.so, where publish copies it
+    The rest of each item's metadata is the inner build's (CopyToPublishDirectory, RelativePath
+    within the RID's folder, ...). Appended to the managed SDK's dependencies, so it runs after
+    ComputeResolvedFilesToPublishList, and the group's own task adds the items it computes from
+    the outer list to these.
+  -->
+  <PropertyGroup Condition="'$(_AsmRid)' == ''">
+    <PublishItemsOutputGroupDependsOn>$(PublishItemsOutputGroupDependsOn);_AsmGetEachRuntimeIdentifiersPublishItems</PublishItemsOutputGroupDependsOn>
+  </PropertyGroup>
+
+  <!--
+    _AsmGetEachRuntimeIdentifiersPublishItems: see above. The inner builds are reached with the
+    items _AsmPublishEachRuntimeIdentifier uses (the same global properties, the same added
+    PublishDir outside dotnet publish), so a build that asks for the group and publishes too
+    (-t:PublishItemsOutputGroup;Publish) evaluates each RID once, and every OutputPath is the
+    folder that publish writes. Conditioned on a RID to ask for the reason
+    _AsmBuildEachRuntimeIdentifier gives (an empty batch would call this project with its own
+    properties: MSB4006).
+  -->
+  <Target Name="_AsmGetEachRuntimeIdentifiersPublishItems"
+          DependsOnTargets="_AsmCheckRuntimeIdentifiers"
+          Condition="'$(_AsmRid)' == ''">
+    <ItemGroup>
+      <_AsmRidPublishItemsProject Include="$(MSBuildProjectFullPath)" Condition="'@(_AsmInnerBuild)' != ''">
+        <AdditionalProperties>%(_AsmInnerBuild.AdditionalProperties)</AdditionalProperties>
+        <AsmRid>%(_AsmInnerBuild.Identity)</AsmRid>
+      </_AsmRidPublishItemsProject>
+      <!-- Without _IsPublishing the inner builds have no folder of their own: the one
+           _AsmPublishEachRuntimeIdentifier gives them, so OutputPath names it. -->
+      <_AsmRidPublishItemsProject Condition="'$(_IsPublishing)' != 'true'">
+        <AdditionalProperties>%(AdditionalProperties);PublishDir=$([MSBuild]::EnsureTrailingSlash('$(PublishDir)'))%(AsmRid)/</AdditionalProperties>
+      </_AsmRidPublishItemsProject>
+    </ItemGroup>
+    <MSBuild Condition="'@(_AsmRidPublishItemsProject)' != ''"
+             Projects="@(_AsmRidPublishItemsProject)"
+             Targets="_AsmGetRuntimeIdentifierPublishItems"
+             BuildInParallel="$(BuildInParallel)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AsmRidPublishItem" />
+    </MSBuild>
+    <ItemGroup>
+      <PublishItemsOutputGroupOutputs Include="@(_AsmRidPublishItem)"
+                                      TargetPath="%(_AsmRidPublishItem.AsmRuntimeIdentifier)$([System.IO.Path]::DirectorySeparatorChar)%(_AsmRidPublishItem.TargetPath)" />
+      <_AsmRidPublishItem Remove="@(_AsmRidPublishItem)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    _AsmGetRuntimeIdentifierPublishItems: an inner build's PublishItemsOutputGroup, each item
+    marked with the build's RID. The MSBuild task tells its outputs apart by project file alone
+    (MSBuildSourceProjectFile), and every inner build is the same file with other global
+    properties, so the outer build could not otherwise tell which RID's folder an item goes to.
+  -->
+  <Target Name="_AsmGetRuntimeIdentifierPublishItems"
+          DependsOnTargets="PublishItemsOutputGroup"
+          Returns="@(_AsmRuntimeIdentifierPublishItem)">
+    <ItemGroup>
+      <_AsmRuntimeIdentifierPublishItem Include="@(PublishItemsOutputGroupOutputs)" AsmRuntimeIdentifier="$(_AsmRid)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
     _AsmAddOwnPublishFiles: one RID's publish list, completed after the managed SDK computed it
     (and before anything copies it):
       the output (program, shared library or static library), and its PDB unless

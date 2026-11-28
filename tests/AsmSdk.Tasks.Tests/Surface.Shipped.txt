@@ -104,6 +104,7 @@ item PackageReference
 item ProjectCapability
 item ProjectReference
 item ProjectReferenceTargets
+item PublishItemsOutputGroupOutputs
 item ResolvedFileToPublish
 item TfmSpecificPackageFile
 item UpToDateCheckBuilt
@@ -162,6 +163,7 @@ property PackageType
 property PlatformTarget
 property ProduceReferenceAssembly
 property PublishAot
+property PublishItemsOutputGroupDependsOn
 property PublishReadyToRun
 property PublishRelease
 property PublishSingleFile

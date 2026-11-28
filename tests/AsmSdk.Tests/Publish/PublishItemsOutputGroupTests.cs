@@ -14,8 +14,9 @@ namespace AsmSdk.Tests.Publish;
 /// </summary>
 /// <remarks>
 /// Asked of one RID's build (RuntimeIdentifier set), as dotnet/sdk's test asks a RID-specific
-/// app. The RID outer build has no publish files of its own (it publishes each RID into its own
-/// folder) and its group is empty.
+/// app, and of the RID outer build (no RuntimeIdentifier), whose dotnet publish publishes each
+/// RID into its own folder: there the group lists every RID's files under that folder. Before
+/// 2026-11-28 the outer build's group was empty.
 /// </remarks>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
 public sealed class PublishItemsOutputGroupTests(SdkUnderTest sdk)
@@ -42,6 +43,45 @@ public sealed class PublishItemsOutputGroupTests(SdkUnderTest sdk)
         Assert.Equal(["libadd.so", "pub.txt"], TargetPaths(result.StdOut, "PublishItemsOutputGroup"));
     }
 
+    /// <summary>
+    /// Asked of the RID outer build, the group lists each RID's files under the RID's folder
+    /// (<c>linux-x64/libadd.so</c>, <c>win-x64/add.dll</c>, and each RID's copy of a file marked
+    /// for publish), and exactly the files that <c>dotnet publish</c> of the same project then
+    /// writes: the same relative paths, and each item's OutputPath is where the file was
+    /// published.
+    /// </summary>
+    /// <remarks>
+    /// The regression test of the empty group (found 2026-11-26, the bug of
+    /// <c>OpenBugs.Publish.cs</c> on the dotnet-integration branch): IDE publish profiles,
+    /// installer projects and packaging tools read the group to learn what a publish copies, so
+    /// for a project with several RIDs they published nothing. The publish runs after the query,
+    /// which builds nothing, so the comparison is with a publish of the project as it stands.
+    /// </remarks>
+    [Fact]
+    public void It_lists_every_runtime_identifiers_files_under_its_folder_in_the_outer_build()
+    {
+        TestAsset asset = sdk.CreateTestProject(new TestAsmProject { Name = "Lib", AssemblyName = "add", RuntimeIdentifiers = "linux-x64;win-x64" })
+            .WithFile("pub.txt", "published")
+            .WithProjectChanges(project => project.Root!.Add(new XElement("ItemGroup",
+                new XElement("None", new XAttribute("Update", "pub.txt"), new XAttribute("CopyToPublishDirectory", "PreserveNewest")))));
+
+        CommandResult result = sdk.DotnetIn(asset.ProjectFolder,
+            ["msbuild", asset.ProjectFile, "-restore", "-t:PublishItemsOutputGroup", "-p:Configuration=Release",
+             "-getTargetResult:PublishItemsOutputGroup"]).ShouldPass();
+        string[] listed = TargetPaths(result.StdOut, "PublishItemsOutputGroup");
+        Assert.Equal(["linux-x64/libadd.so", "linux-x64/pub.txt", "win-x64/add.dll", "win-x64/pub.txt"], listed);
+
+        new PublishCommand(sdk, asset).Execute().ShouldPass();
+        string publish = asset.Path("bin", "Release", "freestanding", "publish");
+        string[] published = Directory.GetFiles(publish, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(publish, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(published, listed);
+        // A relative OutputPath is the project's (PublishDir is relative to it by default).
+        Assert.All(OutputPaths(result.StdOut, "PublishItemsOutputGroup"), item =>
+            Assert.Equal(Path.GetFullPath(Path.Combine(publish, item.TargetPath)), Path.GetFullPath(item.OutputPath, asset.ProjectFolder)));
+    }
+
     /// <summary>The TargetPath of each item a target returned, from -getTargetResult's JSON.</summary>
     /// <param name="json">The command's standard output: the JSON document alone.</param>
     /// <param name="target">The target's name.</param>
@@ -56,5 +96,21 @@ public sealed class PublishItemsOutputGroupTests(SdkUnderTest sdk)
         return result.GetProperty("Items").EnumerateArray()
             .Select(item => item.GetProperty("TargetPath").GetString()!.Replace('\\', '/'))
             .Order(StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>The TargetPath and OutputPath of each item a target returned, from -getTargetResult's JSON.</summary>
+    /// <param name="json">The command's standard output: the JSON document alone.</param>
+    /// <param name="target">The target's name.</param>
+    /// <returns>Each item's two paths as MSBuild gave them (OS separators, OutputPath absolute or relative to the project).</returns>
+    /// <exception cref="JsonException">The output is not JSON (MSBuild wrote something else).</exception>
+    /// <exception cref="KeyNotFoundException">The target's result, its items or an item's OutputPath are missing.</exception>
+    private static (string TargetPath, string OutputPath)[] OutputPaths(string json, string target)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement result = document.RootElement.GetProperty("TargetResults").GetProperty(target);
+        Assert.Equal("Success", result.GetProperty("Result").GetString());
+        return result.GetProperty("Items").EnumerateArray()
+            .Select(item => (item.GetProperty("TargetPath").GetString()!, item.GetProperty("OutputPath").GetString()!))
+            .ToArray();
     }
 }
