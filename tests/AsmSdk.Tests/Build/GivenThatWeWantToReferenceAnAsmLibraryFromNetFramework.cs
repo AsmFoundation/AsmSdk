@@ -18,12 +18,15 @@ namespace AsmSdk.Tests.Build;
 /// with DllNotFoundException, because .NET Framework reads no runtimes/ folder.
 /// </para>
 /// <para>
-/// Footgun these tests pin, measured 2026-11-27 (SDK 11.0.100 on Windows, 10.0.404 on Linux):
 /// .NET names a .NET Framework program's RuntimeIdentifier itself only on Windows, and only for
 /// PlatformTarget x64 (win-x64) and x86 or none (win-x86)
-/// (Microsoft.NET.RuntimeIdentifierInference.targets). PlatformTarget ARM64 anywhere, and any
-/// PlatformTarget on Linux or macOS, leaves the program without a RID, so it takes the AnyCPU
-/// way (the loader, C# 9). A RuntimeIdentifier works the same on every build machine.
+/// (Microsoft.NET.RuntimeIdentifierInference.targets; measured 2026-11-27 with SDK 11.0.100 on
+/// Windows and 10.0.404 on Linux). Round 2 pinned what that did: PlatformTarget ARM64 anywhere,
+/// and any PlatformTarget on Linux or macOS, took the AnyCPU way (the loader, C# 9). Since
+/// 2026-11-28 AsmSdk serves the RID a program's PlatformTarget names (x64, x86, ARM64, ARM) on
+/// every build machine, as .NET does on Windows for x64 and x86, so those cases build alike
+/// everywhere; only the default (no PlatformTarget, .NET's own win-x86 on Windows) still differs
+/// by build machine. A RuntimeIdentifier works the same on every build machine.
 /// </para>
 /// <para>
 /// The builds run on every machine (the SDK brings .NET Framework's reference assemblies from
@@ -60,29 +63,64 @@ public sealed class GivenThatWeWantToReferenceAnAsmLibraryFromNetFramework(SdkUn
     }
 
     /// <summary>
-    /// PlatformTarget x64: on Windows .NET names win-x64 for it, so the library goes next to the
-    /// app, which runs; on Linux and macOS .NET names no RID, so the program takes the AnyCPU way,
-    /// and at C# 7.3 ASM0058 says that it builds for x64 without a RID, not that it is AnyCPU.
+    /// A PlatformTarget that names a CPU AsmSdk builds for is that CPU's Windows RID on every
+    /// build machine: the RID's build of the library, and no other, goes next to the app in
+    /// .NET's RID-less output folder (bin/Release/net48/), with no loader, so the program's
+    /// default C# 7.3 compiles. The app runs where the RID is the machine's own.
     /// </summary>
-    [Fact]
-    public void It_takes_PlatformTarget_x64_as_win_x64_on_Windows_only()
+    /// <remarks>
+    /// The regression test of the footgun round 2 pinned (until 2026-11-28 ARM64 on any machine,
+    /// and x64 on Linux and macOS, took the AnyCPU way and stopped at C# 7.3 with ASM0058, "FxApp
+    /// builds for ARM64, but .NET names no RuntimeIdentifier for it"). On Windows, x64 is .NET's
+    /// own win-x64 (which this row keeps covering); ARM64 is AsmSdk's alone everywhere, and the
+    /// PE machine type proves the app got the ARM64 build, not the x64 one.
+    /// </remarks>
+    /// <param name="platformTarget">The program's PlatformTarget.</param>
+    /// <param name="rid">The RID it names.</param>
+    /// <param name="machine">The machine type of that RID's build of the library.</param>
+    [Theory]
+    [InlineData("x64", "win-x64", System.Reflection.PortableExecutable.Machine.Amd64)]
+    [InlineData("ARM64", "win-arm64", System.Reflection.PortableExecutable.Machine.Arm64)]
+    public void It_takes_the_runtime_identifier_its_platform_target_names_on_every_build_machine(string platformTarget, string rid, System.Reflection.PortableExecutable.Machine machine)
     {
-        (TestAsset asset, string app) = Create(new Dictionary<string, string> { ["PlatformTarget"] = "x64" });
-
-        if (!OperatingSystem.IsWindows())
-        {
-            new BuildCommand(sdk, asset, app).Execute("-c", "Release").ShouldFail()
-                .ShouldReport("ASM0058")
-                .ShouldHaveStdOutContaining("FxApp builds for x64, but .NET names no RuntimeIdentifier for it")
-                .ShouldHaveStdOutContaining("<RuntimeIdentifier>win-x64</RuntimeIdentifier>");
-            return;
-        }
+        (TestAsset asset, string app) = Create(new Dictionary<string, string> { ["PlatformTarget"] = platformTarget }, identifier: platformTarget);
 
         new BuildCommand(sdk, asset, app).Execute("-c", "Release").ShouldPass();
 
-        string output = Path.Combine(Path.GetDirectoryName(asset.ProjectFolder)!, "FxApp", "bin", "Release", "net48");
-        Assert.True(File.Exists(Path.Combine(output, "add.dll")), "add.dll is not next to the app");
-        Command.Run(Path.Combine(output, "FxApp.exe"), [], output).ShouldPass().ShouldHaveStdOutContaining(ConsumerProjects.Expected);
+        string folder = Path.Combine(Path.GetDirectoryName(asset.ProjectFolder)!, "FxApp");
+        string output = Path.Combine(folder, "bin", "Release", "net48");
+        Assert.Equal([Path.Combine(output, "add.dll")], Directory.GetFiles(Path.Combine(folder, "bin"), "add.dll", SearchOption.AllDirectories));
+        using (var library = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(Path.Combine(output, "add.dll"))))
+        {
+            Assert.Equal(machine, library.PEHeaders.CoffHeader.Machine);
+        }
+
+        Assert.Empty(Directory.GetFiles(Path.Combine(folder, "obj"), "AsmNativeLibraryLoader.g.cs", SearchOption.AllDirectories));
+        if (rid == Repo.HostRid)
+        {
+            RunOnWindows(Path.Combine(output, "FxApp.exe")).ShouldPass().ShouldHaveStdOutContaining(ConsumerProjects.Expected);
+        }
+    }
+
+    /// <summary>
+    /// A PlatformTarget that names a CPU AsmSdk builds nothing for (32-bit x86 and ARM) stops
+    /// the build with ASM0040 naming its RID, on every build machine, as .NET's own win-x86 does
+    /// on Windows: a 32-bit process could load no build the library has, and before
+    /// 2026-11-28 a program built on Linux or macOS took the AnyCPU way instead and failed only
+    /// when it ran.
+    /// </summary>
+    /// <param name="platformTarget">The program's PlatformTarget.</param>
+    /// <param name="rid">The RID it names.</param>
+    [Theory]
+    [InlineData("x86", "win-x86")]
+    [InlineData("ARM", "win-arm")]
+    public void It_stops_with_ASM0040_when_its_platform_target_names_a_runtime_identifier_without_a_build(string platformTarget, string rid)
+    {
+        (TestAsset asset, string app) = Create(new Dictionary<string, string> { ["PlatformTarget"] = platformTarget }, identifier: platformTarget);
+
+        new BuildCommand(sdk, asset, app).Execute("-c", "Release").ShouldFail()
+            .ShouldReport("ASM0040")
+            .ShouldHaveStdOutContaining(rid);
     }
 
     /// <summary>
@@ -111,18 +149,19 @@ public sealed class GivenThatWeWantToReferenceAnAsmLibraryFromNetFramework(SdkUn
     }
 
     /// <summary>
-    /// PlatformTarget ARM64 gets no RID from .NET, on Windows too, so the program takes the AnyCPU
-    /// way: at C# 7.3, ASM0058 says that it builds for ARM64 without a RID (not that it is
-    /// AnyCPU, which would send its author to a PlatformTarget already set), and names the RID.
+    /// A .NET Framework library built for one CPU (PlatformTarget ARM64) gets no RID from it, as
+    /// from .NET, so it takes the AnyCPU way: at C# 7.3, ASM0058 calls it a library built for
+    /// ARM64 without a RuntimeIdentifier (not AnyCPU, which would send its author to a
+    /// PlatformTarget already set), and names the RID as the way out.
     /// </summary>
     [Fact]
-    public void It_says_an_ARM64_app_without_a_runtime_identifier_takes_the_AnyCPU_way()
+    public void It_says_a_library_built_for_one_cpu_without_a_runtime_identifier_takes_the_AnyCPU_way()
     {
-        (TestAsset asset, string app) = Create(new Dictionary<string, string> { ["PlatformTarget"] = "ARM64" });
+        (TestAsset asset, string app) = Create(new Dictionary<string, string> { ["PlatformTarget"] = "ARM64", ["OutputType"] = "Library" });
 
         new BuildCommand(sdk, asset, app).Execute("-c", "Release").ShouldFail()
             .ShouldReport("ASM0058")
-            .ShouldHaveStdOutContaining("FxApp builds for ARM64, but .NET names no RuntimeIdentifier for it")
+            .ShouldHaveStdOutContaining("FxApp is a .NET Framework library built for ARM64 without a RuntimeIdentifier")
             .ShouldHaveStdOutContaining("<RuntimeIdentifier>win-x64</RuntimeIdentifier> or win-arm64");
     }
 

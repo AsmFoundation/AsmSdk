@@ -233,9 +233,11 @@ How tests are written here:
   .NET Framework apps (`net48`) build anywhere and run only on Windows; mind their defaults:
   C# 7.3, and an exe's implicit RID win-x86, which the SDK refuses with ASM0040. That implicit
   RID is Windows-only: .NET names a .NET Framework program's RID only on Windows and only for
-  `PlatformTarget` x64 (win-x64) and x86 or none (win-x86), so on CI's Linux and macOS
-  machines, and for ARM64 anywhere, the same project has no RID and builds the AnyCPU way
-  (measured 2026-11-27). Set `RuntimeIdentifier` when a test means one RID, or assert per OS.
+  `PlatformTarget` x64 (win-x64) and x86 or none (win-x86) (measured 2026-11-27). AsmSdk
+  serves the RID a program's `PlatformTarget` names (x64, x86, ARM64, ARM) on every build
+  machine (2026-11-28), so only the default, no `PlatformTarget`, still builds the AnyCPU way
+  on CI's Linux and macOS machines. Set `RuntimeIdentifier` or `PlatformTarget` when a test
+  means one RID, or assert per OS.
 - **Band-dependent: branch on the band.** `sdk.SdkVersion()` gives the running SDK;
   `sdk.DotnetRunPassesEnvironmentToBuild()` (10.0.300 and later) is the model. A behaviour an
   older band lacks skips with the band in the reason.

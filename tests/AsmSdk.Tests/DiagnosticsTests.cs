@@ -32,19 +32,21 @@ public sealed class DiagnosticsTests(SdkUnderTest sdk)
     }
 
     /// <summary>
-    /// A GNU-syntax error is an MSBuild error at the source's own file, line and column,
-    /// "…/GnuError/gnuerror.s(4,5): error …: unrecognized instruction mnemonic", although
-    /// ImplicitUsings has llvm-mc assemble the source through a wrapper in obj/: the wrapper
-    /// holds the source's text behind a line marker with its full path, which llvm-mc reports
-    /// errors at (as it did when the wrapper included the source); then ASM0007. Measured
-    /// 2026-11-23 before the test, and again with the line-marker wrapper.
+    /// A GNU-syntax error is an MSBuild error at the source's own file, line and column, with
+    /// the code llvm-mc, "…/GnuError/gnuerror.s(4,5): error llvm-mc: unrecognized instruction
+    /// mnemonic", although ImplicitUsings has llvm-mc assemble the source through a wrapper in
+    /// obj/: the wrapper holds the source's text behind a line marker with its full path, which
+    /// llvm-mc reports errors at (as it did when the wrapper included the source); then ASM0007.
+    /// Measured 2026-11-23 before the test, and again with the line-marker wrapper. Until
+    /// 2026-11-28 the code was MSBuild's, made up anew in every build ("G" and eight hex
+    /// digits), so this test could only match "error \w+:"; AsmLogLlvmMcMessages logs it now.
     /// </summary>
     [Fact]
     public void A_gnu_syntax_error_is_an_msbuild_error_at_its_line()
     {
         CommandResult build = sdk.BuildTestProject("GnuError");
         Assert.True(build.ExitCode != 0, build.Tail());
-        Assert.Matches(new Regex(@"GnuError[/\\]gnuerror\.s\(4,5\): error \w+: unrecognized instruction mnemonic"), build.StdOut);
+        Assert.Matches(new Regex(@"GnuError[/\\]gnuerror\.s\(4,5\): error llvm-mc: unrecognized instruction mnemonic"), build.StdOut);
         Assert.Contains("ASM0007", build.StdOut);
     }
 

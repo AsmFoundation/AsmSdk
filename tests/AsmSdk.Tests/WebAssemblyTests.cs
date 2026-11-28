@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AsmSdk.Tests.Infrastructure;
 using Xunit;
 
@@ -1096,15 +1097,16 @@ public sealed class WebAssemblyTests(SdkUnderTest sdk)
     /// the rest of the body with it (measured: the module linked, and the function had lost its
     /// end). llvm-mc reports an .error of a macro at "&lt;instantiation&gt;" and names the source line
     /// in the note that follows, "while in macro instantiation", which the line-marker wrapper
-    /// makes the source's own path and line (measured with llvm-mc 23.1.5).
+    /// makes the source's own path and line (measured with llvm-mc 23.1.5). Since 2026-11-28
+    /// AsmLogLlvmMcMessages logs the error itself at that line, an MSBuild error an IDE opens
+    /// there, where before only llvm-mc's raw note line named it.
     /// </summary>
     [Fact]
     public void A_proto_inside_a_wasm_function_stops_the_build()
     {
         CommandResult build = sdk.BuildTestProject("WasmProto");
         Assert.True(build.ExitCode != 0, $"WasmProto built: {build.Tail()}");
-        Assert.Contains("PROTO and the function macros go between functions: answer has no ENDFUNCTION yet", build.StdOut, StringComparison.Ordinal);
-        Assert.Contains("proto.wasm.s:5:1: note: while in macro instantiation", build.StdOut, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"proto\.wasm\.s\(5,1\): error llvm-mc: PROTO and the function macros go between functions: answer has no ENDFUNCTION yet \(in a macro invoked here\)"), build.StdOut);
     }
 
     /// <summary>

@@ -283,23 +283,56 @@ Each SDK release names the one it was tested with.
   library's C# bindings after one window reload following the library's first build
   ([IDEs](https://asmfoundation.github.io/AsmSdk/guide/ides.html#per-ide)).
 - **.NET Framework apps, AnyCPU too.** A .NET Framework 4.6.2 or later C# app references an asm
-  library like any other. Built for one RID (a `RuntimeIdentifier`, or on Windows
-  `PlatformTarget` x64, for which .NET names `win-x64`), it gets the library next to it. AnyCPU,
-  it gets every build in `runtimes/<rid>/native/` and a generated loader. Before its code runs,
-  the loader loads the `win-x64` or `win-arm64` build that fits the process, so every
+  library like any other. Built for one RID (a `RuntimeIdentifier`, or a program's
+  `PlatformTarget`: x64 serves `win-x64` and ARM64 `win-arm64`, on every build machine), it gets
+  that build of the library next to it, with no loader. .NET itself names a .NET Framework
+  program's RID only on Windows and only for x64 and x86 (measured), so AsmSdk follows the
+  `PlatformTarget` for its libraries alone, and an ARM64 program, or one built on Linux or
+  macOS, no longer takes the AnyCPU way although its process is one CPU's. x86 and ARM name RIDs
+  AsmSdk builds nothing for, and stop with `ASM0040`, as .NET's own `win-x86` does on Windows.
+  AnyCPU, an app gets every build in `runtimes/<rid>/native/` and a generated loader. Before its
+  code runs, the loader loads the `win-x64` or `win-arm64` build that fits the process, so every
   `[DllImport]` of that name binds to it. It needs C# 9 (a module initializer). Below that the
   build stops with the new `ASM0058`, which names `<LangVersion>latest</LangVersion>` and
-  `<RuntimeIdentifier>win-x64</RuntimeIdentifier>` as the ways out. A `PlatformTarget` that .NET
-  names no RID for (ARM64; any, on a Linux or macOS build machine: measured) takes the AnyCPU
-  way, and `ASM0058` says so rather than calling it AnyCPU. `AsmGenerateModuleInitializerAttribute=false`
+  `<RuntimeIdentifier>win-x64</RuntimeIdentifier>` as the ways out. A .NET Framework library
+  gets no RID from its `PlatformTarget` (as from .NET) and takes the AnyCPU way too; `ASM0058`
+  calls it a library built for that CPU rather than AnyCPU. `AsmGenerateModuleInitializerAttribute=false`
   leaves out the attribute .NET Framework lacks, for a project that defines it itself. Before,
   an AnyCPU app built without a warning and failed at its first call with
   `DllNotFoundException`. The owner chose this ("Support AnyCPU too": every build delivered, the
   fitting one used, an exception when none fits) over refusing AnyCPU.
 - **`ASM0057`** for `dotnet pack --no-build` before a build of the same configuration: it names
   the RID and its missing files, and the fix, as `ASM0092` does for `dotnet run --no-build`.
+- **A test of `dotnet build-server shutdown`** (`Build/GivenThatWeWantToShutDownTheBuildServers`),
+  the one `dotnet` command the CLI guide listed without one. An asm build with node reuse
+  leaves MSBuild processes running that hold the SDK's task assembly: its nodes, and with the
+  .NET 11 SDK the MSBuild server, which `dotnet build` uses by default (measured: SDK 10.0.101
+  leaves `dotnet` nodes, 11.0.100 a server and nodes run by its `MSBuild` apphost).
+  `dotnet build-server shutdown --msbuild` stops each, and the next build stays incremental. The
+  test runs on every machine: a private `MSBUILDNODEHANDSHAKESALT` confines the shutdown to its
+  own processes (measured: under another salt they kept running), and it never runs the plain
+  command, which also stops the machine's C# compiler server.
 
 ### Fixed
+
+- **`PublishItemsOutputGroup` of a project with several RIDs was empty** when asked without a
+  `RuntimeIdentifier`, while `dotnet publish` of the same project publishes every RID into
+  `publish/<rid>/`. IDE publish profiles, installer projects and packaging tools read that group
+  to learn what a publish copies, so they published nothing. The RID outer build now asks each
+  RID's build for its group and lists every item under its RID's folder (`linux-x64/libadd.so`,
+  with the `OutputPath` that `dotnet publish` copies it to). A test compares the group with what
+  the publish then writes.
+- **llvm-mc's warnings have stable codes** (GNU-syntax `.s` sources: ARM64, WebAssembly).
+  MSBuild read llvm-mc's output itself and gave each warning a code it made up anew in every
+  build ("G" and eight hex digits; measured with SDKs 10.0.101 and 11.0.100), so neither
+  `NoWarn`, `-nowarn:` nor `-warnaserror:` could name one. The new task `AsmLogLlvmMcMessages`
+  logs llvm-mc's messages instead: each warning llvm-mc is known to give has a name of the SDK's
+  (`mc-fill-size-truncated`, `mc-fill-pattern-truncated`, `mc-fill-negative-count`,
+  `mc-fill-negative-size`, `mc-macro-positional`, `mc-user` for a `.warning` directive), every
+  other warning and every llvm-mc error the code `llvm-mc`, at its file, line and column; one
+  from a macro's expansion is placed where the source invokes the macro. `NoWarn`,
+  `WarningsAsErrors` and `WarningsNotAsErrors` take these codes as they take NASM's names, and
+  a change to them assembles the `.s` sources again.
 
 - **A solution with x64 or ARM64 platforms failed to build an asm library for several RIDs.**
   Microsoft.NET.Sdk copies the solution platform (`Platform`, Visual Studio's dropdown) into
@@ -395,6 +428,13 @@ Each SDK release names the one it was tested with.
 
 ### Changed
 
+- **`TreatWarningsAsErrors` makes llvm-mc's warnings errors**, as it makes NASM's (`-w+error`);
+  before, they stayed warnings under it. `WarningsNotAsErrors` keeps one a warning, and `NoWarn`
+  turns it off, as for NASM. The source of a warning made an error loses its object, which
+  llvm-mc wrote anyway, so the next build reports the error again instead of finding the object
+  up to date. A project that builds `.s` sources under `TreatWarningsAsErrors` and has llvm-mc
+  warnings now fails, naming each code: list it in `WarningsNotAsErrors` or `NoWarn`, or fix
+  the source.
 - **An app where none of a library's builds fits now says so.** The generated loader of a .NET
   5+ C# app throws a `DllNotFoundException` at the first call: *"The asm library add has no build
   that fits this process (linux-musl-x64 or linux-x64; .NET reports linux-musl-x64). The app
