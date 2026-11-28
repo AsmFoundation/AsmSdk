@@ -50,17 +50,23 @@ Each SDK release names the one it was tested with.
       (`Build/GivenThatWeWantToSilenceAnLlvmMcWarning.cs`);
     - the RID outer build's `PublishItemsOutputGroup` was empty, while `dotnet publish` of the
       same build publishes every RID
-      (`Publish/GivenThatWeWantThePublishItemsOfEveryRuntimeIdentifier.cs`).
-  - Filed and open:
-    - a wrapper that takes the asm *package* with `PrivateAssets="all"` packs neither the
-      libraries nor a dependency, without a word, and its users fail with
-      `DllNotFoundException` (`Integration/OpenBugs.Integration.cs`, as the next three);
+      (`Publish/GivenThatWeWantThePublishItemsOfEveryRuntimeIdentifier.cs`);
+    - a wrapper that took the asm *package* with `PrivateAssets="all"` packed neither the
+      libraries nor a dependency, without a word, and its users failed with
+      `DllNotFoundException` (`Integration/GivenThatWeWantToEmbedAnAsmPackageInAWrapper.cs`);
+    - a `netstandard2.0` C# wrapper got none of the package's bindings and failed with C#'s
+      own `CS0103` or `CS0400`, no ASM code saying why
+      (`Integration/GivenThatWeWantTheBindingsInANetStandardWrapper.cs`).
+  - Filed and open (`Integration/OpenBugs.Integration.cs`):
     - an F# or VB wrapper with a private asm `ProjectReference` breaks an app of the same
       solution: the files arrive without deps.json entries, and only C# gets the loader;
     - a wrapper's `BinariesCopyPath` on its asm `PackageReference` does not reach the users of
       the wrapper's package (whether it should is the owner's call);
-    - a `netstandard2.0` C# wrapper gets none of the package's bindings
-      (`contentFiles/cs/net7.0`) and fails with C#'s own `CS0103` or `CS0400`, no ASM code saying why.
+    - an F# `netstandard2.0` wrapper that names the bindings fails with F#'s own `FS0039`, no ASM
+      code (the C# fix of OB-6 is a Roslyn analyzer, which F#'s compiler does not run);
+    - a wrapper for several target frameworks that embeds the asm *project* (`PrivateAssets="all"`
+      on its `ProjectReference`) stops its pack with NU5118 under `TreatWarningsAsErrors`: each
+      framework packs every library again (the package's embedding packs them once).
 - **A test of Visual Studio's own MSBuild** (MSBuild.exe on .NET Framework, what its Build
   command runs). Where `vswhere` finds one, it builds an asm library and a `net10.0` C# app,
   and the app runs. With Visual Studio 2022 (MSBuild 17.14), only the .NET 10 SDK can build:
@@ -318,6 +324,37 @@ Each SDK release names the one it was tested with.
 
 ### Fixed
 
+- **A wrapper that takes an asm package with `PrivateAssets="all"` carries its libraries**
+  (OpenBugs OB-3). A .NET library with `<PackageReference Include="Calc" Version="1.0.0"
+  PrivateAssets="all" />` packed only its own assembly: no native file and no dependency (a
+  private reference flows to nobody), without a word, and every user of its package failed
+  with `DllNotFoundException`. Now its package carries every RID's library under
+  `runtimes/<rid>/native/`, at the path each has in the asm package, as a private
+  `ProjectReference` to the asm project always did, and its users run. The asm package's own
+  targets do it (`_AsmPackageEmbed_<id>`, in `TargetsForTfmSpecificContentInPackage`), since a
+  library that only takes packages never imports AsmFoundation.Sdk's: so a package packed by
+  this SDK carries the fix, and one packed by 0.4.0 does not. A library for several target
+  frameworks packs the files once (the first framework whose reference is private; the same
+  file twice is NuGet's NU5118, an error under `TreatWarningsAsErrors`). The library's package
+  carries no targets of ours: its users have NuGet's layout, and `BinariesCopyPath` on their
+  reference to it does not move the files. The private `ProjectReference`'s embedding still
+  packs per framework (NU5118 for a wrapper of several; filed as OB-8).
+- **A C# project below .NET 7 that names the bindings gets `ASM0151`, not a bare compiler
+  error** (OpenBugs OB-6). The C# bindings need .NET 7 (their string wrappers use
+  `Utf8StringMarshaller`), so a `netstandard2.0`, .NET Framework or `net6.0` project gets none,
+  by package (`contentFiles/cs/net7.0`, which NuGet gives no older framework) or by project; its
+  first use of them failed with `CS0103` or `CS0400`, which say neither why nor what to do. Now
+  `ASM0151` stands at the name too: "Chainadd is in the C# bindings of the asm library chainadd
+  (the package Chain.Asm), and this project targets netstandard2.0 … Target .NET 7 or later
+  (net8.0), or declare the functions yourself with [DllImport("chainadd")]". A new analyzer in
+  the bindings assembly (`UnavailableBindingsAnalyzer`) reports it, only at names that bind to
+  nothing, so a project that declares the import itself (even in a namespace and class named as
+  the bindings would be) builds as before; the SDK's targets (`_AsmBindingsUnavailable`) and the
+  asm packages' (`_AsmPackageBindingsUnavailable_<id>`) add it to a project below .NET 7 only
+  where a word search of its C# files finds the bindings' namespace, with the API files marked
+  `AsmBindingsUnavailable` and `AsmBindingsOrigin`; the generator skips marked files.
+  `AsmWriteBindings`' `Libraries` items carry each library's `Namespace`. F# below .NET 7 still
+  gets F#'s own `FS0039`: the analyzer is C#'s (filed as OB-7).
 - **`PublishItemsOutputGroup` of a project with several RIDs was empty** when asked without a
   `RuntimeIdentifier`, while `dotnet publish` of the same project publishes every RID into
   `publish/<rid>/`. IDE publish profiles, installer projects and packaging tools read that group

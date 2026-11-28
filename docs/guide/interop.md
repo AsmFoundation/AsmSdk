@@ -188,6 +188,15 @@ int sum = Hello.Add.HelloAdd(40, 2);   // the library "hello", its source add.as
     to C# 7.3, so a `netstandard2.0` project that names it still builds. A written baseline
     does not compile below C# 11 (`CS8936`, measured with `LangVersion` 10): such a project
     sets `AsmGenerateBindings=false`.
+  - **.NET 7 or later:** a C# project for an older framework (`netstandard2.0`, .NET
+    Framework, `net6.0`) gets no bindings at all, by project or by package: their string
+    wrappers use `Utf8StringMarshaller`. Where its code names them anyway, the build fails
+    with `ASM0151` at the name, beside C#'s own `CS0103` or `CS0400`: it names the library,
+    where it comes from and the framework, and says to target .NET 7 or later or to declare the
+    import with `[DllImport]` (not released yet; before, only C#'s error). Only names that
+    bind to nothing count: a project that declares the import itself, even in a namespace and
+    class named as the bindings would be, builds as before. The SDK adds the analyzer that says
+    it only where a word search of the project's C# files finds the bindings' namespace.
 - **Types:** the fixed-width integers, `float`, `double` and pointers pass as they are (a
   blittable `[DllImport]`, no marshalling); `bool` is one byte; a `const char*` parameter is a
   `string` converted to UTF-8 (on the stack when short); a function pointer is a
@@ -444,6 +453,19 @@ Acme.Calc.1.0.0.nupkg
 
   In a single-file publish the files stay beside the bundle. To place them elsewhere, set
   `BinariesCopyPath` on the wrapper's reference.
+- **Through the asm package** (not released yet): a wrapper that takes the asm *package*
+  privately carries every RID's library the same way, at the path each has in the asm package,
+  and depends on nothing:
+
+  ```xml
+  <PackageReference Include="Calc" Version="1.0.0" PrivateAssets="all" />
+  ```
+
+  The asm package's own targets put the files in (a wrapper that only takes packages never
+  imports AsmFoundation.Sdk's), once, also for a wrapper of several target frameworks. The
+  wrapper's package then carries no `buildTransitive` targets: its users have NuGet's layout,
+  and `BinariesCopyPath` on their reference to it does not move the files. Before, such a
+  wrapper's package held no library at all, and its users failed with `DllNotFoundException`.
 
 ## Publishing a .NET app
 

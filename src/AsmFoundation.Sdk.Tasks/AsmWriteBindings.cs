@@ -99,9 +99,29 @@ public sealed class AsmWriteBindings : Task
     [Output]
     public ITaskItem[] AnnotatedApiFiles { get; set; } = Array.Empty<ITaskItem>();
 
-    /// <summary>The libraries read (their import names), in either mode: _AsmBindingsLibrary items, which the check of the AsmBindings items reads.</summary>
+    /// <summary>
+    /// The libraries read (their import names), in either mode: _AsmBindingsLibrary items, which the
+    /// check of the AsmBindings items reads. Each carries Namespace metadata, its baseline's namespace
+    /// before any check (see <see cref="NamespaceOf"/>), which the SDK's below-.NET-7 check
+    /// (_AsmBindingsUnavailable, ASM0151) searches the sources for.
+    /// </summary>
     [Output]
     public ITaskItem[] Libraries { get; set; } = Array.Empty<ITaskItem>();
+
+    /// <summary>
+    /// A library's baseline namespace as the shape rules start it (Shapes.Resolve): its
+    /// AsmBindings item's Namespace, else its import name in PascalCase. Unchecked: a namespace C#
+    /// cannot have is ASM0146 where the bindings are written, not here, where it only names a word
+    /// to search for.
+    /// </summary>
+    /// <param name="library">The library's import name.</param>
+    /// <returns>The namespace.</returns>
+    private string NamespaceOf(string library)
+    {
+        ITaskItem? setting = Settings.FirstOrDefault(s => string.Equals(s.ItemSpec, library, StringComparison.OrdinalIgnoreCase));
+        ShapeSettings item = setting is null ? ShapeSettings.None : ShapeSettings.FromItem(name => setting.GetMetadata(name));
+        return item.Namespace ?? CSharpEmitter.LibraryNamespace(library);
+    }
 
     /// <summary>Reads, resolves and writes.</summary>
     /// <returns>False after any error.</returns>
@@ -226,7 +246,14 @@ public sealed class AsmWriteBindings : Task
 
         AnnotatedApiFiles = annotated.ToArray();
         Sources = sources.ToArray();
-        Libraries = libraries.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => (ITaskItem)new TaskItem(k)).ToArray();
+        Libraries = libraries.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => (ITaskItem)new TaskItem(k, new Dictionary<string, string>
+        {
+            // The baseline's namespace as the shape rules start it (the item's, else the
+            // library's name): the word the SDK's below-.NET-7 check searches the sources for
+            // (_AsmBindingsUnavailable). Read here, unchecked: a namespace C# cannot have is
+            // ASM0146 only where bindings are written.
+            ["Namespace"] = NamespaceOf(k),
+        })).ToArray();
         return !Log.HasLoggedErrors;
     }
 

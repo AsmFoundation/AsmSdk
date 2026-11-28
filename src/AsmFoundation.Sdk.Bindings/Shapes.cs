@@ -72,6 +72,23 @@ internal sealed record ShapeSettings(string? Namespace, string? Nesting, string?
     /// <summary>The metadata names of an item's settings, in the order of the record's members (for copying them onto an API file as AsmBindings&lt;Name&gt;).</summary>
     internal static readonly string[] ItemMetadataNames = { "Namespace", "Nesting", "SpanOverloads", "Visibility", "ClassKind", "Virtual", "Sealed", "DefaultBindings" };
 
+    /// <summary>
+    /// The API file metadata that marks bindings a project does NOT get: the project's target
+    /// framework (netstandard2.0, net48, net6.0), below the .NET 7 the bindings need. The SDK's and
+    /// the asm packages' targets set it; the generator then leaves the file alone (writing the
+    /// bindings there would only fail), and UnavailableBindingsAnalyzer turns each use of them into
+    /// ASM0151. A MSBuild metadata name: the compiler sees it as
+    /// build_metadata.AdditionalFiles.AsmBindingsUnavailable once a CompilerVisibleItemMetadata item
+    /// names it.
+    /// </summary>
+    internal const string UnavailableMetadata = "AsmBindingsUnavailable";
+
+    /// <summary>
+    /// The API file metadata that says where the library comes from, for ASM0151's message ("the
+    /// package Acme.Crc", "the project ../Crc/Crc.asmproj"). Text only, never parsed.
+    /// </summary>
+    internal const string OriginMetadata = "AsmBindingsOrigin";
+
     /// <summary>An enum setting's value, case-insensitive; null when empty; a problem when it is none of the names.</summary>
     /// <param name="text">The setting's text.</param>
     /// <param name="setting">Its name, for the message.</param>

@@ -33,6 +33,16 @@ namespace AsmFoundation.Sdk.Tasks;
 /// Two files on one path stop the build (ASM0044). In a C# project for .NET 5 or later, a
 /// fallback loader (see NativeLoaderSource) covers NativeAOT, which reads no deps.json.
 /// </para>
+/// <para>
+/// And in dotnet pack of a .NET library that takes the package with PrivateAssets="all": the
+/// package's native files go into the library's package (see AppendEmbedding), since a private
+/// reference flows to none of the library's users.
+/// </para>
+/// <para>
+/// The C# bindings (AppendBindings): the tokens of the baseline NuGet compiles into a consumer for
+/// .NET 7 or later, the switch to the generator, and below .NET 7, where a consumer gets no
+/// bindings, the check that turns a use of them into ASM0151 instead of a bare compiler error.
+/// </para>
 /// <para>Error: ASM0061 (the file cannot be written).</para>
 /// </remarks>
 public sealed class AsmWritePackageConsumerTargets : Task
@@ -220,6 +230,7 @@ public sealed class AsmWritePackageConsumerTargets : Task
         x.Append("    </PropertyGroup>\n");
         x.Append($"    <Error Code=\"ASM0044\" Condition=\"'$(_AsmPackageMovedCount_{s})' != '$(_AsmPackageDistinctCount_{s})'\" Text=\"BinariesCopyPath '$(_AsmPackageValue_{s})' puts two files of the package {id} on one path: @(_AsmPackageMovedAll_{s}->'%(DestinationSubPath)', ', '). Add {{rid}} to the folder (for example native/{{rid}}).\" />\n");
         x.Append("  </Target>\n\n");
+        AppendEmbedding(x, s, id);
 
         // The fallback loader, for what reads no deps.json (NativeAOT). Before BeforeCompile:
         // _GenerateCompileDependencyCache hashes @(Compile) right after it, and only that hash
@@ -245,6 +256,103 @@ public sealed class AsmWritePackageConsumerTargets : Task
         AppendBindings(x, s, id);
         x.Append("</Project>\n");
         return x.ToString();
+    }
+
+    /// <summary>
+    /// Appends the targets that put this package's native files into the package of a .NET library
+    /// that takes it with <c>PrivateAssets="all"</c>, as AsmFoundation.Sdk puts a private asm
+    /// ProjectReference's libraries in (_AsmEmbedNativeAssetsInPackage). Without them such a
+    /// library's package held no native file and no dependency, and every user of it failed with
+    /// DllNotFoundException at the first call (OpenBugs OB-3, found 2026-11-28).
+    /// </summary>
+    /// <param name="x">Where to write.</param>
+    /// <param name="s">The package id as part of an MSBuild name.</param>
+    /// <param name="id">The package id, XML-escaped.</param>
+    /// <remarks>
+    /// <para>
+    /// Here, not in the SDK: a library that only takes asm packages never imports
+    /// AsmFoundation.Sdk's consumer targets (they come with an .asmproj reference), so the
+    /// package's own targets are the only code that runs in its pack. NuGet resolved the files
+    /// already, for the library's own build (RuntimeTargetsCopyLocalItems, or the RID's
+    /// NativeCopyLocalItems), with the path each has in this package (PathInPackage), which the
+    /// library's package keeps: runtimes/&lt;rid&gt;/native/, where NuGet gives each of its users its
+    /// RID's file. The folder is the PackagePath, not the file: NuGet reads a PackagePath without
+    /// the source's extension as a folder, so an extensionless program would land in a folder of
+    /// its own name (measured by the SDK's own embedding).
+    /// </para>
+    /// <para>
+    /// What does not follow: the library's package gets no targets of ours (no task assembly runs
+    /// in its pack to write them), so its users have NuGet's layout, and BinariesCopyPath on their
+    /// reference to the library does not move the files (the private ProjectReference's embedding
+    /// writes such targets; see OB-5 for the layout question).
+    /// </para>
+    /// <para>
+    /// Footgun, measured 2026-11-28: a library for several target frameworks packs each
+    /// framework's content in that framework's build, and the same files from two of them stop
+    /// the pack with NU5118 under TreatWarningsAsErrors. So only the first framework, in
+    /// TargetFrameworks' order, whose reference is private packs them: each framework's build asks
+    /// the frameworks BEFORE it in the list (_AsmPackageEmbedsHere_*, a call MSBuild answers from
+    /// the builds pack already made), and packs only when none of them is private. Asking only
+    /// earlier ones keeps the calls acyclic: pack builds the frameworks in parallel, and two that
+    /// asked each other could each wait on the other. A framework that does not reference the
+    /// package at all has no such target (NuGet imports these targets per framework):
+    /// SkipNonexistentTargets. A TargetFramework the list does not hold (a pack of one framework
+    /// by -p:TargetFramework) asks no one.
+    /// </para>
+    /// </remarks>
+    private static void AppendEmbedding(StringBuilder x, string s, string id)
+    {
+        x.Append("  <!--\n");
+        x.Append("    dotnet pack of a .NET library that takes this package with PrivateAssets=\"all\": the\n");
+        x.Append("    package's native files go into the library's package, at the paths they have here\n");
+        x.Append("    (runtimes/<rid>/native/), as AsmFoundation.Sdk does with a private asm ProjectReference. A\n");
+        x.Append("    private reference flows to nobody, so without them every user of the library would get no\n");
+        x.Append("    native file. Only the first target framework (TargetFrameworks' order) whose reference is\n");
+        x.Append("    private packs them: the same file from two frameworks is NU5118.\n");
+        x.Append("  -->\n");
+        x.Append("  <PropertyGroup Condition=\"'$(UsingAsmFoundationSdk)' != 'true'\">\n");
+        x.Append($"    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AsmPackageEmbed_{s}</TargetsForTfmSpecificContentInPackage>\n");
+        x.Append("  </PropertyGroup>\n");
+        // Whether this framework's reference is private: its TargetFramework when it is, nothing
+        // otherwise. Asked by the later frameworks' _AsmPackageEmbed_* (see the remarks).
+        x.Append($"  <Target Name=\"_AsmPackageEmbedsHere_{s}\" Returns=\"@(_AsmPackageEmbedHere_{s})\" Condition=\"'$(UsingAsmFoundationSdk)' != 'true'\">\n");
+        x.Append("    <ItemGroup>\n");
+        x.Append($"      <_AsmPackageEmbedReference_{s} Include=\"@(PackageReference)\" Condition=\"'%(Identity)' == '{id}' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(PackageReference.PrivateAssets)', '(?i)(^|;)\\s*all\\s*(;|$)'))\" />\n");
+        x.Append($"      <_AsmPackageEmbedHere_{s} Include=\"$(TargetFramework)\" Condition=\"'@(_AsmPackageEmbedReference_{s})' != ''\" />\n");
+        x.Append("    </ItemGroup>\n");
+        x.Append("  </Target>\n");
+        x.Append($"  <Target Name=\"_AsmPackageEmbed_{s}\" DependsOnTargets=\"ResolvePackageAssets;_AsmPackageEmbedsHere_{s}\" Condition=\"'$(UsingAsmFoundationSdk)' != 'true'\">\n");
+        // The frameworks before this one in TargetFrameworks: the list up to this framework's
+        // entry (escaped: "net8.0" is a pattern with a dot). Not found (a pack of one framework
+        // by -p:TargetFramework), or a single-framework project: none. Unescaped: MSBuild escapes
+        // a property function's result, so its ";" would stay "%3b", and the Include below would
+        // make ONE item ";net8.0;", asking a framework NuGet imports nothing for (measured
+        // 2026-11-28: the target "does not exist" there, and both frameworks packed: NU5118).
+        x.Append($"    <PropertyGroup Condition=\"'@(_AsmPackageEmbedHere_{s})' != '' and '$(TargetFrameworks)' != ''\">\n");
+        x.Append($"      <_AsmPackageEmbedList_{s}>;$(TargetFrameworks);</_AsmPackageEmbedList_{s}>\n");
+        x.Append($"      <_AsmPackageEmbedPattern_{s}>$([System.Text.RegularExpressions.Regex]::Escape('$(TargetFramework)'))</_AsmPackageEmbedPattern_{s}>\n");
+        x.Append($"      <_AsmPackageEmbedEarlier_{s}>$([MSBuild]::Unescape($([System.Text.RegularExpressions.Regex]::Replace('$(_AsmPackageEmbedList_{s})', '(?is);\\s*$(_AsmPackageEmbedPattern_{s})\\s*;.*$', ';'))))</_AsmPackageEmbedEarlier_{s}>\n");
+        x.Append($"      <_AsmPackageEmbedEarlier_{s} Condition=\"'$(_AsmPackageEmbedEarlier_{s})' == '$(_AsmPackageEmbedList_{s})'\"></_AsmPackageEmbedEarlier_{s}>\n");
+        x.Append("    </PropertyGroup>\n");
+        x.Append($"    <ItemGroup Condition=\"'$(_AsmPackageEmbedEarlier_{s})' != ''\">\n");
+        x.Append($"      <_AsmPackageEmbedFramework_{s} Include=\"$(_AsmPackageEmbedEarlier_{s})\" />\n");
+        x.Append("    </ItemGroup>\n");
+        x.Append($"    <MSBuild Condition=\"'@(_AsmPackageEmbedFramework_{s})' != ''\" Projects=\"$(MSBuildProjectFullPath)\" Targets=\"_AsmPackageEmbedsHere_{s}\"\n");
+        x.Append($"             Properties=\"TargetFramework=%(_AsmPackageEmbedFramework_{s}.Identity)\" SkipNonexistentTargets=\"true\">\n");
+        x.Append($"      <Output TaskParameter=\"TargetOutputs\" ItemName=\"_AsmPackageEmbedEarlierPrivate_{s}\" />\n");
+        x.Append("    </MSBuild>\n");
+        x.Append("    <PropertyGroup>\n");
+        x.Append($"      <_AsmPackageEmbedNow_{s} Condition=\"'@(_AsmPackageEmbedHere_{s})' != '' and '@(_AsmPackageEmbedEarlierPrivate_{s})' == ''\">true</_AsmPackageEmbedNow_{s}>\n");
+        x.Append("    </PropertyGroup>\n");
+        // Every metadata reference is qualified, as in the move above: NativeCopyLocalItems of a
+        // RID-specific build define no AssetType (MSB4096 otherwise).
+        x.Append($"    <ItemGroup Condition=\"'$(_AsmPackageEmbedNow_{s})' == 'true'\">\n");
+        x.Append($"      <_AsmPackageEmbedded_{s} Include=\"@(RuntimeTargetsCopyLocalItems)\" Condition=\"'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' == '{id}' and '%(RuntimeTargetsCopyLocalItems.AssetType)' == 'native'\" />\n");
+        x.Append($"      <_AsmPackageEmbedded_{s} Include=\"@(NativeCopyLocalItems)\" Condition=\"'%(NativeCopyLocalItems.NuGetPackageId)' == '{id}' and $([System.String]::Copy('%(NativeCopyLocalItems.PathInPackage)').StartsWith('runtimes/'))\" />\n");
+        x.Append($"      <TfmSpecificPackageFile Include=\"@(_AsmPackageEmbedded_{s})\" PackagePath=\"$([System.Text.RegularExpressions.Regex]::Replace('%(_AsmPackageEmbedded_{s}.PathInPackage)', '[^/]*$', ''))\" />\n");
+        x.Append($"      <_AsmPackageEmbedded_{s} Remove=\"@(_AsmPackageEmbedded_{s})\" />\n");
+        x.Append("    </ItemGroup>\n");
+        x.Append("  </Target>\n\n");
     }
 
     /// <summary>
@@ -327,6 +435,10 @@ public sealed class AsmWritePackageConsumerTargets : Task
         {
             x.Append($"    <CompilerVisibleItemMetadata Include=\"AdditionalFiles\" MetadataName=\"AsmBindings{name}\" />\n");
         }
+
+        // Below .NET 7: the marks of an API file whose bindings the project does not get (ASM0151).
+        x.Append($"    <CompilerVisibleItemMetadata Include=\"AdditionalFiles\" MetadataName=\"{ShapeSettings.UnavailableMetadata}\" />\n");
+        x.Append($"    <CompilerVisibleItemMetadata Include=\"AdditionalFiles\" MetadataName=\"{ShapeSettings.OriginMetadata}\" />\n");
 
         foreach ((string _, string property, string _, string[]? _) in BindingsSettings)
         {
@@ -509,7 +621,67 @@ public sealed class AsmWritePackageConsumerTargets : Task
         x.Append("      <AllowUnsafeBlocks>true</AllowUnsafeBlocks>\n");
         x.Append("    </PropertyGroup>\n");
         x.Append("  </Target>\n\n");
+        AppendUnavailable(x, s, id, library, apiFile, generator);
         x.Append(SharedBindingsTargets);
+    }
+
+    /// <summary>
+    /// Appends the target that makes a use of the bindings in a C# project below .NET 7 an ASM0151
+    /// at the name, where the compiler alone says CS0103, CS0246 or CS0400 (OpenBugs OB-6, found
+    /// 2026-11-28): such a project gets no bindings (they need .NET 7 and C# 11; the content folder
+    /// is net7.0), and nothing said so.
+    /// </summary>
+    /// <param name="x">Where to write.</param>
+    /// <param name="s">The package id as part of an MSBuild name.</param>
+    /// <param name="id">The package id, XML-escaped.</param>
+    /// <param name="library">The library's import name, XML-escaped.</param>
+    /// <param name="apiFile">The API file's full path, as an MSBuild expression.</param>
+    /// <param name="generator">The bindings generator assembly's full path, as an MSBuild expression.</param>
+    /// <remarks>
+    /// <para>
+    /// The gate is a word search of the project's Compile items for the bindings namespace's first
+    /// part (the resolved namespace of the tokens target: the AsmBindings item's, else the
+    /// library's), as the shared switch searches for AsmLibrary: no compiler, milliseconds, and a
+    /// whole word, so a project's own import named ChainaddAddInts does not open it. Only then the
+    /// API file joins the compile, marked with the project's target framework and this package as
+    /// its origin, with the generator assembly as a candidate of the shared pick; its
+    /// UnavailableBindingsAnalyzer reports only names that bind to nothing, so a project that
+    /// names the word for its own code builds as before.
+    /// </para>
+    /// <para>
+    /// The assembly carries the generator too, which then adds its [AsmLibrary] attribute source
+    /// (internal) and skips the marked file. The gate keeps that out of every project that never
+    /// names the bindings. AsmGenerateBindings=false turns this off with the rest.
+    /// </para>
+    /// </remarks>
+    private void AppendUnavailable(StringBuilder x, string s, string id, string library, string apiFile, string generator)
+    {
+        const string gate = "'$(UsingAsmFoundationSdk)' != 'true' and '$(Language)' == 'C#' and '$(AsmGenerateBindings)' != 'false'";
+        x.Append("  <!--\n");
+        x.Append($"    Below .NET 7 a C# project gets none of {library}'s bindings: they need Utf8StringMarshaller and\n");
+        x.Append("    C# 11, and their content folder is net7.0. Where its sources name the bindings' namespace (a\n");
+        x.Append("    word search, no compiler), the API file joins the compile marked unavailable, with the\n");
+        x.Append("    generator's assembly, whose UnavailableBindingsAnalyzer reports ASM0151 at each name that\n");
+        x.Append("    binds to nothing: why it is missing, and what to do. A project with imports of its own\n");
+        x.Append("    builds as before.\n");
+        x.Append("  -->\n");
+        x.Append($"  <Target Name=\"_AsmPackageBindingsUnavailable_{s}\" AfterTargets=\"RunProduceContentAssets\" DependsOnTargets=\"_AsmPackageBindingsTokens_{s}\" Condition=\"{gate}\">\n");
+        x.Append("    <PropertyGroup>\n");
+        // The namespace's first part: what every use says (Chainadd.Add.AddInts, using Chainadd;).
+        x.Append($"      <_AsmBindingsWord_{s}>$([System.Text.RegularExpressions.Regex]::Replace('$(_AsmBindingsNamespace_{s})', '\\..*$', ''))</_AsmBindingsWord_{s}>\n");
+        x.Append($"      <_AsmBindingsNamed_{s} Condition=\"'$(_AsmBindingsActive_{s})' != 'true' and '$(_AsmBindingsWord_{s})' != '' and Exists('%(Compile.FullPath)') and $([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(Compile.FullPath)')), '\\b$(_AsmBindingsWord_{s})\\b'))\">true</_AsmBindingsNamed_{s}>\n");
+        x.Append("    </PropertyGroup>\n");
+        x.Append($"    <ItemGroup Condition=\"'$(_AsmBindingsNamed_{s})' == 'true'\">\n");
+        x.Append($"      <AdditionalFiles Include=\"{apiFile}\" AsmApiFile=\"true\" {ShapeSettings.UnavailableMetadata}=\"$(TargetFramework)\" {ShapeSettings.OriginMetadata}=\"the package {id}\"");
+        foreach (string name in ShapeSettings.ItemMetadataNames)
+        {
+            x.Append($"\n                       AsmBindings{name}=\"@(_AsmBindingsItem_{s}->'%({name})')\"");
+        }
+
+        x.Append(" />\n");
+        x.Append($"      <_AsmBindingsGeneratorCandidate Include=\"{generator}\" Version=\"{Xml(BindingsGeneratorVersion)}\" />\n");
+        x.Append("    </ItemGroup>\n");
+        x.Append("  </Target>\n\n");
     }
 
     /// <summary>Appends the properties that set a setting's canonical value from a text, case-insensitively (MSBuild compares strings so).</summary>

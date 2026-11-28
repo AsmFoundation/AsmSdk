@@ -49,6 +49,12 @@ namespace AsmFoundation.Sdk.Bindings;
 /// nothing and warns (ASM0147).
 /// </para>
 /// <para>
+/// Below .NET 7 there are no bindings at all; this assembly still joins a project whose sources
+/// name a bindings namespace, for its other component, UnavailableBindingsAnalyzer (ASM0151). The
+/// API files are then marked unavailable, and this generator skips them: it writes only the
+/// attribute there (its post-initialization output, which cannot depend on the project).
+/// </para>
+/// <para>
 /// Incremental: the API files are read once per change of their text or metadata; attributed
 /// classes come from ForAttributeWithMetadataName; the assembly's attributes are read from the
 /// compilation (a cheap step whose equatable output stops the pipeline when nothing changed).
@@ -236,10 +242,14 @@ public sealed class BindingsGenerator : IIncrementalGenerator
     {
         context.RegisterPostInitializationOutput(output => output.AddSource("AsmFoundation.Interop.AsmLibraryAttribute.g.cs", SourceText.From(AttributeSource, Encoding.UTF8)));
 
+        // An API file marked unavailable (a project below .NET 7, which gets no bindings) is
+        // UnavailableBindingsAnalyzer's, not this generator's: written there, the bindings would
+        // only fail to compile, and below C# 11 ASM0147 would warn about bindings nobody asked for.
         IncrementalValueProvider<ImmutableArray<ApiFile>> apiFiles = context.AdditionalTextsProvider
             .Combine(context.AnalyzerConfigOptionsProvider)
             .Where(pair => pair.Right.GetOptions(pair.Left).TryGetValue("build_metadata.AdditionalFiles.AsmApiFile", out string? flag)
-                && string.Equals(flag, "true", StringComparison.OrdinalIgnoreCase))
+                && string.Equals(flag, "true", StringComparison.OrdinalIgnoreCase)
+                && Option(pair.Right.GetOptions(pair.Left), "build_metadata.AdditionalFiles." + ShapeSettings.UnavailableMetadata) is null)
             .Select((pair, cancellation) =>
             {
                 // The library's AsmBindings item, which the SDK's targets copy onto its API file

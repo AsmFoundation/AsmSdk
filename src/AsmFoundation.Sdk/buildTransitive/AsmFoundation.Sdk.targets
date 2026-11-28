@@ -755,6 +755,9 @@
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AsmBindingsVirtual" />
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AsmBindingsSealed" />
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AsmBindingsDefaultBindings" />
+    <!-- Below .NET 7 (_AsmBindingsUnavailable): an API file's bindings the project does not get. -->
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AsmBindingsUnavailable" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AsmBindingsOrigin" />
     <CompilerVisibleProperty Include="AsmBindingsNesting" Exclude="@(CompilerVisibleProperty)" />
     <CompilerVisibleProperty Include="AsmBindingsSpanOverloads" Exclude="@(CompilerVisibleProperty)" />
     <CompilerVisibleProperty Include="AsmBindingsVisibility" Exclude="@(CompilerVisibleProperty)" />
@@ -801,6 +804,57 @@
     <PropertyGroup Condition="'@(_AsmApiFileForBindings)' != ''">
       <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
+  </Target>
+
+  <!--
+    _AsmBindingsUnavailable: below .NET 7 (netstandard, .NET Framework, .NET 6 and older) a C#
+    project gets no bindings (above), and a use of them was the compiler's bare CS0103, CS0246 or
+    CS0400, which says neither why nor what to do (OpenBugs OB-6, found and fixed 2026-11-28).
+    Where the project's sources name a referenced library's bindings namespace (its first part, as
+    a whole word: a word search, no compiler, milliseconds; AsmWriteBindings gives each library's
+    Namespace without writing anything), the libraries' API files join the compile marked with the
+    project's target framework and the referenced project, with the bindings generator's assembly
+    as a candidate of the shared pick. Its UnavailableBindingsAnalyzer reports ASM0151 at each
+    bindings name that binds to nothing; the generator skips marked files (it adds only its
+    attribute source). A project with imports of its own builds as before: its names bind. The
+    gate keeps the assembly out of every project that never names the bindings. The asm packages
+    carry the same check (_AsmPackageBindingsUnavailable_<id>). AsmGenerateBindings=false turns it
+    off with the rest.
+  -->
+  <Target Name="_AsmBindingsUnavailable"
+          AfterTargets="ResolveProjectReferences"
+          Condition="'$(UsingAsmFoundationSdk)' != 'true' and '$(Language)' == 'C#' and '$(AsmGenerateBindings)' != 'false' and '@(_AsmBindingReference)' != '' and !('$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion.TrimStart(`vV`))', '7.0')))">
+    <MSBuild Projects="@(_AsmBindingReference)"
+             Targets="GetAsmApiFile"
+             BuildInParallel="$(BuildInParallel)"
+             Properties="%(_AsmBindingReference.SetConfiguration);%(_AsmBindingReference.SetPlatform);%(_AsmBindingReference.SetTargetFramework)"
+             RemoveProperties="%(_AsmBindingReference.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AsmUnavailableApiFile" />
+    </MSBuild>
+    <AsmWriteBindings Condition="'@(_AsmUnavailableApiFile)' != ''"
+                      ApiFiles="@(_AsmUnavailableApiFile)"
+                      Settings="@(AsmBindings)"
+                      OutputDirectory="$(IntermediateOutputPath)AsmBindings/"
+                      WriteSources="false">
+      <Output TaskParameter="AnnotatedApiFiles" ItemName="_AsmUnavailableAnnotated" />
+      <Output TaskParameter="Libraries" ItemName="_AsmUnavailableLibrary" />
+    </AsmWriteBindings>
+    <ItemGroup>
+      <!-- The namespace's first part: what every use says (Calc.Add.AddInts, using Calc;). -->
+      <_AsmUnavailableWord Include="$([System.Text.RegularExpressions.Regex]::Replace('%(_AsmUnavailableLibrary.Namespace)', '\..*$', ''))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_AsmUnavailableWords>@(_AsmUnavailableWord->Distinct(), '|')</_AsmUnavailableWords>
+      <_AsmUnavailableNamed Condition="'$(_AsmUnavailableWords)' != '' and Exists('%(Compile.FullPath)') and $([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(Compile.FullPath)')), '\b($(_AsmUnavailableWords))\b'))">true</_AsmUnavailableNamed>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_AsmUnavailableNamed)' == 'true'">
+      <AdditionalFiles Include="@(_AsmUnavailableAnnotated)" AsmApiFile="true" AsmBindingsUnavailable="$(TargetFramework)"
+                       AsmBindingsOrigin="the project $([System.IO.Path]::GetFileName('%(_AsmUnavailableAnnotated.MSBuildSourceProjectFile)'))" />
+      <_AsmBindingsGeneratorCandidate Include="$(_AsmBindingsGenerator)" Version="$([MSBuild]::ValueOrDefault('$(AsmFoundationSdkVersion)', '0.0.0'))" />
+    </ItemGroup>
+    <ItemGroup>
+      <_AsmUnavailableWord Remove="@(_AsmUnavailableWord)" />
+    </ItemGroup>
   </Target>
 
   <!--

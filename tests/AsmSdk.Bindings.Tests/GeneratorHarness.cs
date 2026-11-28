@@ -48,11 +48,73 @@ internal static class GeneratorHarness
         LanguageVersion languageVersion = LanguageVersion.CSharp12, IReadOnlyDictionary<string, string>? properties = null)
     {
         var parseOptions = new CSharpParseOptions(languageVersion);
-        CSharpCompilation compilation = CSharpCompilation.Create("App",
+        CSharpCompilation compilation = Compile(appSource, parseOptions);
+        (List<AdditionalText> texts, OptionsProvider options) = Inputs(apiFiles, properties);
+
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new BindingsGenerator().AsSourceGenerator()], texts, parseOptions, options);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _);
+        GeneratorRunResult run = driver.GetRunResult().Results.Single();
+
+        // CS8795 (a partial method without an implementation): [LibraryImport] declarations are
+        // completed by .NET's interop generator, which a test compilation does not run.
+        Diagnostic[] errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != "CS8795").ToArray();
+        return new GeneratorResult(
+            run.Diagnostics,
+            run.GeneratedSources.ToDictionary(s => s.HintName, s => s.SourceText.ToString().Replace("\r\n", "\n", StringComparison.Ordinal), StringComparer.Ordinal),
+            errors);
+    }
+
+    /// <summary>
+    /// Runs UnavailableBindingsAnalyzer once on the app's source, with the API files and properties
+    /// handed over as the SDK's targets hand them (AdditionalFiles with their metadata, the project's
+    /// properties): what csc reports beside its own errors in a project below .NET 7.
+    /// </summary>
+    /// <param name="appSource">The app's C# source.</param>
+    /// <param name="apiFiles">The API files (mark them with AsmBindingsUnavailable for the analyzer to act).</param>
+    /// <param name="cancellation">Cancels the analysis (the test's token).</param>
+    /// <param name="properties">The project's AsmBindings* properties, without the build_property prefix, or null.</param>
+    /// <returns>The analyzer's diagnostics, and the compiler's own errors on the same source.</returns>
+    /// <remarks>
+    /// C# 7.3, a netstandard2.0 project's default: the names must be found where such a project
+    /// writes them. The compilation itself references .NET 10's assemblies (see the class), which
+    /// changes nothing about which names bind.
+    /// </remarks>
+    public static async Task<(ImmutableArray<Diagnostic> Analyzer, IReadOnlyList<Diagnostic> CompilerErrors)> Analyze(string appSource, IEnumerable<ApiInput> apiFiles,
+        CancellationToken cancellation, IReadOnlyDictionary<string, string>? properties = null)
+    {
+        // Nullable off, as in a netstandard2.0 project by default: C# 7.3 refuses the option (CS8630).
+        CSharpCompilation compilation = Compile(appSource, new CSharpParseOptions(LanguageVersion.CSharp7_3), NullableContextOptions.Disable);
+        (List<AdditionalText> texts, OptionsProvider options) = Inputs(apiFiles, properties);
+        CompilationWithAnalyzers analyzed = compilation.WithAnalyzers(
+            [new UnavailableBindingsAnalyzer()], new AnalyzerOptions([.. texts], options));
+        ImmutableArray<Diagnostic> diagnostics = await analyzed.GetAnalyzerDiagnosticsAsync(cancellation);
+        return (diagnostics, compilation.GetDiagnostics(cancellation).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray());
+    }
+
+    /// <summary>The test's compilation of the app's source: a library, unsafe code allowed.</summary>
+    /// <param name="appSource">The app's C# source, or "" for none.</param>
+    /// <param name="parseOptions">The language version to parse it with.</param>
+    /// <param name="nullable">The nullable context: on for the generator's runs (a .NET app's default), off below C# 8, which refuses it.</param>
+    /// <returns>The compilation.</returns>
+    private static CSharpCompilation Compile(string appSource, CSharpParseOptions parseOptions, NullableContextOptions nullable = NullableContextOptions.Enable) =>
+        CSharpCompilation.Create("App",
             appSource.Length == 0 ? [] : [CSharpSyntaxTree.ParseText(appSource, parseOptions)],
             References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true, nullableContextOptions: NullableContextOptions.Enable));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true, nullableContextOptions: nullable));
 
+    /// <summary>
+    /// The API files as AdditionalFiles, each with AsmApiFile="true" and its own metadata under
+    /// build_metadata.AdditionalFiles.*, and the project's properties under build_property.*: what
+    /// the compiler's editorconfig carries from the SDK's CompilerVisibleItemMetadata and
+    /// CompilerVisibleProperty items.
+    /// </summary>
+    /// <param name="apiFiles">The API files.</param>
+    /// <param name="properties">The project's properties, or null.</param>
+    /// <returns>The files and the options provider.</returns>
+    private static (List<AdditionalText> Texts, OptionsProvider Options) Inputs(IEnumerable<ApiInput> apiFiles, IReadOnlyDictionary<string, string>? properties)
+    {
         var texts = new List<AdditionalText>();
         var perFile = new Dictionary<AdditionalText, AnalyzerConfigOptions>();
         foreach (ApiInput api in apiFiles)
@@ -74,19 +136,7 @@ internal static class GeneratorHarness
             global["build_property." + name] = value;
         }
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            [new BindingsGenerator().AsSourceGenerator()], texts, parseOptions, new OptionsProvider(new DictionaryOptions(global), perFile));
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _);
-        GeneratorRunResult run = driver.GetRunResult().Results.Single();
-
-        // CS8795 (a partial method without an implementation): [LibraryImport] declarations are
-        // completed by .NET's interop generator, which a test compilation does not run.
-        Diagnostic[] errors = output.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != "CS8795").ToArray();
-        return new GeneratorResult(
-            run.Diagnostics,
-            run.GeneratedSources.ToDictionary(s => s.HintName, s => s.SourceText.ToString().Replace("\r\n", "\n", StringComparison.Ordinal), StringComparer.Ordinal),
-            errors);
+        return (texts, new OptionsProvider(new DictionaryOptions(global), perFile));
     }
 
     /// <summary>An AdditionalFile held in memory.</summary>

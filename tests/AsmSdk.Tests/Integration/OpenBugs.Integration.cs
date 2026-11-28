@@ -5,53 +5,6 @@ using Xunit;
 namespace AsmSdk.Tests.Integration;
 
 /// <summary>
-/// OpenBugs: a wrapper that takes the asm <em>package</em> with <c>PrivateAssets="all"</c> is
-/// packed without the asm libraries, and without a dependency that would bring them, so every
-/// user of the wrapper's package fails at the first call. A private ProjectReference to the asm
-/// project packs the libraries into the wrapper instead (documented, and passing in
-/// <see cref="GivenThatWeWantToPackAWrapperOfAnAsmPackage"/>).
-/// </summary>
-/// <remarks>
-/// <para>
-/// Found: 2026-11-28 (dotnet-integration plan, phase 3, measurement M1). Ledger: OB-3 in the
-/// catalog plan <c>asmsdk/plans/dotnet-integration.md</c>. The chain matrix leaves this
-/// combination out (<see cref="GivenThatWeWantToConsumeAnAsmPackageThroughAChain.IsKnownBug"/>).
-/// </para>
-/// <para>
-/// Reproduction: an asm package; a C# library with
-/// <c>&lt;PackageReference Include="Chain.Asm" Version="…" PrivateAssets="all" /&gt;</c>, packed;
-/// a C# app that takes the library by version, built and run.
-/// Expected: as with a private ProjectReference, the wrapper's package carries every RID's
-/// library under <c>runtimes/&lt;rid&gt;/native/</c> and depends on nothing, and the app runs
-/// (or the pack says that the libraries will be missing). Actual (2026-11-28, a6af505 + this
-/// branch): the package holds only <c>lib/net10.0/Wrap.dll</c>, the pack is silent, the app's
-/// output has no library, and the call throws <c>DllNotFoundException</c>.
-/// </para>
-/// </remarks>
-/// <param name="sdk">The SDK under test (assembly fixture).</param>
-[OpenBugs]
-public sealed class GivenThatWeWantToEmbedAnAsmPackageInAWrapper(SdkUnderTest sdk)
-{
-    /// <summary>The private PackageReference packs every RID's library into the wrapper, and the wrapper's user runs.</summary>
-    [Fact]
-    public void It_packs_the_asm_packages_libraries_into_a_wrapper_that_takes_it_privately()
-    {
-        ChainAsset chain = sdk.CreateChain()
-            .AddAsm()
-            .AddLibrary("Wrap", DotnetLanguage.CSharp, [new("Asm", Hop.Package, Shape.Embedded)])
-            .AddApp("App", DotnetLanguage.CSharp, [new("Wrap")]);
-        chain.PackRequired();
-
-        NuGetPackage wrap = chain.Package("Wrap");
-        Assert.DoesNotContain(wrap.Dependencies, dependency => dependency.Id == ChainAsset.PackageId("Asm"));
-        Assert.Equal(chain.NativePaths("Asm", "runtimes/{rid}/native"), wrap.EntriesUnder("runtimes/").Order(StringComparer.Ordinal));
-
-        chain.Build("App").ShouldPass();
-        chain.RunBuilt("App").ShouldPass().ShouldHaveStdOutContaining(chain.ExpectedLine("App"));
-    }
-}
-
-/// <summary>
 /// OpenBugs: an F# or Visual Basic wrapper with a private ProjectReference to an asm project
 /// (<c>PrivateAssets="all"</c>) breaks an app that references the wrapper in the same solution.
 /// The app gets every RID's file under <c>runtimes/&lt;rid&gt;/native/</c>, but no deps.json entry
@@ -98,57 +51,6 @@ public sealed class GivenThatWeWantAPrivateAsmReferenceInAnFSharpOrVisualBasicWr
 }
 
 /// <summary>
-/// OpenBugs: a <c>netstandard2.0</c> C# library that takes an asm package gets none of the
-/// package's generated bindings, and its first use of them fails with C#'s own error
-/// (<c>CS0103: The name 'Chainadd' does not exist</c>, or <c>CS0400</c> for
-/// <c>global::Chainadd</c>), which names neither the cause nor a fix.
-/// The bindings ship as <c>contentFiles/cs/net7.0</c>, a folder NuGet does not give a
-/// netstandard2.0 project, whatever its <c>LangVersion</c>.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Found: 2026-11-28 (dotnet-integration plan, phase 5, measured before the tests were
-/// written). Ledger: OB-6 in the catalog plan <c>asmsdk/plans/dotnet-integration.md</c>. The
-/// plan's expectation: the wrapper "compiles the package's bindings, or fails with a code that
-/// says what to set". A wrapper that declares the import itself works
-/// (<see cref="GivenThatWeWantToConsumeAChainFromEveryTargetFramework"/>).
-/// </para>
-/// <para>
-/// Reproduction: an asm package; a C# library for <c>netstandard2.0</c> that calls
-/// <c>Chainadd.Add.AddInts</c>, built (also with <c>-p:LangVersion=latest</c>).
-/// Expected, the fix's choice: the build compiles the bindings, or it stops with an ASM code
-/// that says why there are none and what to do (a newer framework, or a <c>DllImport</c>).
-/// Actual (2026-11-28, a6af505 + this branch): <c>error CS0103</c> by hand and <c>error
-/// CS0400</c> in this test (the chain's sources write <c>global::</c>), and no ASM code; the
-/// assets file lists no content files for the package.
-/// </para>
-/// </remarks>
-/// <param name="sdk">The SDK under test (assembly fixture).</param>
-[OpenBugs]
-public sealed partial class GivenThatWeWantTheBindingsInANetStandardWrapper(SdkUnderTest sdk)
-{
-    /// <summary>The netstandard2.0 wrapper either compiles the bindings, or its build names the cause with an ASM code.</summary>
-    [Fact]
-    public void It_compiles_the_bindings_or_says_why_it_cannot()
-    {
-        ChainAsset chain = sdk.CreateChain()
-            .AddAsm()
-            .AddLibrary("Wrap", DotnetLanguage.CSharp, [new("Asm")], configure: wrap => wrap.TargetFramework = "netstandard2.0");
-        chain.PackRequired();
-
-        CommandResult build = chain.Build("Wrap");
-        bool compiled = build.ExitCode == 0 && BuildOutput.TypeNames(chain.AssemblyFile("Wrap")).Contains(chain.BindingsType("Asm"));
-        bool explained = build.ExitCode != 0 && AsmError().IsMatch(build.StdOut);
-        Assert.True(compiled || explained, "a netstandard2.0 wrapper got neither the bindings nor an ASM code saying why:\n" + build.Tail());
-    }
-
-    /// <summary>An error with an ASM code, as MSBuild prints it: <c>error ASMnnnn:</c>.</summary>
-    /// <returns>The regex.</returns>
-    [System.Text.RegularExpressions.GeneratedRegex(@"error ASM\d{4}:")]
-    private static partial System.Text.RegularExpressions.Regex AsmError();
-}
-
-/// <summary>
 /// OpenBugs: a wrapper's <c>BinariesCopyPath</c> on its PackageReference to the asm package
 /// shapes only the wrapper's own output: an app that takes the wrapper's package gets NuGet's
 /// default layout. The interop guide says a value comes from "the reference's own attribute,
@@ -192,4 +94,95 @@ public sealed class GivenThatWeWantAWrappersLayoutToReachItsPackageUsers(SdkUnde
         Assert.Equal(chain.NativePaths("Asm", "native/{rid}"), BuildOutput.NativeFiles(chain.OutputFolder("App"), "chainadd"));
         chain.RunBuilt("App").ShouldPass().ShouldHaveStdOutContaining(chain.ExpectedLine("App"));
     }
+}
+
+/// <summary>
+/// OpenBugs: a wrapper for several target frameworks that embeds the asm <em>project</em>
+/// (<c>PrivateAssets="all"</c> on its ProjectReference) cannot be packed under
+/// TreatWarningsAsErrors: each framework's build packs every RID's library again, and NuGet
+/// reports each second copy as NU5118. The private PackageReference's embedding (OB-3's fix) packs
+/// them once, from the first framework.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Found: 2026-11-28, while fixing OB-3, whose embedding written by hand failed the same way for
+/// a wrapper of net8.0 and net10.0. Ledger: OB-8 in the catalog plan
+/// <c>asmsdk/plans/dotnet-integration.md</c>. The SDK's _AsmEmbedNativeAssetsInPackage runs per
+/// framework (TargetsForTfmSpecificContentInPackage), as the package's did before its fix.
+/// </para>
+/// <para>
+/// Reproduction: an asm project; a C# library for <c>net8.0;net10.0</c> with
+/// <c>&lt;ProjectReference Include="../Asm/Asm.asmproj" PrivateAssets="all" /&gt;</c>, packed (the
+/// chain's projects make warnings errors). Expected: the package carries each RID's library once,
+/// under <c>runtimes/&lt;rid&gt;/native/</c>, and the pack passes. Actual: the pack's own result.
+/// </para>
+/// </remarks>
+/// <param name="sdk">The SDK under test (assembly fixture).</param>
+[OpenBugs]
+public sealed class GivenThatWeWantToEmbedAnAsmProjectInAWrapperForTwoFrameworks(SdkUnderTest sdk)
+{
+    /// <summary>The two-framework wrapper that embeds the asm project packs, with each library once, and its user runs.</summary>
+    [Fact]
+    public void It_packs_the_libraries_once()
+    {
+        ChainAsset chain = sdk.CreateChain()
+            .AddAsm()
+            .AddLibrary("Wrap", DotnetLanguage.CSharp, [new("Asm", Hop.Project, Shape.Embedded)], configure: wrap =>
+            {
+                wrap.TargetFramework = null;
+                wrap.TargetFrameworks = "net8.0;net10.0";
+            })
+            .AddApp("App", DotnetLanguage.CSharp, [new("Wrap")]);
+        chain.PackRequired();
+
+        NuGetPackage wrap = chain.Package("Wrap");
+        Assert.Equal(chain.NativePaths("Asm", "runtimes/{rid}/native"), wrap.EntriesUnder("runtimes/").Order(StringComparer.Ordinal));
+        chain.Build("App").ShouldPass();
+        chain.RunBuilt("App").ShouldPass().ShouldHaveStdOutContaining(chain.ExpectedLine("App"));
+    }
+}
+
+/// <summary>
+/// OpenBugs: a <c>netstandard2.0</c> F# library that takes an asm package and names its bindings
+/// gets none (the F# bindings need .NET 7 too, and ship as <c>contentFiles/fs/net7.0</c>), and its
+/// build fails with F#'s own <c>FS0039: The namespace or module 'Chainadd' is not defined</c>,
+/// which names neither the cause nor a fix. The C# twin was OB-6, fixed by ASM0151 from a Roslyn
+/// analyzer, which F#'s compiler does not run.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Found: 2026-11-28, while fixing OB-6 (the fix's own note that F# keeps FS0039). Ledger: OB-7
+/// in the catalog plan <c>asmsdk/plans/dotnet-integration.md</c>.
+/// </para>
+/// <para>
+/// Reproduction: an asm package; an F# library for <c>netstandard2.0</c> whose module calls
+/// <c>Chainadd.Add.AddInts</c> (the chain's F# levels call the generated bindings), built.
+/// Expected, the fix's choice: the build compiles F# bindings for that framework, or it stops
+/// with an ASM code that says why there are none and what to do (a newer framework, or a
+/// <c>DllImport</c> of its own). Actual: FS0039 and no ASM code.
+/// </para>
+/// </remarks>
+/// <param name="sdk">The SDK under test (assembly fixture).</param>
+[OpenBugs]
+public sealed partial class GivenThatWeWantTheFSharpBindingsInANetStandardWrapper(SdkUnderTest sdk)
+{
+    /// <summary>The netstandard2.0 F# wrapper either compiles the bindings, or its build names the cause with an ASM code.</summary>
+    [Fact]
+    public void It_compiles_the_bindings_or_says_why_it_cannot()
+    {
+        ChainAsset chain = sdk.CreateChain()
+            .AddAsm()
+            .AddLibrary("Wrap", DotnetLanguage.FSharp, [new("Asm")], configure: wrap => wrap.TargetFramework = "netstandard2.0");
+        chain.PackRequired();
+
+        CommandResult build = chain.Build("Wrap");
+        bool compiled = build.ExitCode == 0 && BuildOutput.TypeNames(chain.AssemblyFile("Wrap")).Contains(chain.BindingsType("Asm"));
+        bool explained = build.ExitCode != 0 && AsmError().IsMatch(build.StdOut);
+        Assert.True(compiled || explained, "a netstandard2.0 F# wrapper got neither the bindings nor an ASM code saying why:\n" + build.Tail());
+    }
+
+    /// <summary>An error with an ASM code, as MSBuild prints it: <c>error ASMnnnn:</c>.</summary>
+    /// <returns>The regex.</returns>
+    [System.Text.RegularExpressions.GeneratedRegex(@"error ASM\d{4}:")]
+    private static partial System.Text.RegularExpressions.Regex AsmError();
 }

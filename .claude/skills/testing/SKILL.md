@@ -257,7 +257,7 @@ How tests are written here:
      found; run it and read the failure.
   2. Put it in `OpenBugs.<Area>.cs` in its kind folder (`Integration/OpenBugs.Integration.cs`;
      `OpenBugs.cs` at the project's root for a bug of no single area), in a class named like
-     any other test here (`GivenThatWeWantToEmbedAnAsmPackageInAWrapper`, dotnet/sdk's style), and
+     any other test here (`GivenThatWeWantAWrappersLayoutToReachItsPackageUsers`, dotnet/sdk's style), and
      tag the class `[OpenBugs]` (`tests/Shared/OpenBugsAttribute.cs`, linked into all three
      projects). Its summary says what is wrong; its remarks give the ledger id, when it was
      found, the reproduction, and expected against actual with the commit measured.

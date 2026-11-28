@@ -13,3 +13,4 @@ ASM0144 | AsmFoundation.Bindings | Error | BindingsGenerator: an API file that c
 ASM0145 | AsmFoundation.Bindings | Error | BindingsGenerator: a public copy of a function taking a struct the internal baseline holds
 ASM0146 | AsmFoundation.Bindings | Error | BindingsGenerator: shaping options that do not fit together, or a value that is no option's
 ASM0147 | AsmFoundation.Bindings | Warning | BindingsGenerator: the project's C# is older than 11; no bindings generated
+ASM0151 | AsmFoundation.Bindings | Error | UnavailableBindingsAnalyzer: a name of the C# bindings in a project below .NET 7, which gets none

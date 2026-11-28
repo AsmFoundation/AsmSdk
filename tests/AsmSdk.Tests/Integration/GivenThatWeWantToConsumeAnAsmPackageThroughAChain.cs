@@ -17,20 +17,19 @@ namespace AsmSdk.Tests.Integration;
 /// <remarks>
 /// <para>
 /// The factors give 3 × 3 × 3 × 2 × 2 × 2 × 2 = 432 chains. The rows cover every pair of factor
-/// values (pairwise, 10 rows, computed on 2026-11-28 and checked by
-/// <see cref="It_keeps_its_rows_pairwise"/>): each two factors meet in every combination at least
-/// once, which is where most integration faults sit.
+/// values (pairwise, computed on 2026-11-28 and checked by <see cref="It_keeps_its_rows_pairwise"/>):
+/// each two factors meet in every combination at least once, which is where most integration
+/// faults sit. 11 rows: the 10 of the first computation, and since OB-3's fix the one that meets
+/// the asm hop by package with the embedded shape (an F# wrapper, PrivateAssets="all" on its
+/// PackageReference), the only pair the fix made necessary.
 /// </para>
 /// <para>
-/// Two combinations are known bugs and are left out of the rows (<see cref="IsKnownBug"/>); each
-/// has its OpenBugs test in <c>OpenBugs.Integration.cs</c>:
+/// One combination is a known bug and is left out of the rows (<see cref="IsKnownBug"/>), with
+/// its OpenBugs test in <c>OpenBugs.Integration.cs</c>: OB-4, an F# or VB wrapper whose private
+/// ProjectReference reaches the app by project at every hop (the files arrive without deps.json
+/// entries, and only C# gets the loader). OB-3 (the asm hop by package and embedded: the wrapper's
+/// package lost the libraries) was the second until its fix of 2026-11-28.
 /// </para>
-/// <list type="bullet">
-/// <item>OB-3: the asm hop by package and embedded (<c>PrivateAssets="all"</c> on a
-/// PackageReference): the wrapper's package loses the libraries.</item>
-/// <item>OB-4: an F# or VB wrapper whose private ProjectReference reaches the app by project at
-/// every hop: the files arrive without deps.json entries, and only C# gets the loader.</item>
-/// </list>
 /// </remarks>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
 public sealed class GivenThatWeWantToConsumeAnAsmPackageThroughAChain(SdkUnderTest sdk)
@@ -57,6 +56,7 @@ public sealed class GivenThatWeWantToConsumeAnAsmPackageThroughAChain(SdkUnderTe
     [InlineData(DotnetLanguage.CSharp, DotnetLanguage.FSharp, DotnetLanguage.FSharp, Hop.Package, Shape.Dependency, Hop.Project, Hop.Project)]
     [InlineData(DotnetLanguage.FSharp, DotnetLanguage.FSharp, DotnetLanguage.VisualBasic, Hop.Project, Shape.Embedded, Hop.Project, Hop.Package)]
     [InlineData(DotnetLanguage.FSharp, DotnetLanguage.CSharp, DotnetLanguage.CSharp, Hop.Package, Shape.Dependency, Hop.Package, Hop.Package)]
+    [InlineData(DotnetLanguage.FSharp, DotnetLanguage.VisualBasic, DotnetLanguage.CSharp, Hop.Package, Shape.Embedded, Hop.Package, Hop.Project)]
     public void It_runs_an_app_three_levels_above_the_asm_library(DotnetLanguage level2, DotnetLanguage level3, DotnetLanguage app, Hop asmHop, Shape shape, Hop level2Hop, Hop level3Hop)
     {
         // The row's own folder and version: each row is a chain of its own.
@@ -112,17 +112,16 @@ public sealed class GivenThatWeWantToConsumeAnAsmPackageThroughAChain(SdkUnderTe
 
     /// <summary>
     /// Whether a combination is one of the known bugs, which the matrix leaves to the OpenBugs
-    /// tests: OB-3 (the asm hop by package and embedded) and OB-4 (an F# or VB wrapper with a
-    /// private ProjectReference, and every hop above it by project).
+    /// tests: OB-4 (an F# or VB wrapper with a private ProjectReference, and every hop above it by
+    /// project). OB-3 (the asm hop by package and embedded) left the list with its fix
+    /// (2026-11-28), and its combination is a row now.
     /// </summary>
     /// <param name="row">The row's values, in the theory's parameter order.</param>
     /// <returns>True for a combination with an OpenBugs test.</returns>
     internal static bool IsKnownBug(object?[] row)
     {
         var (level2, asmHop, shape, level2Hop, level3Hop) = ((DotnetLanguage)row[0]!, (Hop)row[3]!, (Shape)row[4]!, (Hop)row[5]!, (Hop)row[6]!);
-        bool ob3 = asmHop == Hop.Package && shape == Shape.Embedded;
-        bool ob4 = asmHop == Hop.Project && shape == Shape.Embedded && level2Hop == Hop.Project && level3Hop == Hop.Project && level2 != DotnetLanguage.CSharp;
-        return ob3 || ob4;
+        return asmHop == Hop.Project && shape == Shape.Embedded && level2Hop == Hop.Project && level3Hop == Hop.Project && level2 != DotnetLanguage.CSharp;
     }
 
     /// <summary>Every pair of (factor, value) in a row, as text that two rows compare by.</summary>
