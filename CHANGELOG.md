@@ -17,13 +17,22 @@ Each SDK release names the one it was tested with.
   - A test that reproduces one asserts the right behavior, fails, and carries `[OpenBugs]`
     (`tests/Shared/OpenBugsAttribute.cs`, linked into all three test projects: the xunit v3
     trait `Category=OpenBugs`).
-  - It lives in an `OpenBugs.<Area>.cs` file of its kind folder. `GivenThatWeHaveOpenBugs` keeps
-    the tag and the file names in agreement, and the ASM code registry does not count a code
-    that only an OpenBugs test asserts.
-  - CI runs every test step with `--filter-not-trait "Category=OpenBugs"`.
-    `--filter-trait "Category=OpenBugs"` runs only the known bugs.
-  - The first one: the RID outer build's `PublishItemsOutputGroup` is empty, while
-    `dotnet publish` of the same build publishes every RID (`Publish/OpenBugs.Publish.cs`).
+  - It lives in an `OpenBugs.<Area>.cs` file of its kind folder (`OpenBugs.cs` for a bug of no
+    single area), in a class named like any other test. `GivenThatWeHaveOpenBugs` keeps the tag
+    and the file names in agreement, and the ASM code registry does not count a code that only
+    an OpenBugs test asserts.
+  - CI runs every test step with `--filter-not-trait "Category=OpenBugs"`; a local run includes
+    them. `--filter-trait "Category=OpenBugs"` runs only the known bugs.
+  - The first two:
+    - llvm-mc's warnings get a code that MSBuild makes up anew in every build ("G" and eight hex
+      digits), so `NoWarn` cannot name one (`Build/OpenBugs.Warnings.cs`);
+    - the RID outer build's `PublishItemsOutputGroup` is empty, while `dotnet publish` of the
+      same build publishes every RID (`Publish/OpenBugs.Publish.cs`). Whether that is a bug is
+      the owner's call.
+- **A test of Visual Studio's own MSBuild** (MSBuild.exe on .NET Framework, what its Build
+  command runs). Where `vswhere` finds one, it builds an asm library and a `net10.0` C# app,
+  and the app runs. With Visual Studio 2022 (MSBuild 17.14), only the .NET 10 SDK can build:
+  SDK 11.0.100 requires MSBuild 18.7 (`minimumMSBuildVersion`), which is Visual Studio 2026.
 - **Samples: Crc32C from C++, Python, Rust, Go and Zig** (`samples/callers`, the Examples
   page "Crc32C from C++, Python, Rust, Go and Zig"). Each is one small program that calls the
   Crc32C library and prints the same four checks (0xe3069283, a continued checksum, 1 MiB against

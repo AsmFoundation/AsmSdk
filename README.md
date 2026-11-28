@@ -287,9 +287,10 @@ somewhere. Releases are tags: `vX.Y.Z` publishes to nuget.org through trusted pu
 ([release.yml](.github/workflows/release.yml)).
 
 Known bugs that are not fixed yet are tests too: each asserts the right behavior, fails, and
-carries `[OpenBugs]` in an `OpenBugs.<Area>.cs` file. CI leaves them out with
-`--filter-not-trait "Category=OpenBugs"`, and `--filter-trait "Category=OpenBugs"` runs only
-them. A run with neither filter includes them and shows their failures.
+carries `[OpenBugs]` in an `OpenBugs.<Area>.cs` file of its kind's folder (`OpenBugs.cs` for a
+bug of no single area). CI leaves them out with `--filter-not-trait "Category=OpenBugs"`, and
+`--filter-trait "Category=OpenBugs"` runs only them. A run with neither filter includes them
+and shows their failures. A fix removes the attribute, and the test stays as a regression test.
 
 [`tests/scenarios`](tests/scenarios) holds whole small repositories, one per folder: a
 `.slnx` with `.csproj` and `.asmproj` projects, and a `scenario.json` that lists the commands to

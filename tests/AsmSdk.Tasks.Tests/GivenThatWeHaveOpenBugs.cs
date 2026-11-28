@@ -11,8 +11,9 @@ namespace AsmSdk.Tasks.Tests;
 /// <remarks>
 /// <para>
 /// The contract is on <see cref="OpenBugsAttribute"/>: a known-failing reproduction asserts the
-/// right behavior, carries the attribute, lives in an <c>OpenBugs.&lt;Area&gt;.cs</c> file, and
-/// CI filters its trait out. These checks are what keep the contract cheap to follow:
+/// right behavior, carries the attribute, lives in an <c>OpenBugs.&lt;Area&gt;.cs</c> file (or the
+/// general <c>OpenBugs.cs</c>), and CI filters its trait out. These checks are what keep the
+/// contract cheap to follow:
 /// </para>
 /// <list type="bullet">
 /// <item>A tag outside an OpenBugs file would hide a test from CI without anyone seeing it in
@@ -30,15 +31,45 @@ public sealed partial class GivenThatWeHaveOpenBugs
     private const string AttributeSource = "tests/Shared/OpenBugsAttribute.cs";
 
     /// <summary>
-    /// Whether a file is an OpenBugs file: its name is <c>OpenBugs.&lt;Area&gt;.cs</c>, at any
-    /// depth of any test project.
+    /// Whether a file is an OpenBugs file: its name is <c>OpenBugs.&lt;Area&gt;.cs</c>, or the
+    /// general <c>OpenBugs.cs</c> (NumSharp keeps one for bugs of no single area), at any depth of
+    /// any test project.
     /// </summary>
+    /// <remarks>
+    /// The comparison is ordinal, so <c>openbugs.Publish.cs</c> is not an OpenBugs file even on a
+    /// case-insensitive disk: its tags then fail
+    /// <see cref="It_keeps_every_OpenBugs_test_in_an_OpenBugs_file"/>, which names the file, rather
+    /// than being exempted under a name nobody's file list shows as known bugs. An empty area
+    /// (<c>OpenBugs..cs</c>) is refused for the same reason.
+    /// </remarks>
     /// <param name="path">A file's path, full or relative.</param>
-    /// <returns>True for <c>OpenBugs.Publish.cs</c> and its kin; false for any other file.</returns>
+    /// <returns>True for <c>OpenBugs.cs</c>, <c>OpenBugs.Publish.cs</c> and their kin; false for any other file.</returns>
     internal static bool IsOpenBugsFile(string path)
     {
         string name = Path.GetFileName(path);
-        return name.StartsWith("OpenBugs.", StringComparison.Ordinal) && name.EndsWith(".cs", StringComparison.Ordinal) && name.Length > "OpenBugs..cs".Length;
+        return name == "OpenBugs.cs"
+            || (name.StartsWith("OpenBugs.", StringComparison.Ordinal) && name.EndsWith(".cs", StringComparison.Ordinal) && name.Length > "OpenBugs..cs".Length);
+    }
+
+    /// <summary>
+    /// The file rule, row by row: the general file and an area file count; a test class named
+    /// like any other, a helper whose name merely starts with OpenBugs, another extension, a
+    /// different case and an empty area do not. The rows of the first five came from the parallel
+    /// Phase 0 of 2026-11-28 (commit 5ee6ded).
+    /// </summary>
+    /// <param name="path">A test source's path.</param>
+    /// <param name="expected">Whether it is an OpenBugs file.</param>
+    [Theory]
+    [InlineData("tests/AsmSdk.Tests/Build/OpenBugs.Warnings.cs", true)]
+    [InlineData("tests/AsmSdk.Tests/OpenBugs.cs", true)]
+    [InlineData("tests/AsmSdk.Tests/Build/GivenThatWeWantToBuildACrossTargetedLibrary.cs", false)]
+    [InlineData("tests/AsmSdk.Tests/Build/OpenBugsHelpers.cs", false)]
+    [InlineData("tests/AsmSdk.Tests/Build/OpenBugs.Warnings.txt", false)]
+    [InlineData("tests/AsmSdk.Tests/Build/openbugs.Warnings.cs", false)]
+    [InlineData("tests/AsmSdk.Tests/Build/OpenBugs..cs", false)]
+    public void It_recognizes_an_OpenBugs_file_by_its_name(string path, bool expected)
+    {
+        Assert.Equal(expected, IsOpenBugsFile(path));
     }
 
     /// <summary>
@@ -53,8 +84,9 @@ public sealed partial class GivenThatWeHaveOpenBugs
     }
 
     /// <summary>
-    /// <c>[OpenBugs]</c> appears only in <c>OpenBugs.*.cs</c> files, and in the attribute's own
-    /// source. Every known bug is then in a file anyone can list (<c>tests/**/OpenBugs.*.cs</c>).
+    /// <c>[OpenBugs]</c> appears only in OpenBugs files (<c>OpenBugs.cs</c>,
+    /// <c>OpenBugs.*.cs</c>), and in the attribute's own source. Every known bug is then in a file
+    /// anyone can list (<c>git ls-files "tests/**/OpenBugs.cs" "tests/**/OpenBugs.*.cs"</c>).
     /// </summary>
     [Fact]
     public void It_keeps_every_OpenBugs_test_in_an_OpenBugs_file()
@@ -66,12 +98,12 @@ public sealed partial class GivenThatWeHaveOpenBugs
             .Select(Repository.Relative)
             .ToArray();
 
-        Assert.True(misplaced.Length == 0, "[OpenBugs] outside an OpenBugs.<Area>.cs file: " + string.Join(", ", misplaced));
+        Assert.True(misplaced.Length == 0, "[OpenBugs] outside an OpenBugs.cs or OpenBugs.<Area>.cs file: " + string.Join(", ", misplaced));
     }
 
     /// <summary>
-    /// Every class declared in an <c>OpenBugs.*.cs</c> file carries <c>[OpenBugs]</c> on the
-    /// class itself. An untagged class there would run in CI and fail it with a known bug.
+    /// Every class declared in an OpenBugs file carries <c>[OpenBugs]</c> on the class itself. An
+    /// untagged class there would run in CI and fail it with a known bug.
     /// </summary>
     [Fact]
     public void It_tags_every_class_of_an_OpenBugs_file()

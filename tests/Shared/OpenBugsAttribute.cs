@@ -23,13 +23,16 @@ namespace AsmSdk.Testing;
 /// </list>
 /// <para>
 /// Rules (checked by <c>GivenThatWeHaveOpenBugs</c> in AsmSdk.Tasks.Tests): an OpenBugs test lives
-/// in a file named <c>OpenBugs.&lt;Area&gt;.cs</c> in its kind folder, every class in such a file
-/// carries this attribute, and no other file uses it. Its summary says when the bug was found, how
-/// to reproduce it, and expected against actual. A row in the bug ledger of the catalog plan
-/// (<c>asmsdk/plans/dotnet-integration.md</c>) points at it. When the bug is fixed and the test
-/// passes on every machine, remove the attribute, move the test to an ordinary file of its folder,
-/// and rewrite its summary as the regression pin it has become. The ASM code registry does not
-/// count an OpenBugs test as asserting a code: the code is not proven until the test passes.
+/// in a file named <c>OpenBugs.&lt;Area&gt;.cs</c> in its kind folder (a bug of no single area:
+/// <c>OpenBugs.cs</c> at the project's root), its class is named like any other test of the suite
+/// (<c>GivenThatWeWant…</c>, dotnet/sdk's style), every class in such a file carries this
+/// attribute, and no other file uses it. Its summary says what is wrong; its remarks say when the
+/// bug was found, how to reproduce it, and expected against actual. A row in the bug ledger of
+/// the catalog plan (<c>asmsdk/plans/dotnet-integration.md</c>) points at it. When the bug is
+/// fixed and the test passes on every machine, remove the attribute, move the test to an ordinary
+/// file of its folder, and rewrite its summary as the regression pin it has become. The ASM code
+/// registry does not count an OpenBugs test as asserting a code: the code is not proven until the
+/// test passes.
 /// </para>
 /// <para>
 /// Footgun: the attribute is not a skip. The test still runs whenever no filter excludes the

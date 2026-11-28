@@ -68,6 +68,8 @@ parallel; the classes above run alone afterwards (`InPlaceCollection`).
 | | `GivenThatWeWantToBuildASolutionWithPlatforms` | a `.slnx` with Any CPU, x64 and ARM64 platforms: x64 and ARM64 each build all four RIDs of the library into `bin/<Platform>/Release/freestanding/`, the app delivers every RID and runs where the platform is the host's architecture (found NETSDK1032 for the other architecture's RIDs) |
 | | `GivenThatWeWantToReferenceAnAsmLibraryFromNetFramework` | net48 apps. .NET names a .NET Framework program's RID only on Windows and only for x64 and x86, so several cases assert per OS: the default stops with ASM0040 (win-x86) on Windows and ASM0058 (AnyCPU) elsewhere; `PlatformTarget` x64 gets `add.dll` beside the app on Windows and ASM0058 "builds for x64, but .NET names no RuntimeIdentifier" elsewhere; ARM64 gets that ASM0058 everywhere. A `RuntimeIdentifier` (win-x64, win-arm64) puts the library in `bin/Release/net48/<rid>/` on every OS; AnyCPU with C# 9+ gets the generated loader and runs; C# 7.3 stops with ASM0058; `Prefer32Bit` throws the loader's "has no build that fits this process (a 32-bit process". The programs run on Windows only |
 | | `GivenThatWeWantToReferenceAnAsmLibraryFromFSharpAndVisualBasic` | an F# and a VB app with a `ProjectReference` to an `.asmproj` build, deliver the template's six RIDs and print `add_ints(40, 2) = 42` |
+| | `GivenThatWeWantToBuildWithVisualStudiosMSBuild` | Visual Studio's own MSBuild.exe (.NET Framework, what its Build runs) restores and builds an asm library and a `net10.0` C# app that runs. Windows, where `vswhere` finds MSBuild and an SDK of .NET 10 or later accepts it (`minimumMSBuildVersion`: VS 2022 17.14 takes SDK 10, SDK 11 needs VS 2026); skips with the versions otherwise |
+| | `OpenBugs.Warnings.cs`: `GivenThatWeWantToSilenceAnLlvmMcWarning` **[OpenBugs]** | llvm-mc's warnings get a code MSBuild makes up anew in every build ("G" + 8 hex), so `NoWarn` cannot name one (OB-2) |
 | | `GivenThatWeWantAnAnyCpuAppToTakeTheFittingBuild` | the owner's "all payloads delivered, a fit runs, no fit throws": a library without this machine's RID throws the loader's message naming the carried builds; `OptionalOnUnlistedRuntimes` keeps .NET's own exception; a portable app in `mcr.microsoft.com/dotnet/runtime:10.0-alpine` (musl) runs on the freestanding linux build and gets the message when the library has no linux build (Docker with Linux containers) |
 | `AsmSdk.Tests/Clean` | `GivenThatWeWantToCleanAnAsmProject` | every RID's build cleaned; the C header and API file too |
 | `AsmSdk.Tests/Rebuild` | `GivenThatWeWantToRebuildAnAsmProject` | Rebuild links again, and stays incremental after |
@@ -76,6 +78,7 @@ parallel; the classes above run alone afterwards (`InPlaceCollection`).
 | | `GivenThatWeWantToPublishIncrementally` | a second publish runs no tool and copies nothing; a changed source is published |
 | | `GivenThatWeWantToPublishATrimmedApp` | a trimmed NetLayout publish lists this RID's library in its own deps.json and loads it with the generated loader off (found the publish deps.json bug) |
 | | `PublishItemsOutputGroupTests` | the output group names what publish copies |
+| | `OpenBugs.Publish.cs`: `GivenThatWeWantThePublishItemsOfEveryRuntimeIdentifier` **[OpenBugs]** | the RID outer build's group is empty while `dotnet publish` publishes every RID (OB-1; a bug or not: the owner's call) |
 | | `GivenThatWeWantToPublishAContainer` | `-t:PublishContainer -r linux-x64` and `linux-arm64` into an image archive (`ContainerArchiveOutputPath`): the asm library is in the image's app layer (the archive and each layer may be gzip); where Docker runs Linux containers, the image is loaded, run and removed (`asmsdk-test-<hash>` repository names) |
 | `AsmSdk.Tests/Pack` | `GivenThatWeWantToPackAnAsmLibrary` | the nuspec metadata (license, readme, repository), IsPackable=false, Release by default, `--no-build` after a build, and before one ASM0057 naming the missing files, GeneratePackageOnBuild once and not with `-r` (found the pack-on-build race) |
 | | `GivenThatWeWantToConsumeAnAsmPackage` | a static library packed for linux-x64 only (`Test.Mirror.Asm0060` in the shared feed), referenced by a win-x64 program: ASM0060 |
@@ -83,7 +86,7 @@ parallel; the classes above run alone afterwards (`InPlaceCollection`).
 | `AsmSdk.Tasks.Tests` | `GivenAn<Task>` (16 tasks) | each task's results and logged codes, its I/O failures (ASM0008, 0026, 0041, 0042, 0045, 0050, 0052, 0061, 0070, 0082, 0135, 0144) and the codes only a task can raise: ASM0046 (`GivenAnAsmResolveNativeLayouts`, which also checks `AsmOptional`), ASM0048 (`GivenAnAsmLayOutProgramDependencies`), ASM0094 (`GivenAnAsmSelectRunTarget`, alone in `ProcessEnvironmentCollection` because it changes `PATH`), ASM0148 (`GivenAnAsmWritePackageBindings`); `GivenAnAsmWriteNativeLibraryLoader` also compiles the .NET Framework loader |
 | | `GivenThatWeHaveAsmCodes` | every code well formed, documented (ranges count), one meaning per code (`SharedCodes`), asserted or listed in `Untested` with the reason (empty since 2026-11-27: all 85 asserted) |
 | | `GivenThatWeHaveAPublicSurface` | the public targets, properties, item types, tasks and codes equal `Surface.Shipped.txt` |
-| | `GivenThatWeHaveOpenBugs` | `[OpenBugs]` adds `Category=OpenBugs`; it appears only in `OpenBugs.*.cs` files, and every class there carries it |
+| | `GivenThatWeHaveOpenBugs` | `[OpenBugs]` adds `Category=OpenBugs`; the file rule row by row (`OpenBugs.cs` and `OpenBugs.<Area>.cs`, ordinal); the tag appears only in those files, and every class there carries it |
 | `AsmSdk.Bindings.Tests` | `GivenABindingsGenerator` | the attribute; the baseline and copies against `Approved/`; ASM0140, 0141, 0142, 0143, 0144, 0146, 0147 |
 
 ### Known bugs (OpenBugs)
@@ -93,7 +96,8 @@ every row is in the catalog plan `asmsdk/plans/dotnet-integration.md`.
 
 | Id | File | Test | The bug |
 |---|---|---|---|
-| OB-1 | `AsmSdk.Tests/Publish/OpenBugs.Publish.cs` | `It_lists_every_runtime_identifiers_files_in_the_outer_builds_output_group` | the RID outer build's `PublishItemsOutputGroup` is empty; `dotnet publish` of it publishes every RID |
+| OB-1 | `AsmSdk.Tests/Publish/OpenBugs.Publish.cs` | `GivenThatWeWantThePublishItemsOfEveryRuntimeIdentifier.It_lists_every_rids_library_in_the_rid_less_group` | the RID outer build's `PublishItemsOutputGroup` is empty; `dotnet publish` of it publishes every RID (a bug or not: the owner's call) |
+| OB-2 | `AsmSdk.Tests/Build/OpenBugs.Warnings.cs` | `GivenThatWeWantToSilenceAnLlvmMcWarning.It_gives_the_warning_a_code_that_nowarn_can_name` | llvm-mc's warnings get a code MSBuild makes up anew in every build ("G" + 8 hex digits), so `NoWarn` cannot name one |
 
 ## The fixture and its helpers
 

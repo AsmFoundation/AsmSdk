@@ -104,10 +104,12 @@ example `AsmSdk.Tests.Build`.
 
 - **Known bugs (OpenBugs).** A test tagged `[OpenBugs]` reproduces a bug that was found and not
   fixed yet: it asserts the right behavior and fails. CI filters the category out on every step;
-  a run without a filter includes it, so a local full run shows those failures by design. Each
-  one is listed in the bug ledger of the catalog plan `asmsdk/plans/dotnet-integration.md` (§4
-  says how to file one). Checked 2026-11-28 with `--list-tests`: the CI filter lists none of
-  them, and the OpenBugs filter lists exactly them.
+  a run without a filter includes it, so a local full run shows those failures by design (a
+  plain `dotnet test` of a project with OpenBugs ends "Failed!"). Read each OpenBugs failure
+  against its documented reason: a different message is a second bug. Each one is listed in the
+  bug ledger of the catalog plan `asmsdk/plans/dotnet-integration.md` (§4 says how to file one).
+  Checked 2026-11-28 with `--list-tests`: the CI filter lists none of them, and the OpenBugs
+  filter lists exactly them.
 - **Combining filters.** The same option given twice is an OR. Different options are an AND:
   `--filter-class AsmSdk.Tests.PackTests --filter-trait "Scenario=CliBuild"` selects nothing.
 - **The fixture comes first in every run,** about 30 s here: clean, pack the SDK, the toolchain
@@ -250,18 +252,24 @@ How tests are written here:
   2026-11-27, after NumSharp's). Coverage keeps growing; the fix is its own later piece of work.
   1. Write the test that asserts the RIGHT behavior. It must fail now, for the reason you
      found; run it and read the failure.
-  2. Put it in `OpenBugs.<Area>.cs` in its kind folder: a class `OpenBugs<Area>` tagged
-     `[OpenBugs]` (`tests/Shared/OpenBugsAttribute.cs`, linked into all three projects). Its
-     summary says the ledger id, when it was found, how to reproduce it, and expected against
-     actual.
+  2. Put it in `OpenBugs.<Area>.cs` in its kind folder (`Build/OpenBugs.Warnings.cs`;
+     `OpenBugs.cs` at the project's root for a bug of no single area), in a class named like
+     any other test here (`GivenThatWeWantToSilenceAnLlvmMcWarning`, dotnet/sdk's style), and
+     tag the class `[OpenBugs]` (`tests/Shared/OpenBugsAttribute.cs`, linked into all three
+     projects). Its summary says what is wrong; its remarks give the ledger id, when it was
+     found, the reproduction, and expected against actual with the commit measured.
   3. Add its row to the bug ledger of the catalog plan, and say so in the commit.
   4. When the bug is fixed and the test passes on every machine, remove the tag, move the test
-     to an ordinary file of its folder, rewrite its summary as a regression pin, and strike the
-     ledger row.
+     to an ordinary file of its folder (or a new `GivenThatWeWant…` file), rewrite its summary
+     as a regression pin that says what it guards, and strike the ledger row. A fix's own
+     commit retires the OpenBugs test that reproduces it.
 
-  `GivenThatWeHaveOpenBugs` (Tasks.Tests) fails when a tag sits outside an `OpenBugs.*.cs`
-  file, or a class in one lacks the tag. The code registry does not count a code that only an
-  OpenBugs test asserts.
+  `GivenThatWeHaveOpenBugs` (Tasks.Tests) fails when a tag sits outside an OpenBugs file
+  (`OpenBugs.cs`, `OpenBugs.*.cs`; the name is compared ordinally), or a class in one lacks the
+  tag. The code registry does not count a code that only an OpenBugs test asserts.
+- **The OpenBugs audit,** before a release and whenever a fix lands: run
+  `--filter-trait "Category=OpenBugs"` on Windows, and on Linux through WSL. Each test must
+  still fail for its documented reason; one that passes everywhere is retired (step 4 above).
 - **A new scenario** also gets its row in the table of `docs/ecosystem/scenarios.md`. On
   2026-11-26 the five `Cli*` scenarios were missing there; `docs/guide/dotnet-cli.md`
   describes them.

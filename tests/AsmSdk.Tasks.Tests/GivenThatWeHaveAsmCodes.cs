@@ -214,9 +214,9 @@ public sealed partial class GivenThatWeHaveAsmCodes
     /// <returns>The asserted codes.</returns>
     /// <remarks>
     /// Two kinds of file are left out. This file, whose lists name every untested code, asserts
-    /// none of them. The <c>OpenBugs.*.cs</c> files assert behavior that does not work yet
-    /// (<see cref="OpenBugsAttribute"/>), so a code they name is not proven until their test
-    /// passes and leaves that file.
+    /// none of them. The OpenBugs files (<c>OpenBugs.cs</c>, <c>OpenBugs.*.cs</c>) assert behavior
+    /// that does not work yet (<see cref="OpenBugsAttribute"/>), so a code they name is not proven
+    /// until their test passes and leaves that file.
     /// </remarks>
     private static HashSet<string> AssertedCodes()
     {
