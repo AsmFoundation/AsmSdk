@@ -23,12 +23,21 @@ Each SDK release names the one it was tested with.
     an OpenBugs test asserts.
   - CI runs every test step with `--filter-not-trait "Category=OpenBugs"`; a local run includes
     them. `--filter-trait "Category=OpenBugs"` runs only the known bugs.
-  - The first two:
+  - Filed so far:
     - llvm-mc's warnings get a code that MSBuild makes up anew in every build ("G" and eight hex
       digits), so `NoWarn` cannot name one (`Build/OpenBugs.Warnings.cs`);
     - the RID outer build's `PublishItemsOutputGroup` is empty, while `dotnet publish` of the
       same build publishes every RID (`Publish/OpenBugs.Publish.cs`). Whether that is a bug is
-      the owner's call.
+      the owner's call;
+    - a wrapper that takes the asm *package* with `PrivateAssets="all"` packs neither the
+      libraries nor a dependency, without a word, and its users fail with
+      `DllNotFoundException` (`Integration/OpenBugs.Integration.cs`, as the next three);
+    - an F# or VB wrapper with a private asm `ProjectReference` breaks an app of the same
+      solution: the files arrive without deps.json entries, and only C# gets the loader;
+    - a wrapper's `BinariesCopyPath` on its asm `PackageReference` does not reach the users of
+      the wrapper's package (the owner's call, as above);
+    - a `netstandard2.0` C# wrapper gets none of the package's bindings
+      (`contentFiles/cs/net7.0`) and fails with C#'s own `CS0103` or `CS0400`, no ASM code saying why.
 - **A test of Visual Studio's own MSBuild** (MSBuild.exe on .NET Framework, what its Build
   command runs). Where `vswhere` finds one, it builds an asm library and a `net10.0` C# app,
   and the app runs. With Visual Studio 2022 (MSBuild 17.14), only the .NET 10 SDK can build:
@@ -55,6 +64,26 @@ Each SDK release names the one it was tested with.
     (`DisableImplicitFSharpCoreReference`): an F# project then compiles against the compiler's
     own FSharp.Core and fails at run time. The scenarios' F# projects name FSharp.Core, pinned
     in `Directory.Packages.props`, as an F# repository under central package management must.
+- **The .NET integration matrix** (`tests/AsmSdk.Tests/Integration`, built from package
+  chains):
+  - C#, F# and VB apps and libraries that take an asm package by version: every RID's library,
+    the deps.json entries, and the generated bindings in C# only;
+  - wrappers packed with a dependency on the asm package, or with the asm project embedded
+    (`PrivateAssets="all"`). Two wrappers that embed one library give the app one copy;
+  - three-level chains, 10 pairwise rows over the languages of the three levels, the three hops
+    (package or project) and the wrapper's shape, with a test that recomputes the pairs;
+  - `BinariesCopyPath` along a chain: an app's property two packages down, and a wrapper's
+    choice in one solution. An F# NativeAOT app cannot load a laid-out library, the documented
+    limit, pinned;
+  - the app three packages up, in C# and F#, published in each of the six forms (RID,
+    self-contained, single file, NativeAOT, trimmed, ReadyToRun) and run;
+  - net8.0, net10.0 and net11.0 apps, a wrapper for `net8.0;net10.0`, and a netstandard2.0
+    wrapper;
+  - xunit v3 tests on Microsoft.Testing.Platform and on VSTest, an ASP.NET Core minimal API that
+    answers a real request with the asm result, and a worker service, each two packages above
+    the asm library.
+  - FSharp.Core's printf is not NativeAOT-safe (IL2104 and IL3053, then a
+    `NotSupportedException` at run time), so the chains' F# apps print with `Console.WriteLine`.
 - **Samples: Crc32C from C++, Python, Rust, Go and Zig** (`samples/callers`, the Examples
   page "Crc32C from C++, Python, Rust, Go and Zig"). Each is one small program that calls the
   Crc32C library and prints the same four checks (0xe3069283, a continued checksum, 1 MiB against

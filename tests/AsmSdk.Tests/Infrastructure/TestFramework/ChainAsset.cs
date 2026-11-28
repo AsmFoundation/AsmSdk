@@ -50,7 +50,12 @@ public enum PublishForm
 /// <param name="Hop">Package (by version) or Project.</param>
 /// <param name="Shape">Dependency, or Embedded (<c>PrivateAssets="all"</c>).</param>
 /// <param name="BinariesCopyPath">BinariesCopyPath metadata on the reference (a layout preset or folder), or null.</param>
-public readonly record struct ChainReference(string Target, Hop Hop = Hop.Package, Shape Shape = Shape.Dependency, string? BinariesCopyPath = null);
+/// <param name="Version">
+/// For a package hop, the version the reference asks for, exactly as NuGet reads it (a range
+/// <c>[1.0.0-t…, 2.0.0)</c>, a floating <c>1.0.*-*</c>), or null for the chain's own version.
+/// Ignored for a project hop.
+/// </param>
+public readonly record struct ChainReference(string Target, Hop Hop = Hop.Package, Shape Shape = Shape.Dependency, string? BinariesCopyPath = null, string? Version = null);
 
 /// <summary>
 /// A package chain in a test's copy, built bottom-up: an asm library at the bottom, .NET
@@ -97,6 +102,15 @@ public sealed class ChainAsset
 
     /// <summary>The levels, by name, in the order they were added (bottom-up).</summary>
     private readonly Dictionary<string, Level> _levels = new(StringComparer.Ordinal);
+
+    /// <summary>The copy's central package versions (Directory.Packages.props), by id; used only when <see cref="_central"/>.</summary>
+    private readonly SortedDictionary<string, string> _centralVersions = new(StringComparer.Ordinal);
+
+    /// <summary>Whether the copy manages package versions centrally (<see cref="ManageVersionsCentrally"/>).</summary>
+    private bool _central;
+
+    /// <summary>Whether central pins also apply to packages that arrive as dependencies (CentralPackageTransitivePinningEnabled).</summary>
+    private bool _transitivePinning;
 
     /// <summary>Creates the chain object over a folder that <see cref="TestAssetsManager.CreateChain"/> prepared.</summary>
     /// <param name="sdk">The fixture.</param>
@@ -145,7 +159,11 @@ public sealed class ChainAsset
         AddPackageProperties(project.Properties, name);
         configure?.Invoke(project);
         project.WriteTo(ProjectsFolder);
-        Register(new Level(name, LevelKind.Asm, null, [], Path.Combine(ProjectsFolder, name, name + ".asmproj"), assemblyName, 42 + offset, project.TargetFramework ?? "freestanding"));
+        // The RIDs as the project ends up with them: RuntimeIdentifiers is init-only, so a test
+        // narrows them through Properties, which the writer puts after it (the later one wins).
+        string written = project.Properties.TryGetValue("RuntimeIdentifiers", out string? property) ? property : project.RuntimeIdentifiers ?? "";
+        string[] rids = written.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Register(new Level(name, LevelKind.Asm, null, [], Path.Combine(ProjectsFolder, name, name + ".asmproj"), assemblyName, 42 + offset, project.TargetFramework ?? "freestanding", rids));
         return this;
     }
 
@@ -289,6 +307,98 @@ public sealed class ChainAsset
     /// <returns>The line.</returns>
     public string ExpectedLine(string app) => $"chain: {ExpectedSum(app)}";
 
+    /// <summary>
+    /// Packs only the levels the chain's package hops need, bottom-up, and asserts that each
+    /// pack passed: every level some level references by package, and, from each packed level,
+    /// what its own pack turns into a package dependency (a <see cref="Hop.Project"/> reference
+    /// of <see cref="Shape.Dependency"/>).
+    /// </summary>
+    /// <remarks>
+    /// A chain whose hops are all projects packs nothing, and an asm level embedded by its one
+    /// referencing level (<see cref="Shape.Embedded"/>) is not packed on its own, as a user would
+    /// not publish it. <see cref="PackAll"/> packs every level regardless.
+    /// </remarks>
+    /// <returns>This chain.</returns>
+    /// <exception cref="Xunit.Sdk.XunitException">A pack failed (its output's tail is the message).</exception>
+    public ChainAsset PackRequired()
+    {
+        var required = new HashSet<string>(
+            _levels.Values.SelectMany(level => level.References).Where(r => r.Hop == Hop.Package).Select(r => r.Target),
+            StringComparer.Ordinal);
+
+        // A packed level's ProjectReference becomes a dependency of its package (unless private),
+        // so that level's package must exist too: follow until nothing new is added.
+        bool added = true;
+        while (added)
+        {
+            added = false;
+            foreach (Level level in _levels.Values.Where(l => required.Contains(l.Name)).ToList())
+            {
+                foreach (ChainReference reference in level.References.Where(r => r.Hop == Hop.Project && r.Shape == Shape.Dependency))
+                {
+                    added |= required.Add(reference.Target);
+                }
+            }
+        }
+
+        foreach (Level level in _levels.Values.Where(l => l.Kind != LevelKind.App && required.Contains(l.Name)))
+        {
+            Pack(level.Name).ShouldPass();
+        }
+
+        return this;
+    }
+
+    /// <summary>The RIDs an asm level builds for, as its project lists them.</summary>
+    /// <param name="name">The asm level's name.</param>
+    /// <returns>The RIDs, in the project's order.</returns>
+    /// <exception cref="KeyNotFoundException">No such level.</exception>
+    public IReadOnlyList<string> AsmRids(string name) => _levels[name].Rids;
+
+    /// <summary>A level's build output folder: <c>bin/&lt;configuration&gt;/&lt;framework&gt;</c> beside its project.</summary>
+    /// <param name="name">The level's name.</param>
+    /// <param name="configuration">The configuration it was built in.</param>
+    /// <returns>The folder's full path.</returns>
+    /// <exception cref="KeyNotFoundException">No such level.</exception>
+    public string OutputFolder(string name, string configuration = "Debug") =>
+        Path.Combine(ProjectFolder(name), "bin", configuration, _levels[name].TargetFramework);
+
+    /// <summary>A .NET level's assembly in its build output (<c>&lt;Name&gt;.dll</c>, for libraries and apps alike).</summary>
+    /// <param name="name">The level's name.</param>
+    /// <param name="configuration">The configuration it was built in.</param>
+    /// <returns>The file's full path.</returns>
+    /// <exception cref="KeyNotFoundException">No such level.</exception>
+    public string AssemblyFile(string name, string configuration = "Debug") => Path.Combine(OutputFolder(name, configuration), name + ".dll");
+
+    /// <summary>
+    /// Where each RID's build of an asm level lands in an output, under a folder pattern:
+    /// <c>runtimes/{rid}/native</c> (NuGet's default for a portable app), <c>native/{rid}</c>,
+    /// <c>{rid}</c>, or <c>""</c> (beside the app).
+    /// </summary>
+    /// <param name="asmName">The asm level's name.</param>
+    /// <param name="folder">The pattern; <c>{rid}</c> is replaced by each RID.</param>
+    /// <returns>The relative paths with "/", sorted ordinally, one per RID of the level.</returns>
+    /// <exception cref="KeyNotFoundException">No such level.</exception>
+    public IReadOnlyList<string> NativePaths(string asmName, string folder)
+    {
+        Level asm = _levels[asmName];
+        return asm.Rids
+            .Select(rid => (folder.Length == 0 ? "" : folder.Replace("{rid}", rid, StringComparison.Ordinal) + "/") + BuildOutput.NativeFileName(asm.AssemblyName!, rid))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>The type the generated C# bindings of an asm level define: <c>Chainadd.Add</c> (namespace from the library, class from add.asm).</summary>
+    /// <param name="asmName">The asm level's name.</param>
+    /// <returns>The type's full name, as <see cref="BuildOutput.TypeNames"/> lists it.</returns>
+    /// <exception cref="KeyNotFoundException">No such level.</exception>
+    public string BindingsType(string asmName) => BindingsNamespace(_levels[asmName]) + ".Add";
+
+    /// <summary>The key a level's package has in a deps.json: <c>Chain.&lt;Name&gt;/&lt;Version&gt;</c>.</summary>
+    /// <param name="name">The level's name.</param>
+    /// <returns>The key.</returns>
+    public string DepsLibrary(string name) => $"{PackageId(name)}/{Version}";
+
     /// <summary>Writes one .NET level and registers it.</summary>
     /// <param name="name">The level's name.</param>
     /// <param name="kind">Library or App.</param>
@@ -332,9 +442,30 @@ public sealed class ChainAsset
                 metadata["BinariesCopyPath"] = reference.BinariesCopyPath;
             }
 
-            project.References.Add(reference.Hop == Hop.Project
-                ? TestReference.Project($"../{target.Name}/{Path.GetFileName(target.ProjectFile)}", metadata)
-                : TestReference.Package(PackageId(target.Name), Version, metadata));
+            if (reference.Hop == Hop.Project)
+            {
+                project.References.Add(TestReference.Project($"../{target.Name}/{Path.GetFileName(target.ProjectFile)}", metadata));
+            }
+            else if (_central)
+            {
+                // Central package management: no version on the reference (NU1008 otherwise);
+                // the first level to name a package pins it at the version it asks for.
+                _centralVersions.TryAdd(PackageId(target.Name), reference.Version ?? Version);
+                project.References.Add(TestReference.Package(PackageId(target.Name), null, metadata));
+            }
+            else
+            {
+                project.References.Add(TestReference.Package(PackageId(target.Name), reference.Version ?? Version, metadata));
+            }
+        }
+
+        // Under central package management the F# SDK adds no FSharp.Core of its own
+        // (DisableImplicitFSharpCoreReference), and an F# app without one fails at run time:
+        // name it, as the scenarios' F# projects do (tests/scenarios/Directory.Packages.props).
+        if (_central && language == DotnetLanguage.FSharp)
+        {
+            _centralVersions.TryAdd("FSharp.Core", "10.0.101");
+            project.References.Add(TestReference.Package("FSharp.Core", null));
         }
 
         Level[] targets = references.Select(r => _levels[r.Target]).ToArray();
@@ -342,8 +473,91 @@ public sealed class ChainAsset
         project.Sources.Add(kind == LevelKind.App ? AppSource(language, targets, bindings) : LibrarySource(name, language, targets, bindings));
         configure?.Invoke(project);
         string file = project.WriteTo(ProjectsFolder);
-        Register(new Level(name, kind, language, references, file, null, 0, project.TargetFramework ?? project.TargetFrameworks!.Split(';')[0]));
+        Register(new Level(name, kind, language, references, file, null, 0, project.TargetFramework ?? project.TargetFrameworks!.Split(';')[0], []));
+        if (_central)
+        {
+            WriteCentralVersions();
+        }
+
         return this;
+    }
+
+    /// <summary>
+    /// Turns on NuGet's central package management for the whole copy, before any level is
+    /// added: a <c>Directory.Packages.props</c> beside the projects pins each package a level
+    /// takes by package (at the version that reference asks for), and the references carry no
+    /// version of their own, as in a repository that manages versions centrally.
+    /// </summary>
+    /// <remarks>
+    /// F# levels then name FSharp.Core (10.0.101), because the F# SDK adds none under central
+    /// management. The asm project needs nothing: its implicit SDK and toolchain references
+    /// carry their own versions.
+    /// </remarks>
+    /// <param name="transitivePinning">
+    /// Also <c>CentralPackageTransitivePinningEnabled</c>: a pinned version then applies to a
+    /// package that arrives as a dependency of a dependency, which is how an app lifts the asm
+    /// package two levels down (<see cref="PinVersion"/>).
+    /// </param>
+    /// <returns>This chain.</returns>
+    /// <exception cref="InvalidOperationException">A level was added already; its project was written with versions.</exception>
+    public ChainAsset ManageVersionsCentrally(bool transitivePinning = false)
+    {
+        if (_levels.Count > 0)
+        {
+            throw new InvalidOperationException("Turn central package management on before adding levels: the levels written so far carry their versions");
+        }
+
+        _central = true;
+        _transitivePinning = transitivePinning;
+        WriteCentralVersions();
+        return this;
+    }
+
+    /// <summary>
+    /// Pins a package's version in the copy's <c>Directory.Packages.props</c>, replacing any pin
+    /// it had: a package no level names (the asm package for an app that gets it through a
+    /// wrapper, with transitive pinning), or a new version of one that is named.
+    /// </summary>
+    /// <remarks>Footgun: a level restored before the pin keeps what it resolved until it restores again.</remarks>
+    /// <param name="id">The package id.</param>
+    /// <param name="version">The version to pin.</param>
+    /// <returns>This chain.</returns>
+    /// <exception cref="InvalidOperationException">Central package management is off (<see cref="ManageVersionsCentrally"/>).</exception>
+    public ChainAsset PinVersion(string id, string version)
+    {
+        if (!_central)
+        {
+            throw new InvalidOperationException("PinVersion needs central package management: call ManageVersionsCentrally first");
+        }
+
+        _centralVersions[id] = version;
+        WriteCentralVersions();
+        return this;
+    }
+
+    /// <summary>
+    /// A version of the chain's own above <see cref="Version"/> (<c>1.0.1-t&lt;hash&gt;</c> for
+    /// <c>1.0.0-t&lt;hash&gt;</c>), for a second package of one id: still this test's alone, so the
+    /// shared NuGet cache never serves it to another test.
+    /// </summary>
+    /// <returns>The version.</returns>
+    public string NextVersion() => "1.0.1-" + Version.Split('-', 2)[1];
+
+    /// <summary>Writes the copy's Directory.Packages.props from the pins so far.</summary>
+    /// <exception cref="IOException">The file cannot be written.</exception>
+    private void WriteCentralVersions()
+    {
+        var properties = new XElement("PropertyGroup", new XElement("ManagePackageVersionsCentrally", "true"));
+        if (_transitivePinning)
+        {
+            properties.Add(new XElement("CentralPackageTransitivePinningEnabled", "true"));
+        }
+
+        var document = new XDocument(new XElement("Project",
+            new XComment(" Written by a test's package chain (ChainAsset.ManageVersionsCentrally). "),
+            properties,
+            new XElement("ItemGroup", _centralVersions.Select(pin => new XElement("PackageVersion", new XAttribute("Include", pin.Key), new XAttribute("Version", pin.Value))))));
+        File.WriteAllText(Path.Combine(ProjectsFolder, "Directory.Packages.props"), document.ToString() + Environment.NewLine);
     }
 
     /// <summary>The properties every packed level carries: its id, the chain's version, and NuGet's required metadata.</summary>
@@ -537,6 +751,10 @@ public sealed class ChainAsset
                 }
 
                 """),
+            // Console.WriteLine, not printfn: FSharp.Core's printf is not NativeAOT-safe. Measured
+            // 2026-11-28: the publish warns IL2104/IL3053 for FSharp.Core and the program throws
+            // NotSupportedException ("...PrintfImpl...CaptureFinal1... is missing native code") at
+            // the printfn, after the asm call worked; with Console.WriteLine there is no warning.
             DotnetLanguage.FSharp => ("Program.fs", $$"""
                 // Written by AsmSdk's chain builder (ChainAsset): the app at the top of a chain.
                 module Program
@@ -550,7 +768,7 @@ public sealed class ChainAsset
                     let a = 40
                     let b = 2
                     let sum = {{sum}}
-                    printfn "chain: %d" sum
+                    System.Console.WriteLine("chain: " + string sum)
                     0
 
                 """),
@@ -597,5 +815,6 @@ public sealed class ChainAsset
     /// <param name="AssemblyName">The asm library's file stem, or null for .NET levels.</param>
     /// <param name="AsmValue">What the asm library returns for (40, 2); 0 for .NET levels.</param>
     /// <param name="TargetFramework">Its (first) target framework, where its build output goes.</param>
-    private sealed record Level(string Name, LevelKind Kind, DotnetLanguage? Language, ChainReference[] References, string ProjectFile, string? AssemblyName, int AsmValue, string TargetFramework);
+    /// <param name="Rids">The asm library's RuntimeIdentifiers as written; empty for .NET levels.</param>
+    private sealed record Level(string Name, LevelKind Kind, DotnetLanguage? Language, ChainReference[] References, string ProjectFile, string? AssemblyName, int AsmValue, string TargetFramework, IReadOnlyList<string> Rids);
 }

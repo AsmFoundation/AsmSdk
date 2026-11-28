@@ -337,9 +337,10 @@ public sealed class NativeLayoutTests(SdkUnderTest sdk)
     }
 
     /// <summary>Skips when a NativeAOT publish failed for want of the platform linker (Visual Studio's on Windows, clang elsewhere).</summary>
+    /// <remarks>Internal so the chain tests' NativeAOT publishes (Integration/) skip by the same rule.</remarks>
     /// <param name="publish">The publish's result.</param>
     /// <exception cref="Exception">Xunit's skip exception.</exception>
-    private static void SkipWithoutNativeAotLinker(CommandResult publish)
+    internal static void SkipWithoutNativeAotLinker(CommandResult publish)
     {
         if (publish.ExitCode != 0 && (publish.Output.Contains("Platform linker", StringComparison.Ordinal) || publish.Output.Contains("nativeaot-prerequisites", StringComparison.Ordinal)))
         {

@@ -206,6 +206,38 @@ public sealed class SdkUnderTest : IAsyncLifetime
         Command.Run("dotnet", [.. arguments, "-nologo", "-nodeReuse:false"], workingDirectory, _environment);
 
     /// <summary>
+    /// Runs a <c>dotnet</c> command in a folder of a test's copy with its arguments exactly as
+    /// given, node reuse turned off through the environment: for a verb that hands options it
+    /// does not know to a program, as <c>dotnet test</c> does on Microsoft.Testing.Platform.
+    /// </summary>
+    /// <param name="workingDirectory">The folder to run in, whose global.json and nuget.config apply.</param>
+    /// <param name="arguments">The verb and its arguments.</param>
+    /// <returns>The command's result.</returns>
+    /// <exception cref="System.ComponentModel.Win32Exception">dotnet could not be started (none on PATH).</exception>
+    /// <remarks>
+    /// <para>
+    /// Not through <see cref="DotnetIn"/>: on the testing platform, <c>dotnet test</c> passed
+    /// <c>-nodeReuse:false</c> on to the test executable, which stopped with "Unknown option
+    /// '--nodeReuse'" and exit code 5 (measured 2026-11-28, SDK 11.0.100). MSBUILDDISABLENODEREUSE
+    /// does the same for the build without reaching the program.
+    /// </para>
+    /// <para>
+    /// The MSBuild server is turned off too (<c>DOTNET_CLI_USE_MSBUILD_SERVER=false</c>): that
+    /// first run's build went to a long-lived <c>MSBuild.exe /nodemode:8</c> already running on the
+    /// machine, which kept the test packages' task assemblies loaded from the isolated NuGet cache,
+    /// so the next run's fixture could not delete that cache (measured 2026-11-28).
+    /// </remarks>
+    public CommandResult DotnetCommandIn(string workingDirectory, IEnumerable<string> arguments)
+    {
+        var environment = new Dictionary<string, string?>(_environment, StringComparer.OrdinalIgnoreCase)
+        {
+            ["MSBUILDDISABLENODEREUSE"] = "1",
+            ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "false",
+        };
+        return Command.Run("dotnet", [.. arguments], workingDirectory, environment);
+    }
+
+    /// <summary>
     /// Copies a test project of tests/projects, and every folder its project files point into, to
     /// a fresh folder of the calling test's own (dotnet/sdk's TestAssetsManager.CopyTestAsset).
     /// </summary>
