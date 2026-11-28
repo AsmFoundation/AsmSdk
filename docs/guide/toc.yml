@@ -20,6 +20,8 @@
   href: dotnet-cli.md
 - name: Calling assembly from .NET, Python and C
   href: interop.md
+- name: .NET languages and package chains
+  href: dotnet-languages-and-chains.md
 - name: IDEs
   href: ides.md
 - name: CI and releases

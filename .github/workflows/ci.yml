@@ -150,7 +150,12 @@ jobs:
         env:
           DOTNET_INSTALL_DIR: ${{ matrix.wasm-dotnet && format('{0}/dotnet', runner.temp) || '' }}
         with:
-          dotnet-version: "10.0.x"
+          # 8.0.x for its runtime: the Integration tests' net8.0 apps run on it (each such row
+          # skips, naming the missing runtime, where it is absent). The newest listed, 10.0.x,
+          # stays the SDK every build uses. net11.0 rows run where the image has SDK 11.
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       # wasmtime, the WASI runtime: WebAssemblyTests runs the WASI program with it, and dotnet
       # run of a wasi-wasm program starts it from PATH. The archive is checked against the

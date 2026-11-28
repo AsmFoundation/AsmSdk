@@ -113,6 +113,10 @@ Each SDK release names the one it was tested with.
     `freestanding;libc` package whose `libc` build .NET gets, by package as by project.
   - FSharp.Core's printf is not NativeAOT-safe (IL2104 and IL3053, then a
     `NotSupportedException` at run time), so the chains' F# apps print with `Console.WriteLine`.
+  - The guide page **.NET languages and package chains** says what each language gets, what each
+    kind of hop carries, the publish forms, frameworks, app kinds and NuGet features, and the
+    four open limits (OB-3 to OB-6) with their workarounds. CI installs the .NET 8 runtime too,
+    for the net8.0 rows.
 - **Samples: Crc32C from C++, Python, Rust, Go and Zig** (`samples/callers`, the Examples
   page "Crc32C from C++, Python, Rust, Go and Zig"). Each is one small program that calls the
   Crc32C library and prints the same four checks (0xe3069283, a continued checksum, 1 MiB against

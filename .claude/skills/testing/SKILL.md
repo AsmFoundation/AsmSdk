@@ -435,3 +435,22 @@ Each of these cost a session real time.
   third column (`"false"`, not optional) on 2026-11-27, and `NativeLayoutTests` asserted the
   two-column row in the end-to-end run. Before changing generated text, search the tests for
   the old text (`new[] {` in assertions).
+- **An MSBuild server can hold the test cache for hours** (2026-11-28). A build that ran
+  inside SDK 11's MSBuild server (`MSBuild.exe /nodemode:8`, often started by another session)
+  left task DLLs of `artifacts/test-nuget` loaded, and every later fixture failed in `Clean`
+  ("Access to the path 'Microsoft.Testing.Platform.MSBuild.dll' is denied"). Find the holder
+  read-only (PowerShell: the `Modules` of `MSBuild`, `dotnet` and `VBCSCompiler` processes that
+  lie under `artifacts\`), never kill it; run the suite from a second worktree of the same
+  commit instead (`git worktree add --detach`, then copy `artifacts/toolchain` in: 122 MB),
+  and keep commands of your own out of the server with `DOTNET_CLI_USE_MSBUILD_SERVER=false`.
+- **`dotnet test` on Microsoft.Testing.Platform passes unknown switches to the test program.**
+  Through `sdk.DotnetIn` it received `-nodeReuse:false` and stopped ("Unknown option
+  '--nodeReuse'", exit 5), and its build, now with node reuse, went to the MSBuild server
+  above. Use `sdk.DotnetCommandIn`, which turns both off by environment.
+- **The test copier reads project-file comments.** `CopyTestAsset` copies every folder a
+  project file names with `../`, comments included: `obj/.../AsmBindings` in a comment made it
+  look for `tests/projects/AsmBindings` (DirectoryNotFoundException). Spell such paths out.
+- **F# in the chains:** under central package management the F# SDK adds no FSharp.Core (name
+  it, or the app fails at run time loading FSharp.Core); FSharp.Core's `printf` is not
+  NativeAOT-safe (IL2104, IL3053, then NotSupportedException), so the chains' F# apps print
+  with `Console.WriteLine`.
