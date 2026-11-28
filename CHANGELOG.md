@@ -217,6 +217,17 @@ Each SDK release names the one it was tested with.
   RID's build for its group and lists every item under its RID's folder (`linux-x64/libadd.so`,
   with the `OutputPath` that `dotnet publish` copies it to). A test compares the group with what
   the publish then writes.
+- **llvm-mc's warnings have stable codes** (GNU-syntax `.s` sources: ARM64, WebAssembly).
+  MSBuild read llvm-mc's output itself and gave each warning a code it made up anew in every
+  build ("G" and eight hex digits; measured with SDKs 10.0.101 and 11.0.100), so neither
+  `NoWarn`, `-nowarn:` nor `-warnaserror:` could name one. The new task `AsmLogLlvmMcMessages`
+  logs llvm-mc's messages instead: each warning llvm-mc is known to give has a name of the SDK's
+  (`mc-fill-size-truncated`, `mc-fill-pattern-truncated`, `mc-fill-negative-count`,
+  `mc-fill-negative-size`, `mc-macro-positional`, `mc-user` for a `.warning` directive), every
+  other warning and every llvm-mc error the code `llvm-mc`, at its file, line and column; one
+  from a macro's expansion is placed where the source invokes the macro. `NoWarn`,
+  `WarningsAsErrors` and `WarningsNotAsErrors` take these codes as they take NASM's names, and
+  a change to them assembles the `.s` sources again.
 
 - **A solution with x64 or ARM64 platforms failed to build an asm library for several RIDs.**
   Microsoft.NET.Sdk copies the solution platform (`Platform`, Visual Studio's dropdown) into
@@ -303,6 +314,13 @@ Each SDK release names the one it was tested with.
 
 ### Changed
 
+- **`TreatWarningsAsErrors` makes llvm-mc's warnings errors**, as it makes NASM's (`-w+error`);
+  before, they stayed warnings under it. `WarningsNotAsErrors` keeps one a warning, and `NoWarn`
+  turns it off, as for NASM. The source of a warning made an error loses its object, which
+  llvm-mc wrote anyway, so the next build reports the error again instead of finding the object
+  up to date. A project that builds `.s` sources under `TreatWarningsAsErrors` and has llvm-mc
+  warnings now fails, naming each code: list it in `WarningsNotAsErrors` or `NoWarn`, or fix
+  the source.
 - **An app where none of a library's builds fits now says so.** The generated loader of a .NET
   5+ C# app throws a `DllNotFoundException` at the first call: *"The asm library add has no build
   that fits this process (linux-musl-x64 or linux-x64; .NET reports linux-musl-x64). The app

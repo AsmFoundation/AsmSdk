@@ -39,8 +39,9 @@ namespace AsmFoundation.Sdk.Tasks;
 /// the source being assembled.</item>
 /// </list>
 /// Anything else is logged as it is, at high importance, so nothing NASM said is lost.
-/// llvm-mc's messages (ARM64, WebAssembly) are not read here: they have no warning names, and
-/// MSBuild reads their "file:line:col: warning:" form itself.
+/// llvm-mc's messages (ARM64, WebAssembly) are AsmLogLlvmMcMessages's, which gives its warnings
+/// names of the SDK's and applies the warning properties itself, llvm-mc having no per-warning
+/// switches.
 /// </para>
 /// <para>
 /// The task logs and returns: whether NASM failed is the caller's question (its exit code,

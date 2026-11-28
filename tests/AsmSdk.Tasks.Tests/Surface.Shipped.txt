@@ -203,6 +203,7 @@ task AsmAddNativeAssetsToDepsFile
 task AsmCheckImage
 task AsmLayOutNativeAssets
 task AsmLayOutProgramDependencies
+task AsmLogLlvmMcMessages
 task AsmLogNasmMessages
 task AsmMergeApi
 task AsmReadApi

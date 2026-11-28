@@ -8,7 +8,8 @@
 > gets it from a profile) builds its asm references for their default RIDs, so a program fails
 > to link a static library of another RID; `dotnet watch` ignores `.inc` edits; `-e` and launch
 > profile variables, and a profile's arguments, never reach wasmtime, WSL or Docker; NASM's
-> warnings have no code, so `-nowarn:` and `-warnaserror:` cannot name them; `dotnet build -graph
+> warnings have no code, and llvm-mc's one that changes in every build, so `-nowarn:` and
+> `-warnaserror:` cannot name them; `dotnet build -graph
 > -isolate` stops at the first call into an asm project, and `-graph` alone fails for a project
 > that references a `freestanding;libc` one; a tool packed with `-p:PackageId=` on the command line
 > fails; and `--include-symbols` with `snupkg` writes an empty `.snupkg`. The
@@ -24,7 +25,7 @@ line are at the end.
 
 | Command | With asm projects | Checked by |
 |---|---|---|
-| `dotnet build` | Builds each RID the project or its users ask for. `-c`, `-f`, `-r`, the arch switch (`-a arm64`: this OS, that CPU), the os switch (`--os linux`), the use-current-runtime switch (`--ucr`: this machine's RID, as `-r` would), `-o` (one folder per RID inside it), an artifacts path (`--artifacts-path`, or `UseArtifactsOutput`), `--no-incremental`, `--no-dependencies`, `--no-restore`, `-graph` and `-graph -isolate` (MSBuild's static graph, below), `-p:`, `-bl`, `-tl`; `-nowarn:`, `-warnaserror:` and `-warnnotaserror:` with NASM's warning names (`label-orphan`), which are its warnings' codes; `-p:GeneratePackageOnBuild=true` (one package, after every RID was built; none from a build with `-r`, as none comes from `-f` in .NET); a solution's x64 or ARM64 platform (`-p:Platform=`, Visual Studio's dropdown): every RID still builds, into `bin/<Platform>/` (not released yet); a solution configuration or platform the solution maps per project (`<BuildType Solution="Staging\|*" Project="Release" />` and `<Platform … />` in a `.slnx`): each project builds with its mapped pair, a reference too | CliBuild, CliGraph, PlugAndPlay, WarningSwitchTests, `Build/`, Pack/GivenThatWeWantToPackAnAsmLibrary |
+| `dotnet build` | Builds each RID the project or its users ask for. `-c`, `-f`, `-r`, the arch switch (`-a arm64`: this OS, that CPU), the os switch (`--os linux`), the use-current-runtime switch (`--ucr`: this machine's RID, as `-r` would), `-o` (one folder per RID inside it), an artifacts path (`--artifacts-path`, or `UseArtifactsOutput`), `--no-incremental`, `--no-dependencies`, `--no-restore`, `-graph` and `-graph -isolate` (MSBuild's static graph, below), `-p:`, `-bl`, `-tl`; `-nowarn:`, `-warnaserror:` and `-warnnotaserror:` with NASM's warning names (`label-orphan`), which are its warnings' codes, and with the codes the SDK gives llvm-mc's warnings (`mc-fill-size-truncated`, `llvm-mc` for the rest: [Projects](projects.md#warnings-and-diagnostics); not released yet); `-p:GeneratePackageOnBuild=true` (one package, after every RID was built; none from a build with `-r`, as none comes from `-f` in .NET); a solution's x64 or ARM64 platform (`-p:Platform=`, Visual Studio's dropdown): every RID still builds, into `bin/<Platform>/` (not released yet); a solution configuration or platform the solution maps per project (`<BuildType Solution="Staging\|*" Project="Release" />` and `<Platform … />` in a `.slnx`): each project builds with its mapped pair, a reference too | CliBuild, CliGraph, PlugAndPlay, WarningSwitchTests, `Build/` (llvm-mc's codes: `Build/GivenThatWeWantStableLlvmMcWarningCodes`), Pack/GivenThatWeWantToPackAnAsmLibrary |
 | `dotnet clean` | Deletes every RID build and the library's own `<name>.h` and `<name>.api.json`, with the same `-c`, `-o` or artifacts path the build had; `-graph -isolate` too | CliBuild, CliGraph, Clean/GivenThatWeWantToCleanAnAsmProject |
 | `dotnet restore` | Lock files (`--use-lock-file`, `--locked-mode`, `RestoreLockedMode`), `--packages`, `-r`, `--force`, `--no-cache`; the toolchain download is a `PackageDownload`, which lock files do not list | CliBuild |
 | `dotnet run` | Runs a program: on this machine, its emulation, wasmtime, WSL or Docker ([Programs](programs.md#dotnet-run)). Arguments after `--`, launch profiles (`-lp`, `--no-launch-profile`; through wasmtime, WSL and Docker a profile's arguments reach the program through a launcher the SDK starts in between), `-e`, `--no-build`, `-c`, `-f`, an artifacts path, a run from the project's folder | CliRun, ProgramTests, WebAssemblyTests |
@@ -55,10 +56,6 @@ line are at the end.
   its `-e` variables (WSL through the launcher: only the .NET 11 SDK's CLI applies the `WSLENV`
   a build asks for). With the .NET 10.0.4xx SDKs, a comment or trailing comma inside the profile
   that runs drops it ([Programs](programs.md#dotnet-run)).
-- **llvm-mc's warnings** (GNU-syntax `.s` sources: ARM64, WebAssembly) have no names, so they
-  reach MSBuild without a code, and `-nowarn:` or `-warnaserror:` cannot pick one out; a plain
-  `-warnaserror` covers them. NASM's warnings carry their names as codes
-  ([Projects](projects.md)).
 - **Static graph builds** (`dotnet build -graph`, and `-graph -isolate`, where a project may call
   only the project instances the graph predicted, with the targets it was told of): restore
   first and build with `--no-restore`, because NuGet's restore fails `-isolate` for any project,
