@@ -15,7 +15,8 @@ namespace AsmSdk.Tests.Publish;
 /// <remarks>
 /// Asked of one RID's build (RuntimeIdentifier set), as dotnet/sdk's test asks a RID-specific
 /// app. The RID outer build has no publish files of its own (it publishes each RID into its own
-/// folder) and its group is empty.
+/// folder) and its group is empty, where <c>dotnet publish</c> of the same build publishes every
+/// RID: <c>OpenBugs.Publish.cs</c> holds that as a known bug.
 /// </remarks>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
 public sealed class PublishItemsOutputGroupTests(SdkUnderTest sdk)
@@ -48,7 +49,7 @@ public sealed class PublishItemsOutputGroupTests(SdkUnderTest sdk)
     /// <returns>The TargetPath values with "/" separators, sorted.</returns>
     /// <exception cref="JsonException">The output is not JSON (MSBuild wrote something else).</exception>
     /// <exception cref="KeyNotFoundException">The target's result or its items are missing.</exception>
-    private static string[] TargetPaths(string json, string target)
+    internal static string[] TargetPaths(string json, string target)
     {
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement result = document.RootElement.GetProperty("TargetResults").GetProperty(target);

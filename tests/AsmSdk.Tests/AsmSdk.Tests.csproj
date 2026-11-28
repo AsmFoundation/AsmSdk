@@ -35,4 +35,11 @@
   <ItemGroup>
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- [OpenBugs], shared by the three test projects (one source, so the trait's name and value
+         can never differ between them): known-failing reproductions CI filters out. -->
+    <Compile Include="../Shared/OpenBugsAttribute.cs" Link="Infrastructure/OpenBugsAttribute.cs" />
+    <Using Include="AsmSdk.Testing" />
+  </ItemGroup>
 </Project>

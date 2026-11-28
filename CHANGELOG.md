@@ -12,6 +12,18 @@ Each SDK release names the one it was tested with.
 
 ### Added
 
+- **Known bugs are tests (OpenBugs), after NumSharp's convention** (the owner's rule of
+  2026-11-27: a bug found while adding coverage is filed, not fixed, and coverage goes on).
+  - A test that reproduces one asserts the right behavior, fails, and carries `[OpenBugs]`
+    (`tests/Shared/OpenBugsAttribute.cs`, linked into all three test projects: the xunit v3
+    trait `Category=OpenBugs`).
+  - It lives in an `OpenBugs.<Area>.cs` file of its kind folder. `GivenThatWeHaveOpenBugs` keeps
+    the tag and the file names in agreement, and the ASM code registry does not count a code
+    that only an OpenBugs test asserts.
+  - CI runs every test step with `--filter-not-trait "Category=OpenBugs"`.
+    `--filter-trait "Category=OpenBugs"` runs only the known bugs.
+  - The first one: the RID outer build's `PublishItemsOutputGroup` is empty, while
+    `dotnet publish` of the same build publishes every RID (`Publish/OpenBugs.Publish.cs`).
 - **Samples: Crc32C from C++, Python, Rust, Go and Zig** (`samples/callers`, the Examples
   page "Crc32C from C++, Python, Rust, Go and Zig"). Each is one small program that calls the
   Crc32C library and prints the same four checks (0xe3069283, a continued checksum, 1 MiB against

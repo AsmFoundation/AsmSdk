@@ -38,4 +38,11 @@
          compare against them, and ASMSDK_TEST_ACCEPT=1 rewrites them in place. -->
     <None Include="Approved/**" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- [OpenBugs], shared by the three test projects (one source, so the trait's name and value
+         can never differ between them): known-failing reproductions CI filters out. -->
+    <Compile Include="../Shared/OpenBugsAttribute.cs" Link="OpenBugsAttribute.cs" />
+    <Using Include="AsmSdk.Testing" />
+  </ItemGroup>
 </Project>

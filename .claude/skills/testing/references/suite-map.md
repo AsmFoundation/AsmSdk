@@ -83,7 +83,17 @@ parallel; the classes above run alone afterwards (`InPlaceCollection`).
 | `AsmSdk.Tasks.Tests` | `GivenAn<Task>` (16 tasks) | each task's results and logged codes, its I/O failures (ASM0008, 0026, 0041, 0042, 0045, 0050, 0052, 0061, 0070, 0082, 0135, 0144) and the codes only a task can raise: ASM0046 (`GivenAnAsmResolveNativeLayouts`, which also checks `AsmOptional`), ASM0048 (`GivenAnAsmLayOutProgramDependencies`), ASM0094 (`GivenAnAsmSelectRunTarget`, alone in `ProcessEnvironmentCollection` because it changes `PATH`), ASM0148 (`GivenAnAsmWritePackageBindings`); `GivenAnAsmWriteNativeLibraryLoader` also compiles the .NET Framework loader |
 | | `GivenThatWeHaveAsmCodes` | every code well formed, documented (ranges count), one meaning per code (`SharedCodes`), asserted or listed in `Untested` with the reason (empty since 2026-11-27: all 85 asserted) |
 | | `GivenThatWeHaveAPublicSurface` | the public targets, properties, item types, tasks and codes equal `Surface.Shipped.txt` |
+| | `GivenThatWeHaveOpenBugs` | `[OpenBugs]` adds `Category=OpenBugs`; it appears only in `OpenBugs.*.cs` files, and every class there carries it |
 | `AsmSdk.Bindings.Tests` | `GivenABindingsGenerator` | the attribute; the baseline and copies against `Approved/`; ASM0140, 0141, 0142, 0143, 0144, 0146, 0147 |
+
+### Known bugs (OpenBugs)
+
+Failing on purpose, left out of CI (`--filter-not-trait "Category=OpenBugs"`). The ledger with
+every row is in the catalog plan `asmsdk/plans/dotnet-integration.md`.
+
+| Id | File | Test | The bug |
+|---|---|---|---|
+| OB-1 | `AsmSdk.Tests/Publish/OpenBugs.Publish.cs` | `It_lists_every_runtime_identifiers_files_in_the_outer_builds_output_group` | the RID outer build's `PublishItemsOutputGroup` is empty; `dotnet publish` of it publishes every RID |
 
 ## The fixture and its helpers
 

@@ -238,11 +238,15 @@ jobs:
       # in a task shows before the end-to-end suite starts. bash, not the Windows runners' pwsh:
       # pwsh goes on after a native command fails, so a failing first project would be masked by
       # a passing second one; bash -e stops at the first.
+      # Every test step leaves out the OpenBugs category (tests/Shared/OpenBugsAttribute.cs):
+      # known-failing reproductions of bugs found and not fixed yet. They assert the right
+      # behavior, so they fail until the fix, and a known bug must not fail the build while
+      # coverage grows. A local run without the filter includes them.
       - name: Unit tests (tasks, bindings generator)
         shell: bash
         run: |
-          dotnet test --project tests/AsmSdk.Tasks.Tests/AsmSdk.Tasks.Tests.csproj -c Release
-          dotnet test --project tests/AsmSdk.Bindings.Tests/AsmSdk.Bindings.Tests.csproj -c Release
+          dotnet test --project tests/AsmSdk.Tasks.Tests/AsmSdk.Tasks.Tests.csproj -c Release --filter-not-trait "Category=OpenBugs"
+          dotnet test --project tests/AsmSdk.Bindings.Tests/AsmSdk.Bindings.Tests.csproj -c Release --filter-not-trait "Category=OpenBugs"
 
       # global.json selects Microsoft.Testing.Platform, which `dotnet test --project` needs.
       # ASMSDK_TEST_WASM_APPS (matrix.wasm-apps): "required" on Linux x64 and Windows x64, which
@@ -256,7 +260,7 @@ jobs:
           ASMSDK_TEST_DOTNET_RUN: ${{ matrix.run }}
           ASMSDK_TEST_WASM_APPS: ${{ matrix.wasm-apps || 'auto' }}
           ASMSDK_TEST_CALLERS: ${{ matrix.callers || 'auto' }}
-        run: dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj -c Release
+        run: dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj -c Release --filter-not-trait "Category=OpenBugs"
 
       - name: Keep the staged toolchain for the release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

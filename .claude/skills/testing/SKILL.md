@@ -99,7 +99,15 @@ example `AsmSdk.Tests.Build`.
 | each case's own log under its result | `--output detailed` |
 | stop at the first failure | `--stop-on-fail on` |
 | make every skip a failure | `--fail-skips on`, for a run meant to prove a machine runs everything |
+| what CI runs: everything but the known bugs | `--filter-not-trait "Category=OpenBugs"` |
+| only the known bugs, to see whether one is fixed | `--filter-trait "Category=OpenBugs"` |
 
+- **Known bugs (OpenBugs).** A test tagged `[OpenBugs]` reproduces a bug that was found and not
+  fixed yet: it asserts the right behavior and fails. CI filters the category out on every step;
+  a run without a filter includes it, so a local full run shows those failures by design. Each
+  one is listed in the bug ledger of the catalog plan `asmsdk/plans/dotnet-integration.md` (§4
+  says how to file one). Checked 2026-11-28 with `--list-tests`: the CI filter lists none of
+  them, and the OpenBugs filter lists exactly them.
 - **Combining filters.** The same option given twice is an OR. Different options are an AND:
   `--filter-class AsmSdk.Tests.PackTests --filter-trait "Scenario=CliBuild"` selects nothing.
 - **The fixture comes first in every run,** about 30 s here: clean, pack the SDK, the toolchain
@@ -238,6 +246,22 @@ How tests are written here:
   and why that matters, and comments wherever the code is not obvious.
 - **A bug fix comes with a test that fails without it.** Prove it: stash the fix and see the
   new test fail, restore the fix and see it pass. Say so in the commit.
+- **A bug found while adding coverage: file it as OpenBugs, don't fix it** (the owner's rule of
+  2026-11-27, after NumSharp's). Coverage keeps growing; the fix is its own later piece of work.
+  1. Write the test that asserts the RIGHT behavior. It must fail now, for the reason you
+     found; run it and read the failure.
+  2. Put it in `OpenBugs.<Area>.cs` in its kind folder: a class `OpenBugs<Area>` tagged
+     `[OpenBugs]` (`tests/Shared/OpenBugsAttribute.cs`, linked into all three projects). Its
+     summary says the ledger id, when it was found, how to reproduce it, and expected against
+     actual.
+  3. Add its row to the bug ledger of the catalog plan, and say so in the commit.
+  4. When the bug is fixed and the test passes on every machine, remove the tag, move the test
+     to an ordinary file of its folder, rewrite its summary as a regression pin, and strike the
+     ledger row.
+
+  `GivenThatWeHaveOpenBugs` (Tasks.Tests) fails when a tag sits outside an `OpenBugs.*.cs`
+  file, or a class in one lacks the tag. The code registry does not count a code that only an
+  OpenBugs test asserts.
 - **A new scenario** also gets its row in the table of `docs/ecosystem/scenarios.md`. On
   2026-11-26 the five `Cli*` scenarios were missing there; `docs/guide/dotnet-cli.md`
   describes them.

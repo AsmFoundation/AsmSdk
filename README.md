@@ -280,11 +280,16 @@ dotnet run tests/qa/delivery-matrix.cs                                          
 
 The test projects mirror the .NET SDK's own: in-process tests of the tasks and the bindings
 generator, and end-to-end kinds (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`,
-`Pack/`) whose tests each build their own copy of a project, in parallel. CI builds the toolchain on each of the
-five build machines, then runs the three projects on each: Windows x64 and Arm, Linux x64 and
-ARM64, and Apple silicon, so every platform's outputs run natively somewhere. Releases are
-tags: `vX.Y.Z` publishes to nuget.org through trusted publishing
+`Pack/`) whose tests each build their own copy of a project, in parallel. CI builds the
+toolchain on each of the five build machines, then runs the three projects on each: Windows x64
+and Arm, Linux x64 and ARM64, and Apple silicon, so every platform's outputs run natively
+somewhere. Releases are tags: `vX.Y.Z` publishes to nuget.org through trusted publishing
 ([release.yml](.github/workflows/release.yml)).
+
+Known bugs that are not fixed yet are tests too: each asserts the right behavior, fails, and
+carries `[OpenBugs]` in an `OpenBugs.<Area>.cs` file. CI leaves them out with
+`--filter-not-trait "Category=OpenBugs"`, and `--filter-trait "Category=OpenBugs"` runs only
+them. A run with neither filter includes them and shows their failures.
 
 [`tests/scenarios`](tests/scenarios) holds whole small repositories, one per folder: a
 `.slnx` with `.csproj` and `.asmproj` projects, and a `scenario.json` that lists the commands to

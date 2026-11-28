@@ -212,11 +212,16 @@ public sealed partial class GivenThatWeHaveAsmCodes
     /// anywhere in a scenario.json or a test project's MSBuild files.
     /// </summary>
     /// <returns>The asserted codes.</returns>
-    /// <remarks>This file is left out: its lists name every untested code, which asserts none of them.</remarks>
+    /// <remarks>
+    /// Two kinds of file are left out. This file, whose lists name every untested code, asserts
+    /// none of them. The <c>OpenBugs.*.cs</c> files assert behavior that does not work yet
+    /// (<see cref="OpenBugsAttribute"/>), so a code they name is not proven until their test
+    /// passes and leaves that file.
+    /// </remarks>
     private static HashSet<string> AssertedCodes()
     {
         var asserted = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string file in Repository.Files("tests", ".cs").Where(f => Path.GetFileName(f) != $"{nameof(GivenThatWeHaveAsmCodes)}.cs"))
+        foreach (string file in Repository.Files("tests", ".cs").Where(f => Path.GetFileName(f) != $"{nameof(GivenThatWeHaveAsmCodes)}.cs" && !GivenThatWeHaveOpenBugs.IsOpenBugsFile(f)))
         {
             foreach (Match match in QuotedCode().Matches(File.ReadAllText(file)))
             {
