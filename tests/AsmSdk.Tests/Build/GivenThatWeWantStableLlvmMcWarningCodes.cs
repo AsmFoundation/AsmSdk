@@ -17,7 +17,9 @@ namespace AsmSdk.Tests.Build;
 /// dotnet-integration plan): MSBuild 18 read llvm-mc's "file:line:col: warning:" lines itself and
 /// gave each a code it made up anew in every build ("G" and eight hex digits), so no switch could
 /// name one. Now AsmLogLlvmMcMessages names each warning llvm-mc is known to give (here
-/// <c>mc-fill-size-truncated</c>) and applies the properties itself, as NASM applies them.
+/// <c>mc-fill-size-truncated</c>) and applies the properties itself, as NASM applies them. That
+/// reproduction is a regression test too, <see cref="GivenThatWeWantToSilenceAnLlvmMcWarning"/>,
+/// which reads the code from the build instead of naming it.
 /// </para>
 /// <para>
 /// The project: a linux-arm64 library whose <c>.s</c> source holds <c>.fill 1, 9, 0</c>, which

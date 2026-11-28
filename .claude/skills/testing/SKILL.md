@@ -255,9 +255,9 @@ How tests are written here:
   2026-11-27, after NumSharp's). Coverage keeps growing; the fix is its own later piece of work.
   1. Write the test that asserts the RIGHT behavior. It must fail now, for the reason you
      found; run it and read the failure.
-  2. Put it in `OpenBugs.<Area>.cs` in its kind folder (`Build/OpenBugs.Warnings.cs`;
+  2. Put it in `OpenBugs.<Area>.cs` in its kind folder (`Integration/OpenBugs.Integration.cs`;
      `OpenBugs.cs` at the project's root for a bug of no single area), in a class named like
-     any other test here (`GivenThatWeWantToSilenceAnLlvmMcWarning`, dotnet/sdk's style), and
+     any other test here (`GivenThatWeWantToEmbedAnAsmPackageInAWrapper`, dotnet/sdk's style), and
      tag the class `[OpenBugs]` (`tests/Shared/OpenBugsAttribute.cs`, linked into all three
      projects). Its summary says what is wrong; its remarks give the ledger id, when it was
      found, the reproduction, and expected against actual with the commit measured.
@@ -265,7 +265,10 @@ How tests are written here:
   4. When the bug is fixed and the test passes on every machine, remove the tag, move the test
      to an ordinary file of its folder (or a new `GivenThatWeWant…` file), rewrite its summary
      as a regression pin that says what it guards, and strike the ledger row. A fix's own
-     commit retires the OpenBugs test that reproduces it.
+     commit retires the OpenBugs test that reproduces it. A fix made on a branch without the
+     test (another session's) is retired by the commit after the merge that brings the two
+     together, once the audit shows the test passing: OB-1 and OB-2 on 2026-11-28, whose fixes
+     came with tests of their own, so the old reproductions say what they add beside them.
 
   `GivenThatWeHaveOpenBugs` (Tasks.Tests) fails when a tag sits outside an OpenBugs file
   (`OpenBugs.cs`, `OpenBugs.*.cs`; the name is compared ordinally), or a class in one lacks the

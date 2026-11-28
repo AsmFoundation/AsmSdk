@@ -160,8 +160,9 @@ public sealed partial class GivenThatWeWantTheBindingsInANetStandardWrapper(SdkU
 /// <para>
 /// Found: 2026-11-28 (dotnet-integration plan, phase 3, measurement M5). Ledger: OB-5 in the
 /// catalog plan <c>asmsdk/plans/dotnet-integration.md</c>. Whether a package wrapper's choice
-/// should reach its users, or the guide should say it stops at the package, is the owner's call,
-/// as with OB-1. The app still runs from the default layout.
+/// should reach its users, or the guide should say it stops at the package, is the owner's call
+/// (OB-1 was such a call too, and the owner's answer was the fix 9f328d7). The app still runs
+/// from the default layout.
 /// </para>
 /// <para>
 /// Reproduction: an asm package; a C# library with

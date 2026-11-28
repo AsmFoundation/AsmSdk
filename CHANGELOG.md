@@ -43,19 +43,22 @@ Each SDK release names the one it was tested with.
     an OpenBugs test asserts.
   - CI runs every test step with `--filter-not-trait "Category=OpenBugs"`; a local run includes
     them. `--filter-trait "Category=OpenBugs"` runs only the known bugs.
-  - Filed so far:
-    - llvm-mc's warnings get a code that MSBuild makes up anew in every build ("G" and eight hex
-      digits), so `NoWarn` cannot name one (`Build/OpenBugs.Warnings.cs`);
-    - the RID outer build's `PublishItemsOutputGroup` is empty, while `dotnet publish` of the
-      same build publishes every RID (`Publish/OpenBugs.Publish.cs`). Whether that is a bug is
-      the owner's call;
+  - Filed and fixed before this release, so their tests are regression tests now (the fixes
+    are under Fixed):
+    - llvm-mc's warnings got a code that MSBuild made up anew in every build ("G" and eight hex
+      digits), so `NoWarn` could not name one
+      (`Build/GivenThatWeWantToSilenceAnLlvmMcWarning.cs`);
+    - the RID outer build's `PublishItemsOutputGroup` was empty, while `dotnet publish` of the
+      same build publishes every RID
+      (`Publish/GivenThatWeWantThePublishItemsOfEveryRuntimeIdentifier.cs`).
+  - Filed and open:
     - a wrapper that takes the asm *package* with `PrivateAssets="all"` packs neither the
       libraries nor a dependency, without a word, and its users fail with
       `DllNotFoundException` (`Integration/OpenBugs.Integration.cs`, as the next three);
     - an F# or VB wrapper with a private asm `ProjectReference` breaks an app of the same
       solution: the files arrive without deps.json entries, and only C# gets the loader;
     - a wrapper's `BinariesCopyPath` on its asm `PackageReference` does not reach the users of
-      the wrapper's package (the owner's call, as above);
+      the wrapper's package (whether it should is the owner's call);
     - a `netstandard2.0` C# wrapper gets none of the package's bindings
       (`contentFiles/cs/net7.0`) and fails with C#'s own `CS0103` or `CS0400`, no ASM code saying why.
 - **A test of Visual Studio's own MSBuild** (MSBuild.exe on .NET Framework, what its Build

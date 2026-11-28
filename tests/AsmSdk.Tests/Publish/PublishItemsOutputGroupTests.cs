@@ -51,11 +51,13 @@ public sealed class PublishItemsOutputGroupTests(SdkUnderTest sdk)
     /// published.
     /// </summary>
     /// <remarks>
-    /// The regression test of the empty group (found 2026-11-26, the bug of
-    /// <c>OpenBugs.Publish.cs</c> on the dotnet-integration branch): IDE publish profiles,
-    /// installer projects and packaging tools read the group to learn what a publish copies, so
-    /// for a project with several RIDs they published nothing. The publish runs after the query,
-    /// which builds nothing, so the comparison is with a publish of the project as it stands.
+    /// The regression test of the empty group (found 2026-11-26; OpenBugs OB-1 of the
+    /// dotnet-integration plan until this fix, whose reproduction is a regression test now too:
+    /// <see cref="GivenThatWeWantThePublishItemsOfEveryRuntimeIdentifier"/>): IDE publish
+    /// profiles, installer projects and packaging tools read the group to learn what a publish
+    /// copies, so for a project with several RIDs they published nothing. The publish runs after
+    /// the query, which builds nothing, so the comparison is with a publish of the project as it
+    /// stands.
     /// </remarks>
     [Fact]
     public void It_lists_every_runtime_identifiers_files_under_its_folder_in_the_outer_build()
@@ -83,6 +85,10 @@ public sealed class PublishItemsOutputGroupTests(SdkUnderTest sdk)
     }
 
     /// <summary>The TargetPath of each item a target returned, from -getTargetResult's JSON.</summary>
+    /// <remarks>
+    /// Internal, not private: <see cref="GivenThatWeWantThePublishItemsOfEveryRuntimeIdentifier"/>
+    /// reads the same group, and one parser keeps both tests comparing the same normalized paths.
+    /// </remarks>
     /// <param name="json">The command's standard output: the JSON document alone.</param>
     /// <param name="target">The target's name.</param>
     /// <returns>The TargetPath values with "/" separators, sorted.</returns>
