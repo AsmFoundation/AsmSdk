@@ -193,6 +193,15 @@ Each SDK release names the one it was tested with.
   fitting one used, an exception when none fits) over refusing AnyCPU.
 - **`ASM0057`** for `dotnet pack --no-build` before a build of the same configuration: it names
   the RID and its missing files, and the fix, as `ASM0092` does for `dotnet run --no-build`.
+- **A test of `dotnet build-server shutdown`** (`Build/GivenThatWeWantToShutDownTheBuildServers`),
+  the one `dotnet` command the CLI guide listed without one. An asm build with node reuse
+  leaves MSBuild processes running that hold the SDK's task assembly: its nodes, and with the
+  .NET 11 SDK the MSBuild server, which `dotnet build` uses by default (measured: SDK 10.0.101
+  leaves `dotnet` nodes, 11.0.100 a server and nodes run by its `MSBuild` apphost).
+  `dotnet build-server shutdown --msbuild` stops each, and the next build stays incremental. The
+  test runs on every machine: a private `MSBUILDNODEHANDSHAKESALT` confines the shutdown to its
+  own processes (measured: under another salt they kept running), and it never runs the plain
+  command, which also stops the machine's C# compiler server.
 
 ### Fixed
 
