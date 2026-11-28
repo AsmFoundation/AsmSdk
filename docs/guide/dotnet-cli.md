@@ -55,10 +55,12 @@ line are at the end.
   its `-e` variables (WSL through the launcher: only the .NET 11 SDK's CLI applies the `WSLENV`
   a build asks for). With the .NET 10.0.4xx SDKs, a comment or trailing comma inside the profile
   that runs drops it ([Programs](programs.md#dotnet-run)).
-- **llvm-mc's warnings** (GNU-syntax `.s` sources: ARM64, WebAssembly) have no names, so they
-  reach MSBuild without a code, and `-nowarn:` or `-warnaserror:` cannot pick one out; a plain
+- **llvm-mc's warnings** (GNU-syntax `.s` sources: ARM64, WebAssembly) have no names. MSBuild
+  gives each a code it makes up anew in every build (`G` and eight hex digits; measured with
+  SDK 10.0.101 and 11.0.100), so `-nowarn:` or `-warnaserror:` cannot pick one out; a plain
   `-warnaserror` covers them. NASM's warnings carry their names as codes
-  ([Projects](projects.md)).
+  ([Projects](projects.md)). An OpenBugs test pins this until the SDK gives llvm-mc's warnings
+  stable codes.
 - **Static graph builds** (`dotnet build -graph`, and `-graph -isolate`, where a project may call
   only the project instances the graph predicted, with the targets it was told of): restore
   first and build with `--no-restore`, because NuGet's restore fails `-isolate` for any project,
@@ -67,7 +69,10 @@ line are at the end.
   references pass. In a graph build an asm reference builds into its own `bin/`, not the
   referencing program's `-o` folder.
 - **`dotnet run` has no use-current-runtime switch**: `dotnet run --ucr` passes `--ucr` to the
-  program. Use `-r <rid>`.
+  program. Use `-r <rid>`, or `-p:UseCurrentRuntimeIdentifier=true`, the property `--ucr` sets
+  for `dotnet build`: it builds and runs this machine's RID (measured with SDK 10.0.101 and
+  11.0.100, a C# app and an asm project alike). `-p:UseCurrentRuntime=true` is no property
+  and does nothing.
 - **The .NET SDK bands differ** (measured with 10.0.101, 10.0.404 and 11.0.100): `dotnet run -e`
   reaches wasmtime, WSL and Docker from SDK 10.0.300 on; `dotnet watch` needs `--no-hot-reload`
   before 10.0.300; the 10.0.4xx SDKs' `dotnet run` drops a launch profile that holds a comment or

@@ -290,6 +290,15 @@ Each SDK release names the one it was tested with.
   `labs`, `llabs` and `atof`, and on Linux `realpath`, `opendir`, `readdir`, `closedir` and
   `rewinddir` too (osx-x64 has two versions of those three, as of `stat`). A program calling one
   failed to link for Linux or macOS with "undefined symbol" unless it added an `AsmLibcSymbol`.
+- **Four corrections in the docs:**
+  - the extending guide said a referencing `.csproj` calls
+    `GetTargetPathWithTargetPlatformMoniker`; that target never runs, and the asm project's
+    `Build` returns no item;
+  - the guides said llvm-mc's warnings have no code; MSBuild gives each one that changes from
+    build to build;
+  - the CLI guide now names `-p:UseCurrentRuntimeIdentifier=true` beside `-r <rid>` for
+    `dotnet run`, which has no `--ucr`;
+  - the IDE guide says which Visual Studio goes with which SDK and why (`minimumMSBuildVersion`).
 
 ### Changed
 

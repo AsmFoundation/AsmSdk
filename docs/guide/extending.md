@@ -106,8 +106,11 @@ arguments into one.
 
   Transitive project references, which the .NET SDK adds, are processed the same way.
 - **csproj → asm:**
-  - The `.csproj` calls `GetTargetPathWithTargetPlatformMoniker`, which returns nothing,
-    so no assembly reference is added and no `MSB3246` occurs.
+  - The `.csproj` builds the asm project, whose `Build` returns no
+    `TargetPathWithTargetPlatformMoniker` item, so no assembly reference is added and no
+    `MSB3246` occurs. The SDK redefines `GetTargetPathWithTargetPlatformMoniker` as an empty
+    target without MSBuild's `BeforeTargets="GetTargetPath"`, so it never runs and nothing
+    creates the item that the common targets' `Build` and `GetTargetPath` return.
   - Its consumer targets (`buildTransitive/AsmFoundation.Sdk.targets`, through the implicit
     `PackageReference` to the SDK) pick the RIDs to build: the reference's
     `RuntimeIdentifiers` for a portable build, the best match by the RID graph for a

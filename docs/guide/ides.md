@@ -85,8 +85,13 @@ already diagnostics.
   `.csproj`'s do (not released yet; before, every RID of the other architecture stopped with
   NETSDK1032). The Configuration Manager's per-project mappings (a solution configuration that
   builds the asm project as Release, a C# project kept at Any CPU under the x64 platform) reach
-  an `.asmproj` as they reach a `.csproj`, and a reference builds with the mapped pair too. Visual Studio 2022's own MSBuild builds `.asmproj` projects with the .NET 10
-  SDK (measured with 17.14 and SDK 10.0.101); the .NET 11 SDK needs Visual Studio 2026.
+  an `.asmproj` as they reach a `.csproj`, and a reference builds with the mapped pair too.
+  Visual Studio 2022's own MSBuild builds `.asmproj` projects with the .NET 10 SDK (measured
+  with 17.14 and SDK 10.0.101, and tested where Visual Studio is installed:
+  `Build/GivenThatWeWantToBuildWithVisualStudiosMSBuild`). The .NET 11 SDK needs Visual Studio
+  2026: each SDK names the oldest MSBuild it accepts (`minimumMSBuildVersion` in its folder),
+  and 11.0.100's is 18.7. Visual Studio 2022's warning NETSDK1233 for a `net10.0` project is
+  .NET's own, not the asm project's.
 - **VS Code with the C# Dev Kit** (measured 2026-11-27: VS Code 1.148, C# Dev Kit 3.40.215, the
   C# extension 2.160.4, .NET SDK 10.0.404, Windows 11):
   - The Dev Kit's project system loads C# projects only. Its **C# Project Details** view (which

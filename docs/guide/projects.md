@@ -270,7 +270,9 @@ triggers (`reloc-rel-dword` and `reloc-abs-qword`).
   They are passed after `-w+error`, so they win. Only entries shaped like NASM's names (lower
   case, with hyphens) are passed on, so one list can hold .NET's and NuGet's codes too:
   `<NoWarn>$(NoWarn);NU5128;label-orphan</NoWarn>`. llvm-mc has no per-warning switches, and
-  its warnings have no code.
+  its warnings get no stable code: MSBuild makes one up in every build (`G` and eight hex
+  digits), so no switch can name one. An OpenBugs test (`Build/OpenBugs.Warnings.cs`) pins this
+  until the SDK gives them codes of their own.
 - **The command line's warning switches take the same names** (not released yet), because they
   are the codes: `dotnet build -nowarn:label-orphan`, `-warnaserror:label-orphan`, and
   `-warnaserror -warnnotaserror:label-orphan` to make every warning an error but that one.
