@@ -8,9 +8,10 @@ namespace AsmSdk.Tests.Integration;
 /// A wrapper that takes the asm package by a version range or a floating version, and what that
 /// gives an app two levels up, with two asm packages of one id in the feed: the chain's version
 /// (add_ints answers 42) and one above it (43). NuGet resolves a range to the lowest version it
-/// allows, a floating version to the highest, and packs a floating version as its lower bound,
-/// so the app's asm package can differ from the one its wrapper was built with. dotnet/sdk has
-/// no such test to mirror (NuGet.Client owns version resolution).
+/// allows, keeps the range in the wrapper's package, and so gives the app the oldest asm package
+/// in range; it resolves a floating version to the highest, and packs the version it resolved,
+/// so the app gets that one. dotnet/sdk has no such test to mirror (NuGet.Client owns version
+/// resolution).
 /// </summary>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
 public sealed class GivenThatWeWantToFloatChainVersions(SdkUnderTest sdk)
@@ -33,22 +34,26 @@ public sealed class GivenThatWeWantToFloatChainVersions(SdkUnderTest sdk)
     }
 
     /// <summary>
-    /// <c>1.0.*-*</c> on the wrapper's reference: the wrapper itself resolves the newest asm
-    /// package (43), but its package depends on the floating version's lower bound, so the app
-    /// resolves the lowest version again (42): a floating version does not travel through a
-    /// package.
+    /// <c>1.0.*-*</c> on the wrapper's reference: the wrapper resolves the newest asm package
+    /// (43), and its package depends on the version it resolved, so the app, which resolves the
+    /// lowest version that dependency allows, gets the newest asm package too (43).
     /// </summary>
+    /// <remarks>
+    /// Measured 2026-11-28 (the first run of this test, which expected NuGet to pack the floating
+    /// version's lower bound): pack writes the resolved version (<c>1.0.1-t…</c>), so the wrapper's
+    /// users start from the asm package the wrapper was built with.
+    /// </remarks>
     [Fact]
-    public void It_floats_the_wrapper_to_the_newest_asm_package_and_packs_the_lowest()
+    public void It_floats_the_wrapper_to_the_newest_asm_package_and_packs_that_version()
     {
         ChainAsset chain = ChainWithTwoAsmPackages(range: false);
 
         Assert.Equal(chain.NextVersion(), GivenThatWeWantToManageChainVersionsCentrally.ResolvedVersion(AssetsFile(chain, "Wrap"), ChainAsset.PackageId("Asm")));
         NuGetDependency dependency = Assert.Single(chain.Package("Wrap").Dependencies, d => d.Id == ChainAsset.PackageId("Asm"));
-        Assert.True(dependency.Version.StartsWith("1.0.0", StringComparison.Ordinal), $"the floating reference was packed as {dependency.Version}, not as its lower bound");
+        Assert.Equal(chain.NextVersion(), dependency.Version);
         chain.Build("App").ShouldPass();
-        Assert.Equal(chain.Version, GivenThatWeWantToManageChainVersionsCentrally.ResolvedVersion(AssetsFile(chain, "App"), ChainAsset.PackageId("Asm")));
-        chain.RunBuilt("App").ShouldPass().ShouldHaveStdOutContaining("chain: 42");
+        Assert.Equal(chain.NextVersion(), GivenThatWeWantToManageChainVersionsCentrally.ResolvedVersion(AssetsFile(chain, "App"), ChainAsset.PackageId("Asm")));
+        chain.RunBuilt("App").ShouldPass().ShouldHaveStdOutContaining("chain: 43");
     }
 
     /// <summary>

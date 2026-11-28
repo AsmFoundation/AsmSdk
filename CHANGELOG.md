@@ -82,6 +82,12 @@ Each SDK release names the one it was tested with.
   - xunit v3 tests on Microsoft.Testing.Platform and on VSTest, an ASP.NET Core minimal API that
     answers a real request with the asm result, and a worker service, each two packages above
     the asm library.
+  - NuGet's features over a chain: central package management (and transitive pinning, which
+    lifts the asm package two levels down), lock files (the asm package in the framework's
+    section and in each RID's; a locked restore stops when its hash changes), version ranges
+    and floating versions (a range gives the app the lowest asm package; a floating version is
+    packed as the version it resolved), package source mapping against a decoy package, and
+    `dotnet package list --include-transitive` and `dotnet nuget why`.
   - FSharp.Core's printf is not NativeAOT-safe (IL2104 and IL3053, then a
     `NotSupportedException` at run time), so the chains' F# apps print with `Console.WriteLine`.
 - **Samples: Crc32C from C++, Python, Rust, Go and Zig** (`samples/callers`, the Examples
