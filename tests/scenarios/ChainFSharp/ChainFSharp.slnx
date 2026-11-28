@@ -1,0 +1,9 @@
+<Solution>
+  <!-- The four levels of the F# chain, for an IDE. The steps build them one after another, each
+       packing the package the next one restores. .asmproj needs the generic MSBuild project
+       type, as in Samples.slnx. -->
+  <Project Path="Asm/Asm.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+  <Project Path="Wrap/Wrap.fsproj" />
+  <Project Path="Level3/Level3.fsproj" />
+  <Project Path="App/App.fsproj" />
+</Solution>

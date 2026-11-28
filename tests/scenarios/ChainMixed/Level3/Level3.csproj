@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level 3, C#: takes both level-2 packages by version, the C# one and the F# one, and knows
+    nothing of asm. Packed as Scenario.ChainMixed.Level3, the one package each app references.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <PackageId>Scenario.ChainMixed.Level3</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 3 of the ChainMixed scenario: a library over both wrappers.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Scenario.ChainMixed.CsWrap" />
+    <PackageReference Include="Scenario.ChainMixed.FsWrap" />
+  </ItemGroup>
+</Project>

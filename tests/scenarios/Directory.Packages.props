@@ -22,5 +22,38 @@
     <PackageVersion Include="KvAsm.Client" Version="0.3.0" />
     <!-- The unit-test scenario's framework, the version tests/AsmSdk.Tests uses. -->
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <!--
+      F#'s own library, which every F# project of the scenarios references by name. Under central
+      package management the F# SDK adds no FSharp.Core reference of its own
+      (DisableImplicitFSharpCoreReference, in its Microsoft.FSharp.NetSdk.props). Without the
+      reference an F# project still compiles, against the compiler's own FSharp.Core, and the app
+      then fails at run time: "Could not load file or assembly 'FSharp.Core, Version=11.0.0.0'"
+      (measured 2026-11-28, SDK 11.0.100). 10.0.101 is the version SDK 10.0.101 references
+      itself: every SDK band the scenarios run on compiles against it, and SDK 11's compiler
+      takes FSharp.Core up to major version 11 (FSharpCoreMaximumMajorVersion).
+    -->
+    <PackageVersion Include="FSharp.Core" Version="10.0.101" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      The package chains' own packages (ChainCSharp, ChainFSharp, ChainMixed, ChainInRepo), which
+      a step packs into the local feed before the next step restores them. Only the packages a
+      project names need a version here: central package management pins direct references, and
+      a package that arrives as a dependency comes at the version its nuspec names. Each journey
+      has an id prefix of its own, so no two journeys share a package (or a NuGet cache entry)
+      within one run, and the fixture deletes Scenario.*.nupkg and the isolated cache between
+      runs.
+    -->
+    <PackageVersion Include="Scenario.ChainCSharp.Asm" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainCSharp.Wrap" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainCSharp.Level3" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainFSharp.Asm" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainFSharp.Wrap" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainFSharp.Level3" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainMixed.Asm" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainMixed.CsWrap" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainMixed.FsWrap" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainMixed.Level3" Version="1.0.0" />
+    <PackageVersion Include="Scenario.ChainInRepo.Level3" Version="1.0.0" />
   </ItemGroup>
 </Project>

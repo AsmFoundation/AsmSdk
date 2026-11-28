@@ -1,0 +1,56 @@
+{
+  "$schema": "../scenario.schema.json",
+  "description": "The F# package chain, as a user builds it. An asm library on its own (build, pack), then an F# library that wraps the asm package by version with a DllImport of its own (pack), then an F# library over that one (pack), then an F# app that takes only the third package. The asm code arrives three packages down: NuGet shows the path, the app runs, publishes for this machine and as a self-contained single file, and runs from both.",
+  "steps": [
+    {
+      "run": "dotnet build Asm -c Release",
+      "description": "The asm library on its own: a build for every RID.",
+      "files": ["Asm/bin/Release/freestanding/{rid}/{lib:chainadd}"]
+    },
+    {
+      "run": "dotnet pack Asm",
+      "description": "Level 1 becomes Scenario.ChainFSharp.Asm in the local feed.",
+      "files": ["../../packages/Scenario.ChainFSharp.Asm.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet pack Wrap",
+      "description": "Level 2 restores the asm package (natives only: the bindings are C#) and is packed with a dependency on it.",
+      "files": ["../../packages/Scenario.ChainFSharp.Wrap.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet pack Level3",
+      "description": "Level 3 restores level 2 and is packed.",
+      "files": ["../../packages/Scenario.ChainFSharp.Level3.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet run --project App",
+      "description": "The F# app restores the third package only, and its asm code runs.",
+      "stdout": ["chain: 42"]
+    },
+    {
+      "run": "dotnet nuget why App/App.fsproj Scenario.ChainFSharp.Asm",
+      "description": "NuGet's account of how the asm package reached the app: through both F# packages.",
+      "stdout": ["Scenario.ChainFSharp.Level3", "Scenario.ChainFSharp.Wrap", "Scenario.ChainFSharp.Asm"]
+    },
+    {
+      "run": "dotnet publish App -r {rid} -o out",
+      "description": "A publish for this machine puts the asm library beside the app.",
+      "files": ["out/{exe:App}", "out/{lib:chainadd}"]
+    },
+    {
+      "run": "out/App",
+      "description": "The published app runs from its folder.",
+      "stdout": ["chain: 42"]
+    },
+    {
+      "run": "dotnet publish App -r {rid} --self-contained -p:PublishSingleFile=true -o single",
+      "description": "A self-contained single file keeps the native library beside the bundle (.NET bundles native files only with IncludeNativeLibrariesForSelfExtract).",
+      "files": ["single/{exe:App}", "single/{lib:chainadd}"]
+    },
+    {
+      "run": "single/App",
+      "description": "The single-file app runs.",
+      "stdout": ["chain: 42"]
+    }
+  ]
+}

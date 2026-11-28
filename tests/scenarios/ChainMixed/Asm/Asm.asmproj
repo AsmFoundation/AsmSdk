@@ -1,0 +1,14 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Level 1 of the mixed chain: the asm library chainadd for all eight RIDs, packed as
+    Scenario.ChainMixed.Asm. Both level-2 packages depend on it, one in C#, one in F#.
+  -->
+  <PropertyGroup>
+    <AssemblyName>chainadd</AssemblyName>
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;linux-musl-x64;linux-musl-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <PackageId>Scenario.ChainMixed.Asm</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 1 of the ChainMixed scenario: the asm library chainadd.</Description>
+  </PropertyGroup>
+</Project>

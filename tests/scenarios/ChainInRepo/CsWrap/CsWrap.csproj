@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level 2, C#: references the asm project in the same repository. The SDK writes the library's
+    C# bindings into this project, as it does for a package. Packed (with the solution) as
+    Scenario.ChainInRepo.CsWrap, the ProjectReference becoming a dependency on
+    Scenario.ChainInRepo.Asm.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <PackageId>Scenario.ChainInRepo.CsWrap</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 2 of the ChainInRepo scenario: the C# wrapper.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Asm/Asm.asmproj" />
+  </ItemGroup>
+</Project>

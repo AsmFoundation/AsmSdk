@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level 3: an F# library that takes the level-2 package by version and knows nothing of asm.
+    Packed as Scenario.ChainFSharp.Level3, the one package the app references.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Scenario.ChainFSharp.Level3</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 3 of the ChainFSharp scenario: a library over the F# wrapper.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Api.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Named, because central package management turns the F# SDK's implicit reference off
+         (../Directory.Packages.props says why and pins the version). -->
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Scenario.ChainFSharp.Wrap" />
+  </ItemGroup>
+</Project>

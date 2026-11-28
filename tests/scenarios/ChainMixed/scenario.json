@@ -1,0 +1,52 @@
+{
+  "$schema": "../scenario.schema.json",
+  "description": "The mixed package chain, measured by hand on 2026-11-27 and kept here. An asm package is wrapped by a C# package (through its generated bindings) and an F# package (through a DllImport of its own). A C# package over both is level 3, and C#, F# and Visual Basic apps each take only that package by version. Each app prints 84, 42 through each wrapper, and NuGet shows the asm package reaching the VB app along both paths. The VB app publishes for this machine and runs from there.",
+  "steps": [
+    {
+      "run": "dotnet pack Asm",
+      "description": "Level 1: the asm library for every RID, packed.",
+      "files": ["../../packages/Scenario.ChainMixed.Asm.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet pack CsWrap",
+      "description": "Level 2 in C#: the package's bindings compile into it.",
+      "files": ["../../packages/Scenario.ChainMixed.CsWrap.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet pack FsWrap",
+      "description": "Level 2 in F#: natives only, its own DllImport.",
+      "files": ["../../packages/Scenario.ChainMixed.FsWrap.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet pack Level3",
+      "description": "Level 3 takes both wrappers by version.",
+      "files": ["../../packages/Scenario.ChainMixed.Level3.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet run --project AppCs",
+      "stdout": ["cs app: chain: 84"]
+    },
+    {
+      "run": "dotnet run --project AppFs",
+      "stdout": ["fs app: chain: 84"]
+    },
+    {
+      "run": "dotnet run --project AppVb",
+      "stdout": ["vb app: chain: 84"]
+    },
+    {
+      "run": "dotnet nuget why AppVb/AppVb.vbproj Scenario.ChainMixed.Asm",
+      "description": "The asm package reached the VB app along two paths, one through each wrapper.",
+      "stdout": ["Scenario.ChainMixed.Level3", "Scenario.ChainMixed.CsWrap", "Scenario.ChainMixed.FsWrap"]
+    },
+    {
+      "run": "dotnet publish AppVb -r {rid} -o out",
+      "description": "The VB app published for this machine: the asm library lands beside it.",
+      "files": ["out/{exe:AppVb}", "out/{lib:chainadd}"]
+    },
+    {
+      "run": "out/AppVb",
+      "stdout": ["vb app: chain: 84"]
+    }
+  ]
+}

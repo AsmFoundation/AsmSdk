@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level 2, F#: references the asm project in the same repository and declares the import with
+    DllImport. Packed (with the solution) as Scenario.ChainInRepo.FsWrap.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Scenario.ChainInRepo.FsWrap</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 2 of the ChainInRepo scenario: the F# wrapper.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FsAdder.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Named, because central package management turns the F# SDK's implicit reference off
+         (../Directory.Packages.props says why and pins the version). -->
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../Asm/Asm.asmproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Level 1 of the C# chain: the asm library chainadd for all eight RIDs, built and packed on its
+    own as Scenario.ChainCSharp.Asm. add.asm is the x64 code (NASM), add.s the ARM64 code (GNU
+    syntax). Both export int32_t add_ints(int32_t a, int32_t b) with its PROTO line, so the
+    package carries the C# bindings its C# consumer compiles (Chainadd.Add.AddInts).
+  -->
+  <PropertyGroup>
+    <AssemblyName>chainadd</AssemblyName>
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;linux-musl-x64;linux-musl-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <PackageId>Scenario.ChainCSharp.Asm</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 1 of the ChainCSharp scenario: the asm library chainadd.</Description>
+  </PropertyGroup>
+</Project>

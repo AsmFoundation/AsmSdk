@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A consumer outside the solution: it takes Scenario.ChainInRepo.Level3 by version, as a user of
+    the packages the solution pack wrote would. Not in ChainInRepo.slnx, whose build runs before
+    any package exists.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Scenario.ChainInRepo.Level3" />
+  </ItemGroup>
+</Project>

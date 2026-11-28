@@ -1,0 +1,10 @@
+<Solution>
+  <!-- The repository's projects, which reference each other directly. Consumer/ stays out: it
+       takes the packages by version, so it can only restore after the solution pack.
+       .asmproj needs the generic MSBuild project type, as in Samples.slnx. -->
+  <Project Path="Asm/Asm.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+  <Project Path="CsWrap/CsWrap.csproj" />
+  <Project Path="FsWrap/FsWrap.fsproj" />
+  <Project Path="Level3/Level3.csproj" />
+  <Project Path="App/App.csproj" />
+</Solution>

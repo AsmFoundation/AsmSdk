@@ -30,7 +30,7 @@ class runs everywhere the toolchain is staged.
 | `ProjectRuleTests` | 18 | `tests/projects` that must build or fail with their code: NU1201/NU1202, the replaced settings ASM0100-ASM0112, ASM0003, ASM0025, ... | - |
 | `StructTests` | 18 | STRUCT lines: constants for the assembler, structs for C# | - |
 | `ScenarioFormatTests` | 17 | The `scenario.json` reader's own rules (stderr, absent, `{version}`, a typo is an error) | - |
-| `ScenarioTests` | 15 | `tests/scenarios`, one case per scenario, named by its commands | Docker running linux/amd64 for KvAsmClient |
+| `ScenarioTests` | 19 | `tests/scenarios`, one case per scenario, named by its commands (the four `Chain*` journeys: package chains three levels deep in C#, F# and VB) | Docker running linux/amd64 for KvAsmClient |
 | `BindingsTests` | 14 | The generated C# bindings of a referenced asm project | - |
 | `ElfOutputTests` | 14 | The samples' ELF outputs read with the bundled llvm-readobj: types, SONAMEs, DT_NEEDED, interpreters, symbols, archives | - |
 | `ToolTests` | 13 | `PackAsTool`: install and run an asm program as a .NET tool, here and in the glibc and musl .NET SDK containers | Docker running linux/amd64 |

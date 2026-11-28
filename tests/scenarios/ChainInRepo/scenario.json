@@ -1,0 +1,46 @@
+{
+  "$schema": "../scenario.schema.json",
+  "description": "The mixed chain developed in one repository: an asm library, a C# and an F# wrapper and a C# third level that reference each other by ProjectReference, and an app. The solution builds and the app runs. Then dotnet pack of the solution turns every ProjectReference into a package dependency, and a consumer outside the solution takes the third package by version: it runs from packages, and again after a publish for this machine.",
+  "steps": [
+    {
+      "run": "dotnet build ChainInRepo.slnx",
+      "description": "One build of the whole repository: the app's output carries every RID's library.",
+      "files": ["App/bin/Debug/net10.0/runtimes/{rid}/native/{lib:chainadd}"]
+    },
+    {
+      "run": "dotnet run --project App --no-build",
+      "description": "The app runs through both wrappers, in the repository.",
+      "stdout": ["in repo: chain: 84"]
+    },
+    {
+      "run": "dotnet pack ChainInRepo.slnx",
+      "description": "One pack of the solution: four packages, each ProjectReference a dependency. The app is not packable, so no package of it appears.",
+      "files": [
+        "../../packages/Scenario.ChainInRepo.Asm.1.0.0.nupkg",
+        "../../packages/Scenario.ChainInRepo.CsWrap.1.0.0.nupkg",
+        "../../packages/Scenario.ChainInRepo.FsWrap.1.0.0.nupkg",
+        "../../packages/Scenario.ChainInRepo.Level3.1.0.0.nupkg"
+      ],
+      "missing": ["../../packages/App.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet run --project Consumer",
+      "description": "A consumer of the packages, by version: the asm code arrives three packages down.",
+      "stdout": ["by version: chain: 84"]
+    },
+    {
+      "run": "dotnet nuget why Consumer/Consumer.csproj Scenario.ChainInRepo.Asm",
+      "description": "The solution pack wrote the ProjectReferences as package dependencies: the asm package reached the consumer through both wrapper packages.",
+      "stdout": ["Scenario.ChainInRepo.Level3", "Scenario.ChainInRepo.CsWrap", "Scenario.ChainInRepo.FsWrap"]
+    },
+    {
+      "run": "dotnet publish Consumer -r {rid} -o out",
+      "description": "The consumer published for this machine: the asm library beside it.",
+      "files": ["out/{exe:Consumer}", "out/{lib:chainadd}"]
+    },
+    {
+      "run": "out/Consumer",
+      "stdout": ["by version: chain: 84"]
+    }
+  ]
+}

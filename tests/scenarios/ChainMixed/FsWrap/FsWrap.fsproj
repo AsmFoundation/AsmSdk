@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level 2, F#: wraps the asm package by version with a DllImport of its own (the bindings are
+    C#). Packed as Scenario.ChainMixed.FsWrap.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Scenario.ChainMixed.FsWrap</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 2 of the ChainMixed scenario: the F# wrapper.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FsAdder.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Named, because central package management turns the F# SDK's implicit reference off
+         (../Directory.Packages.props says why and pins the version). -->
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Scenario.ChainMixed.Asm" />
+  </ItemGroup>
+</Project>

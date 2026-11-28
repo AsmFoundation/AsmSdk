@@ -1,0 +1,12 @@
+<Solution>
+  <!-- The levels of the mixed chain, for an IDE. The steps build them one after another, each
+       packing the package the next one restores. .asmproj needs the generic MSBuild project
+       type, as in Samples.slnx. -->
+  <Project Path="Asm/Asm.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+  <Project Path="CsWrap/CsWrap.csproj" />
+  <Project Path="FsWrap/FsWrap.fsproj" />
+  <Project Path="Level3/Level3.csproj" />
+  <Project Path="AppCs/AppCs.csproj" />
+  <Project Path="AppFs/AppFs.fsproj" />
+  <Project Path="AppVb/AppVb.vbproj" />
+</Solution>

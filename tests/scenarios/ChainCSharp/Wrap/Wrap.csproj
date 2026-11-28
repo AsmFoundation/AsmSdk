@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level 2: a C# library that takes the asm package by version (its version is pinned in
+    ../Directory.Packages.props). NuGet gives it the package's native files and C# bindings, which
+    it calls; it is packed as Scenario.ChainCSharp.Wrap, which depends on Scenario.ChainCSharp.Asm.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <PackageId>Scenario.ChainCSharp.Wrap</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 2 of the ChainCSharp scenario: a C# wrapper of the asm package.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Scenario.ChainCSharp.Asm" />
+  </ItemGroup>
+</Project>

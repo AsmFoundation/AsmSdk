@@ -33,6 +33,28 @@ Each SDK release names the one it was tested with.
   command runs). Where `vswhere` finds one, it builds an asm library and a `net10.0` C# app,
   and the app runs. With Visual Studio 2022 (MSBuild 17.14), only the .NET 10 SDK can build:
   SDK 11.0.100 requires MSBuild 18.7 (`minimumMSBuildVersion`), which is Visual Studio 2026.
+- **.NET package chains, tested the way users build them** (the owner's request of
+  2026-11-27: an asm project on its own, built and packed; a C# or F# library that takes it by
+  version, packed in turn; a second package over that, and a third). Four new scenarios:
+  - `ChainCSharp` and `ChainFSharp`: an asm library built and packed on its own, a C# (or F#)
+    library that wraps the package by version and is packed, a second library over it, packed
+    too, and an app that takes only the third package. The app runs, `dotnet nuget why` shows
+    the asm package three levels down, and the app runs again after a publish for this machine
+    (F#: also as a self-contained single file).
+  - `ChainMixed`: one asm package with a C# wrapper (its generated bindings) and an F# wrapper
+    (a `DllImport`), a C# package over both, and C#, F# and Visual Basic apps. Each prints 84
+    (42 through each wrapper).
+  - `ChainInRepo`: the same graph by `ProjectReference` in one solution. It builds and runs, and
+    `dotnet pack` of the solution writes each reference as a package dependency, which a
+    consumer outside the solution restores by version.
+  - The end-to-end tests gained a writer of such chains for the coming matrix
+    (`TestFramework/ChainAsset`): C#, F# and VB projects, references by package or project, and
+    a feed and a package version of each test's own, so tests that pack the same ids in
+    parallel never share a NuGet cache entry.
+  - Under central package management the F# SDK adds no FSharp.Core reference
+    (`DisableImplicitFSharpCoreReference`): an F# project then compiles against the compiler's
+    own FSharp.Core and fails at run time. The scenarios' F# projects name FSharp.Core, pinned
+    in `Directory.Packages.props`, as an F# repository under central package management must.
 - **Samples: Crc32C from C++, Python, Rust, Go and Zig** (`samples/callers`, the Examples
   page "Crc32C from C++, Python, Rust, Go and Zig"). Each is one small program that calls the
   Crc32C library and prints the same four checks (0xe3069283, a continued checksum, 1 MiB against

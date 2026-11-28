@@ -1,0 +1,46 @@
+{
+  "$schema": "../scenario.schema.json",
+  "description": "The C# package chain, as a user builds it. An asm library on its own (build, pack), then a C# library that wraps the asm package by version through its generated bindings (pack), then a C# library over that one (pack), then a C# app that takes only the third package. The asm code arrives three packages down: NuGet shows the path, the app runs, publishes for this machine and runs again from the publish folder.",
+  "steps": [
+    {
+      "run": "dotnet build Asm -c Release",
+      "description": "The asm library on its own: a build for every RID.",
+      "files": ["Asm/bin/Release/freestanding/{rid}/{lib:chainadd}"]
+    },
+    {
+      "run": "dotnet pack Asm",
+      "description": "Level 1 becomes Scenario.ChainCSharp.Asm in the local feed (the scenarios' nuget.config maps Scenario.* to it).",
+      "files": ["../../packages/Scenario.ChainCSharp.Asm.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet pack Wrap",
+      "description": "Level 2 restores the asm package, compiles its C# bindings and is packed with a dependency on it.",
+      "files": ["../../packages/Scenario.ChainCSharp.Wrap.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet pack Level3",
+      "description": "Level 3 restores level 2 (and level 1 through it) and is packed.",
+      "files": ["../../packages/Scenario.ChainCSharp.Level3.1.0.0.nupkg"]
+    },
+    {
+      "run": "dotnet run --project App",
+      "description": "The app restores the third package only, and its asm code runs.",
+      "stdout": ["chain: 42"]
+    },
+    {
+      "run": "dotnet nuget why App/App.csproj Scenario.ChainCSharp.Asm",
+      "description": "NuGet's account of how the asm package reached the app: through both C# packages.",
+      "stdout": ["Scenario.ChainCSharp.Level3", "Scenario.ChainCSharp.Wrap", "Scenario.ChainCSharp.Asm"]
+    },
+    {
+      "run": "dotnet publish App -r {rid} -o out",
+      "description": "A publish for this machine puts the asm library beside the app.",
+      "files": ["out/{exe:App}", "out/{lib:chainadd}"]
+    },
+    {
+      "run": "out/App",
+      "description": "The published app runs from its folder.",
+      "stdout": ["chain: 42"]
+    }
+  ]
+}

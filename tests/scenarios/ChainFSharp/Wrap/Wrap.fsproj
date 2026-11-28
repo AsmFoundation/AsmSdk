@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level 2: an F# library that takes the asm package by version. NuGet gives it the native files;
+    it declares add_ints with DllImport (the package's bindings are C#). Packed as
+    Scenario.ChainFSharp.Wrap, which depends on Scenario.ChainFSharp.Asm and FSharp.Core.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Scenario.ChainFSharp.Wrap</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 2 of the ChainFSharp scenario: an F# wrapper of the asm package.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Adder.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Named, because central package management turns the F# SDK's implicit reference off
+         (../Directory.Packages.props says why and pins the version). -->
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Scenario.ChainFSharp.Asm" />
+  </ItemGroup>
+</Project>

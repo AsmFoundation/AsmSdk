@@ -1,0 +1,9 @@
+<Solution>
+  <!-- The four levels of the C# chain, for an IDE. The steps build them one after another, each
+       packing the package the next one restores, so no step builds this solution before every
+       package exists. .asmproj needs the generic MSBuild project type, as in Samples.slnx. -->
+  <Project Path="Asm/Asm.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+  <Project Path="Wrap/Wrap.csproj" />
+  <Project Path="Level3/Level3.csproj" />
+  <Project Path="App/App.csproj" />
+</Solution>

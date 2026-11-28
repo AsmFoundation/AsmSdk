@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level 3: a C# library that takes the level-2 package by version and knows nothing of asm; the
+    asm package reaches it as a dependency of Scenario.ChainCSharp.Wrap. Packed as
+    Scenario.ChainCSharp.Level3, the one package the app references.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <PackageId>Scenario.ChainCSharp.Level3</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 3 of the ChainCSharp scenario: a library over the C# wrapper.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Scenario.ChainCSharp.Wrap" />
+  </ItemGroup>
+</Project>

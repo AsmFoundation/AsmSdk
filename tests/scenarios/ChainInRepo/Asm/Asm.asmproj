@@ -1,0 +1,15 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Level 1 of the in-repository chain: the asm library chainadd for all eight RIDs. The levels
+    above reference this project directly. dotnet pack of the solution packs it as
+    Scenario.ChainInRepo.Asm, which their packages then depend on.
+  -->
+  <PropertyGroup>
+    <AssemblyName>chainadd</AssemblyName>
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;linux-musl-x64;linux-musl-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <PackageId>Scenario.ChainInRepo.Asm</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 1 of the ChainInRepo scenario: the asm library chainadd.</Description>
+  </PropertyGroup>
+</Project>

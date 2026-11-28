@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level 3, C#: references both wrappers in the same repository. Packed (with the solution) as
+    Scenario.ChainInRepo.Level3, which depends on both wrapper packages.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <PackageId>Scenario.ChainInRepo.Level3</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation scenarios</Authors>
+    <Description>Level 3 of the ChainInRepo scenario: a library over both wrappers.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CsWrap/CsWrap.csproj" />
+    <ProjectReference Include="../FsWrap/FsWrap.fsproj" />
+  </ItemGroup>
+</Project>
