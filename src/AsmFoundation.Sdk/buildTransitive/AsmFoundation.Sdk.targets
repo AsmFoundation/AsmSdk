@@ -96,6 +96,42 @@
          it links its asm references into its own runtime instead of copying anything (see
          _AsmAddWasmNativeFileReferences). -->
     <_AsmConsumerIsWasm Condition="'$(RuntimeIdentifier)' == 'browser-wasm' or '$(RuntimeIdentifier)' == 'wasi-wasm'">true</_AsmConsumerIsWasm>
+    <!--
+      _AsmConsumerRuntimeIdentifier: the RID this build serves, for every choice these targets
+      make by RID (which build of an asm reference to ask for, where its library goes, whether
+      the generated loader is needed). It is the .NET project's RuntimeIdentifier, except for a
+      .NET Framework program without one whose PlatformTarget names a CPU: then that CPU's
+      Windows RID (x64 win-x64, x86 win-x86, ARM64 win-arm64, ARM win-arm), on every build
+      machine. .NET Framework runs on Windows alone, so such a program's process can only be
+      that RID, wherever it was built.
+      .NET infers a .NET Framework program's RID itself only on Windows, and only for x64 and
+      x86 (Microsoft.NET.RuntimeIdentifierInference.targets; measured 2026-11-27 with SDKs
+      10.0.404 and 11.0.100). Before this property, an ARM64 program, and any program built on
+      Linux or macOS, took the AnyCPU way although its process is one CPU's: every RID's build in
+      runtimes/<rid>/native/, and the loader, which needs C# 9 (ASM0058 below it). Now it gets
+      that CPU's build next to it, with no loader, as an x64 program built on Windows does.
+      x86 and ARM name RIDs AsmSdk builds nothing for, so they stop with ASM0040 naming the RID,
+      as the win-x86 that .NET infers on Windows already does.
+      Not RuntimeIdentifier itself, on purpose: these targets come from a package
+      (buildTransitive), which NuGet imports only after a restore. Set here, the property would
+      give the first build a RID its restore never saw (NETSDK1047: no net48/win-arm64 target in
+      the assets file), and change what every other package of the project resolves. So .NET's
+      own build stays RID-less, its output in bin/<Configuration>/<tfm>/ as for the RIDs .NET
+      infers itself (_UsingDefaultRuntimeIdentifier), and only the asm libraries follow this
+      RID. PlatformTarget AnyCPU or none is left alone: that program runs as either CPU (and
+      .NET's own win-x86 for none, on Windows, is already its RuntimeIdentifier). Evaluated here,
+      after Microsoft.Common.CurrentVersion.targets, so a solution platform's PlatformTarget
+      (-p:Platform=ARM64 gives "arm64"; comparisons ignore case) is final. The WebAssembly checks
+      and NativeAOT's keep reading RuntimeIdentifier: this never yields a wasm RID, and a .NET
+      Framework program is never a NativeAOT publish. A .NET Framework library keeps the AnyCPU
+      way whatever its PlatformTarget, as .NET names a RID for programs alone.
+    -->
+    <_AsmConsumerRuntimeIdentifier>$(RuntimeIdentifier)</_AsmConsumerRuntimeIdentifier>
+    <_AsmConsumerFrameworkProgram Condition="'$(_AsmConsumerRuntimeIdentifier)' == '' and '$(TargetFrameworkIdentifier)' == '.NETFramework' and '$(HasRuntimeOutput)' == 'true'">true</_AsmConsumerFrameworkProgram>
+    <_AsmConsumerRuntimeIdentifier Condition="'$(_AsmConsumerFrameworkProgram)' == 'true' and '$(PlatformTarget)' == 'x64'">win-x64</_AsmConsumerRuntimeIdentifier>
+    <_AsmConsumerRuntimeIdentifier Condition="'$(_AsmConsumerFrameworkProgram)' == 'true' and '$(PlatformTarget)' == 'x86'">win-x86</_AsmConsumerRuntimeIdentifier>
+    <_AsmConsumerRuntimeIdentifier Condition="'$(_AsmConsumerFrameworkProgram)' == 'true' and '$(PlatformTarget)' == 'ARM64'">win-arm64</_AsmConsumerRuntimeIdentifier>
+    <_AsmConsumerRuntimeIdentifier Condition="'$(_AsmConsumerFrameworkProgram)' == 'true' and '$(PlatformTarget)' == 'ARM'">win-arm</_AsmConsumerRuntimeIdentifier>
     <!-- The app's publish switches, and its output folder: OutputPath and
          _CommandLineDefinedOutputPath from dotnet build -o, OutDir from -p:OutDir. A global
          output folder made every RID of a portable asm build write into the app's folder, one
@@ -226,11 +262,14 @@
     <ProjectReferenceTargets Include="Publish" Targets="GetTargetFrameworks" OuterBuild="true" SkipNonexistentTargets="true" />
     <!-- The RID-less twins, taken before the request below is added (the removal would take
          the RID out again anyway: the graph removes after it adds, as the MSBuild task does). -->
-    <_AsmConsumerGraphTwin Include="@(ProjectReference->WithMetadataValue('Extension', '.asmproj'))" Condition="'$(RuntimeIdentifier)' != ''" />
+    <!-- The RID is the one this build serves (_AsmConsumerRuntimeIdentifier), so that the graph
+         predicts the build of an asm reference that a .NET Framework ARM64 program asks for
+         (RuntimeIdentifier=win-arm64) although the program itself has no RuntimeIdentifier. -->
+    <_AsmConsumerGraphTwin Include="@(ProjectReference->WithMetadataValue('Extension', '.asmproj'))" Condition="'$(_AsmConsumerRuntimeIdentifier)' != ''" />
     <ProjectReference Update="@(ProjectReference->WithMetadataValue('Extension', '.asmproj'))">
       <GlobalPropertiesToRemove>%(ProjectReference.GlobalPropertiesToRemove);$(_AsmConsumerPropertiesToRemove)</GlobalPropertiesToRemove>
-      <_AsmGraphRequest Condition="'$(RuntimeIdentifier)' != ''">RuntimeIdentifier=$(RuntimeIdentifier)</_AsmGraphRequest>
-      <_AsmGraphRequest Condition="'$(RuntimeIdentifier)' == '' and '%(ProjectReference.RuntimeIdentifiers)' != ''">AsmRequestedRuntimeIdentifiers=$([System.String]::Copy('%(ProjectReference.RuntimeIdentifiers)').Replace(';', ',').Replace(' ', ''))</_AsmGraphRequest>
+      <_AsmGraphRequest Condition="'$(_AsmConsumerRuntimeIdentifier)' != ''">RuntimeIdentifier=$(_AsmConsumerRuntimeIdentifier)</_AsmGraphRequest>
+      <_AsmGraphRequest Condition="'$(_AsmConsumerRuntimeIdentifier)' == '' and '%(ProjectReference.RuntimeIdentifiers)' != ''">AsmRequestedRuntimeIdentifiers=$([System.String]::Copy('%(ProjectReference.RuntimeIdentifiers)').Replace(';', ',').Replace(' ', ''))</_AsmGraphRequest>
     </ProjectReference>
     <ProjectReference Update="@(ProjectReference->WithMetadataValue('Extension', '.asmproj'))">
       <AdditionalProperties Condition="'%(ProjectReference._AsmGraphRequest)' != '' and '%(ProjectReference.AdditionalProperties)' == ''">%(ProjectReference._AsmGraphRequest)</AdditionalProperties>
@@ -373,13 +412,17 @@
       that platform's library. Warned here, in the .NET project, because this is where the
       command is known: _IsPublishing is one of the properties these targets keep from the
       asm project's build (see _AsmConsumerPropertiesToRemove), so that build and publish build
-      it alike. A RID-specific publish asks for its own RID: no warning.
+      it alike. A RID-specific publish asks for its own RID: no warning. Nor does a publish of a
+      .NET Framework program whose PlatformTarget names its RID (_AsmConsumerRuntimeIdentifier),
+      which is no portable publish either: it carries that RID's library alone, as it should.
     -->
     <Warning Code="ASM0013"
-             Condition="'$(_AsmReferenceDelivered)' == 'true' and '$(RuntimeIdentifier)' == '' and '$(_AsmReferenceRids)' == '' and '%(_AsmProjectReference.RuntimeIdentifiers)' == '' and ('$(_IsPublishing)' == 'true' or '$(_IsPacking)' == 'true')"
+             Condition="'$(_AsmReferenceDelivered)' == 'true' and '$(_AsmConsumerRuntimeIdentifier)' == '' and '$(_AsmReferenceRids)' == '' and '%(_AsmProjectReference.RuntimeIdentifiers)' == '' and ('$(_IsPublishing)' == 'true' or '$(_IsPacking)' == 'true')"
              Text="%(_AsmProjectReference.Filename) lists no RuntimeIdentifiers, so this portable $([MSBuild]::ValueOrDefault('$(_AsmConsumerCommandWord)', 'publish')) of $(MSBuildProjectName) carries its library for the build machine's platform alone (its default). List the platforms in %(_AsmProjectReference.Filename)%(_AsmProjectReference.Extension) (&lt;RuntimeIdentifiers&gt;win-x64;linux-x64;osx-arm64&lt;/RuntimeIdentifiers&gt;) or on this ProjectReference (RuntimeIdentifiers=&quot;...&quot;), or publish for one platform with -r &lt;rid&gt;." />
 
-    <ItemGroup Condition="'$(_AsmReferenceUsed)' == 'true' and '$(RuntimeIdentifier)' != ''">
+    <!-- The RID this build serves (_AsmConsumerRuntimeIdentifier): the RuntimeIdentifier, or the
+         one a .NET Framework program's PlatformTarget names. -->
+    <ItemGroup Condition="'$(_AsmReferenceUsed)' == 'true' and '$(_AsmConsumerRuntimeIdentifier)' != ''">
       <_AsmReferenceDeclaredRid Include="$(_AsmReferenceRids)" />
       <_AsmReferenceDeclaredRid Include="$(_AsmConsumerSupportedRuntimeIdentifiers)" Condition="'$(_AsmReferenceRids)' == ''" />
     </ItemGroup>
@@ -388,8 +431,8 @@
          app too: the graph gives browser-wasm and wasi-wasm no fallback, so an asm project that
          lists neither stops here with ASM0040 (or is left out, optional), rather than at the
          app's link. -->
-    <AsmSelectRuntimeIdentifier Condition="'$(_AsmReferenceUsed)' == 'true' and '$(RuntimeIdentifier)' != ''"
-                                RuntimeIdentifier="$(RuntimeIdentifier)"
+    <AsmSelectRuntimeIdentifier Condition="'$(_AsmReferenceUsed)' == 'true' and '$(_AsmConsumerRuntimeIdentifier)' != ''"
+                                RuntimeIdentifier="$(_AsmConsumerRuntimeIdentifier)"
                                 AvailableRuntimeIdentifiers="@(_AsmReferenceDeclaredRid)"
                                 RuntimeIdentifierGraphPath="$(RuntimeIdentifierGraphPath)"
                                 ProjectName="%(_AsmProjectReference.Filename)%(_AsmProjectReference.Extension)"
@@ -400,7 +443,7 @@
     <!-- An optional asm project without a build for this RID: this build goes on without it,
          as if there were no reference (nothing built, copied, listed in deps.json or linked).
          The app's code that calls it gets DllNotFoundException, which it said it handles. -->
-    <PropertyGroup Condition="'$(_AsmReferenceUsed)' == 'true' and '$(RuntimeIdentifier)' != '' and '$(_AsmSelectedRid)' == ''">
+    <PropertyGroup Condition="'$(_AsmReferenceUsed)' == 'true' and '$(_AsmConsumerRuntimeIdentifier)' != '' and '$(_AsmSelectedRid)' == ''">
       <_AsmReferenceOmitted>true</_AsmReferenceOmitted>
       <_AsmReferenceUsed />
       <_AsmReferenceDelivered />
@@ -415,8 +458,8 @@
       <!-- RID-specific: build the selected RID (the .NET project's own RID would flow there
            otherwise, asm projects not being RID-agnostic). Portable: the RIDs the
            ProjectReference asks for, with commas (see AsmRequestedRuntimeIdentifiers). -->
-      <_AsmReferenceProperties Condition="'$(RuntimeIdentifier)' != ''">RuntimeIdentifier=$(_AsmSelectedRid)</_AsmReferenceProperties>
-      <_AsmReferenceProperties Condition="'$(RuntimeIdentifier)' == '' and '%(_AsmProjectReference.RuntimeIdentifiers)' != ''">AsmRequestedRuntimeIdentifiers=$([System.String]::Copy('%(_AsmProjectReference.RuntimeIdentifiers)').Replace(';', ',').Replace(' ', ''))</_AsmReferenceProperties>
+      <_AsmReferenceProperties Condition="'$(_AsmConsumerRuntimeIdentifier)' != ''">RuntimeIdentifier=$(_AsmSelectedRid)</_AsmReferenceProperties>
+      <_AsmReferenceProperties Condition="'$(_AsmConsumerRuntimeIdentifier)' == '' and '%(_AsmProjectReference.RuntimeIdentifiers)' != ''">AsmRequestedRuntimeIdentifiers=$([System.String]::Copy('%(_AsmProjectReference.RuntimeIdentifiers)').Replace(';', ',').Replace(' ', ''))</_AsmReferenceProperties>
       <_AsmReferenceAdditionalProperties>%(_AsmProjectReference.AdditionalProperties)</_AsmReferenceAdditionalProperties>
       <_AsmReferenceAdditionalProperties Condition="'$(_AsmReferenceProperties)' != '' and '$(_AsmReferenceAdditionalProperties)' != ''">$(_AsmReferenceAdditionalProperties);$(_AsmReferenceProperties)</_AsmReferenceAdditionalProperties>
       <_AsmReferenceAdditionalProperties Condition="'$(_AsmReferenceProperties)' != '' and '%(_AsmProjectReference.AdditionalProperties)' == ''">$(_AsmReferenceProperties)</_AsmReferenceAdditionalProperties>
@@ -839,7 +882,7 @@
     <AsmResolveNativeLayouts Condition="'@(_AsmNativeLibrary)' != '' or '$(BinariesCopyPath)' != ''"
                              Libraries="@(_AsmNativeLibrary)"
                              ProjectBinariesCopyPath="$(BinariesCopyPath)"
-                             RuntimeIdentifier="$(RuntimeIdentifier)"
+                             RuntimeIdentifier="$(_AsmConsumerRuntimeIdentifier)"
                              ProjectFile="$(MSBuildProjectFullPath)">
       <Output TaskParameter="Layouts" ItemName="_AsmNativeLayout" />
     </AsmResolveNativeLayouts>
@@ -918,7 +961,7 @@
     <AsmLayOutNativeAssets Condition="'@(_AsmKnownNativeAsset)' != ''"
                            Assets="@(_AsmKnownNativeAsset)"
                            Layouts="@(_AsmNativeLayout)"
-                           RuntimeIdentifier="$(RuntimeIdentifier)"
+                           RuntimeIdentifier="$(_AsmConsumerRuntimeIdentifier)"
                            RuntimeIdentifierGraphPath="$(RuntimeIdentifierGraphPath)"
                            DestinationMetadata="RelativePath"
                            ProjectFile="$(MSBuildProjectFullPath)">
@@ -1004,7 +1047,7 @@
     <AsmLayOutNativeAssets Condition="'@(_AsmDeliveredAsset)' != ''"
                            Assets="@(_AsmDeliveredAsset)"
                            Layouts="@(_AsmNativeLayout)"
-                           RuntimeIdentifier="$(RuntimeIdentifier)"
+                           RuntimeIdentifier="$(_AsmConsumerRuntimeIdentifier)"
                            RuntimeIdentifierGraphPath="$(RuntimeIdentifierGraphPath)"
                            DestinationMetadata="TargetPath"
                            ProjectFile="$(MSBuildProjectFullPath)">
@@ -1077,7 +1120,7 @@
     <AsmLayOutNativeAssets Condition="'@(_AsmCopyNative)' != ''"
                            Assets="@(_AsmKnownNativeAsset)"
                            Layouts="@(_AsmNativeLayout)"
-                           RuntimeIdentifier="$(RuntimeIdentifier)"
+                           RuntimeIdentifier="$(_AsmConsumerRuntimeIdentifier)"
                            RuntimeIdentifierGraphPath="$(RuntimeIdentifierGraphPath)"
                            DestinationMetadata="TargetPath"
                            ListItems="@(_AsmCopyNative)"
@@ -1125,7 +1168,7 @@
     <AsmLayOutNativeAssets Condition="'@(_AsmPublishNative)' != ''"
                            Assets="@(_AsmKnownNativeAsset)"
                            Layouts="@(_AsmNativeLayout)"
-                           RuntimeIdentifier="$(RuntimeIdentifier)"
+                           RuntimeIdentifier="$(_AsmConsumerRuntimeIdentifier)"
                            RuntimeIdentifierGraphPath="$(RuntimeIdentifierGraphPath)"
                            DestinationMetadata="RelativePath"
                            ListItems="@(_AsmPublishNative)"
@@ -1166,16 +1209,16 @@
     first call with DllNotFoundException. The loader is a module initializer, which needs C# 9;
     a .NET Framework project compiles C# 7.3 unless it says otherwise, so below 9 the build stops
     with ASM0058, which names the two ways out. latest, latestMajor, preview and an explicit
-    default all mean the compiler's newest version. A build for one RID (a RuntimeIdentifier)
-    puts each library next to the app and needs no loader.
-    Footgun, measured 2026-11-27 (SDKs 10.0.404 and 11.0.100): .NET names a .NET Framework
-    program's RuntimeIdentifier itself only on Windows and only for PlatformTarget x64 (win-x64)
-    and x86 or none (win-x86), in Microsoft.NET.RuntimeIdentifierInference.targets. So
-    PlatformTarget ARM64 on Windows, and any PlatformTarget on Linux or macOS, leaves the program
-    without a RID: it takes this AnyCPU way although its process can only be one CPU's (the
-    loader then loads that CPU's build, so it works with C# 9). ASM0058 says which of the two
-    the project is, so that it never calls an ARM64 program AnyCPU, and its way out of the
-    loader is a RuntimeIdentifier, the one that works for every CPU on every build machine.
+    default all mean the compiler's newest version. A build for one RID puts each library next
+    to the app and needs no loader: a RuntimeIdentifier, or a program's PlatformTarget naming a
+    CPU (_AsmConsumerRuntimeIdentifier: x64, x86, ARM64 or ARM, on every build machine; .NET
+    itself names a RID only on Windows, and only for x64 and x86).
+    So the AnyCPU way is left to programs that are AnyCPU (PlatformTarget AnyCPU, or none off
+    Windows, where .NET's win-x86 for none does not apply), and to .NET Framework libraries,
+    which a PlatformTarget gives no RID. ASM0058 says which of these the project is, so that it
+    never calls a library built for one CPU AnyCPU (which would send its author to a
+    PlatformTarget they already set), and its way out of the loader is a RuntimeIdentifier, the
+    one that works for programs and libraries alike on every build machine.
   -->
   <Target Name="_AsmGenerateNativeLibraryLoader"
           BeforeTargets="BeforeCompile"
@@ -1190,16 +1233,19 @@
       <!-- What the loader would load: libraries (never programs) outside the app folder. -->
       <_AsmFrameworkLoaderLayout Include="@(_AsmNativeLayout)" Condition="'%(_AsmNativeLayout.AsmKind)' != 'Program' and '%(_AsmNativeLayout.Folder)' != ''" />
     </ItemGroup>
-    <!-- What ASM0058 calls the project: a named PlatformTarget without a RID (the footgun above:
-         ARM64 anywhere, any CPU off Windows) is not AnyCPU, and saying so would send its author
-         to a PlatformTarget they already set. An empty PlatformTarget compiles as AnyCPU. -->
+    <!-- What ASM0058 calls the project. A named PlatformTarget without a RID is not AnyCPU, and
+         saying so would send its author to a PlatformTarget they already set: a library (a
+         PlatformTarget names a RID for programs only, above), or a program whose PlatformTarget
+         names no CPU _AsmConsumerRuntimeIdentifier knows. An empty PlatformTarget compiles as
+         AnyCPU. -->
     <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' and '@(_AsmFrameworkLoaderLayout)' != ''">
-      <_AsmFrameworkProgramKind Condition="'$(PlatformTarget)' != '' and '$(PlatformTarget)' != 'AnyCPU'">builds for $(PlatformTarget), but .NET names no RuntimeIdentifier for it (it does for a .NET Framework program only on Windows, and only for x64 and x86)</_AsmFrameworkProgramKind>
+      <_AsmFrameworkProgramKind Condition="'$(PlatformTarget)' != '' and '$(PlatformTarget)' != 'AnyCPU' and '$(HasRuntimeOutput)' != 'true'">is a .NET Framework library built for $(PlatformTarget) without a RuntimeIdentifier (a PlatformTarget names one for a program only)</_AsmFrameworkProgramKind>
+      <_AsmFrameworkProgramKind Condition="'$(_AsmFrameworkProgramKind)' == '' and '$(PlatformTarget)' != '' and '$(PlatformTarget)' != 'AnyCPU'">builds for $(PlatformTarget), which names no RuntimeIdentifier</_AsmFrameworkProgramKind>
       <_AsmFrameworkProgramKind Condition="'$(_AsmFrameworkProgramKind)' == ''">is an AnyCPU .NET Framework project</_AsmFrameworkProgramKind>
     </PropertyGroup>
     <Error Code="ASM0058"
            Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' and '$(_AsmCompilesCSharp9)' != 'true' and '@(_AsmFrameworkLoaderLayout)' != ''"
-           Text="$(MSBuildProjectName) $(_AsmFrameworkProgramKind), so its asm libraries come along for every RID in runtimes/&lt;rid&gt;/native/, and the loader that picks the one for the process (win-x64 or win-arm64) is a module initializer, which needs C# 9; the project compiles C# $([MSBuild]::ValueOrDefault('$(LangVersion)', '7.3')). Set &lt;LangVersion&gt;latest&lt;/LangVersion&gt; (or 9.0 or later; .NET Framework compiles it), or name the RID, &lt;RuntimeIdentifier&gt;win-x64&lt;/RuntimeIdentifier&gt; or win-arm64, which puts each library next to the app (on Windows, &lt;PlatformTarget&gt;x64&lt;/PlatformTarget&gt; names win-x64 too)." />
+           Text="$(MSBuildProjectName) $(_AsmFrameworkProgramKind), so its asm libraries come along for every RID in runtimes/&lt;rid&gt;/native/, and the loader that picks the one for the process (win-x64 or win-arm64) is a module initializer, which needs C# 9; the project compiles C# $([MSBuild]::ValueOrDefault('$(LangVersion)', '7.3')). Set &lt;LangVersion&gt;latest&lt;/LangVersion&gt; (or 9.0 or later; .NET Framework compiles it), or name the RID, &lt;RuntimeIdentifier&gt;win-x64&lt;/RuntimeIdentifier&gt; or win-arm64, which puts each library next to the app (a program's &lt;PlatformTarget&gt;x64&lt;/PlatformTarget&gt; or ARM64 names it too)." />
     <AsmWriteNativeLibraryLoader Condition="'@(_AsmNativeLayout)' != '' and ('$(TargetFrameworkIdentifier)' != '.NETFramework' or '$(_AsmCompilesCSharp9)' == 'true')"
                                  Layouts="@(_AsmNativeLayout)"
                                  TargetFrameworkIdentifier="$(TargetFrameworkIdentifier)"

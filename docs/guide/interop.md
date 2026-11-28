@@ -325,13 +325,18 @@ A .NET Framework 4.6.2 or later app (C#, SDK-style project) references an asm li
 any other (not released yet):
 
 - **For one RID** (`<RuntimeIdentifier>win-x64</RuntimeIdentifier>` or `win-arm64`): the
-  library goes next to the app, where Windows finds it. On Windows,
-  `<PlatformTarget>x64</PlatformTarget>` does the same: .NET names the `win-x64` RID for it.
-- **.NET names a .NET Framework program's RID only on Windows, and only for x64 and x86**
-  (measured with SDKs 10.0.404 and 11.0.100). `<PlatformTarget>ARM64</PlatformTarget>`, and any
-  `PlatformTarget` on a Linux or macOS build machine, leaves the program without a RID, so it
-  is built the AnyCPU way below: the loader then loads its CPU's build. Name the
-  `RuntimeIdentifier` to get the library next to the app on every build machine.
+  library goes next to the app, where Windows finds it.
+- **A program's `PlatformTarget` names its RID too**, on every build machine:
+  `<PlatformTarget>x64</PlatformTarget>` serves `win-x64` and `ARM64` serves `win-arm64`. That
+  RID's build of the library, and no other, goes next to the app in `bin/<Configuration>/<tfm>/`,
+  with no loader, so the default C# 7.3 is enough. .NET Framework runs on Windows alone, so such
+  a program's process can only be that RID. `x86` and `ARM` name `win-x86` and `win-arm`, which
+  AsmSdk builds nothing for: the build stops with `ASM0040`. (.NET itself names a .NET Framework
+  program's RID only on Windows and only for x64 and x86, measured with SDKs 10.0.404 and
+  11.0.100; AsmSdk follows the `PlatformTarget` for its libraries alone, and leaves .NET's
+  build RID-less.) Not released yet; before, an ARM64 program, and any program built on Linux
+  or macOS, took the AnyCPU way below. A .NET Framework library gets no RID from its
+  `PlatformTarget`, as from .NET: it takes the AnyCPU way.
 - **AnyCPU** (`<PlatformTarget>AnyCPU</PlatformTarget>`): every build goes to
   `runtimes/<rid>/native/`, and the generated loader loads the `win-x64` or `win-arm64` build
   that fits the process before the app's code runs: .NET Framework reads no `deps.json`, and
@@ -343,8 +348,8 @@ any other (not released yet):
   `<AsmGenerateModuleInitializerAttribute>false</AsmGenerateModuleInitializerAttribute>`.
 - **The SDK's default for a .NET Framework program** is, on Windows, a 32-bit build
   (`win-x86`), and AsmSdk builds no x86 code: the build stops with `ASM0040`. Choose AnyCPU,
-  x64 or a `RuntimeIdentifier`. On Linux and macOS the default has no RID and builds the AnyCPU
-  way.
+  x64, ARM64 or a `RuntimeIdentifier`. On Linux and macOS the default has no RID and builds the
+  AnyCPU way: it is the one case that still builds differently by build machine.
 - **No generated bindings:** they need C# 11, so the app declares its imports with
   `[DllImport("add")]`, as an F# or VB app does.
 

@@ -178,15 +178,20 @@ Each SDK release names the one it was tested with.
   library's C# bindings after one window reload following the library's first build
   ([IDEs](https://asmfoundation.github.io/AsmSdk/guide/ides.html#per-ide)).
 - **.NET Framework apps, AnyCPU too.** A .NET Framework 4.6.2 or later C# app references an asm
-  library like any other. Built for one RID (a `RuntimeIdentifier`, or on Windows
-  `PlatformTarget` x64, for which .NET names `win-x64`), it gets the library next to it. AnyCPU,
-  it gets every build in `runtimes/<rid>/native/` and a generated loader. Before its code runs,
-  the loader loads the `win-x64` or `win-arm64` build that fits the process, so every
+  library like any other. Built for one RID (a `RuntimeIdentifier`, or a program's
+  `PlatformTarget`: x64 serves `win-x64` and ARM64 `win-arm64`, on every build machine), it gets
+  that build of the library next to it, with no loader. .NET itself names a .NET Framework
+  program's RID only on Windows and only for x64 and x86 (measured), so AsmSdk follows the
+  `PlatformTarget` for its libraries alone, and an ARM64 program, or one built on Linux or
+  macOS, no longer takes the AnyCPU way although its process is one CPU's. x86 and ARM name RIDs
+  AsmSdk builds nothing for, and stop with `ASM0040`, as .NET's own `win-x86` does on Windows.
+  AnyCPU, an app gets every build in `runtimes/<rid>/native/` and a generated loader. Before its
+  code runs, the loader loads the `win-x64` or `win-arm64` build that fits the process, so every
   `[DllImport]` of that name binds to it. It needs C# 9 (a module initializer). Below that the
   build stops with the new `ASM0058`, which names `<LangVersion>latest</LangVersion>` and
-  `<RuntimeIdentifier>win-x64</RuntimeIdentifier>` as the ways out. A `PlatformTarget` that .NET
-  names no RID for (ARM64; any, on a Linux or macOS build machine: measured) takes the AnyCPU
-  way, and `ASM0058` says so rather than calling it AnyCPU. `AsmGenerateModuleInitializerAttribute=false`
+  `<RuntimeIdentifier>win-x64</RuntimeIdentifier>` as the ways out. A .NET Framework library
+  gets no RID from its `PlatformTarget` (as from .NET) and takes the AnyCPU way too; `ASM0058`
+  calls it a library built for that CPU rather than AnyCPU. `AsmGenerateModuleInitializerAttribute=false`
   leaves out the attribute .NET Framework lacks, for a project that defines it itself. Before,
   an AnyCPU app built without a warning and failed at its first call with
   `DllNotFoundException`. The owner chose this ("Support AnyCPU too": every build delivered, the
