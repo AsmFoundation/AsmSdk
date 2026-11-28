@@ -34,6 +34,10 @@
                                                the consumer's AsmBindings settings (the targets
                                                above) and compiles it into each C# consumer for
                                                .NET 7 or later (AsmWritePackageBindings)
+      contentFiles/fs/net7.0/AsmBindings/<AssemblyName>.fs.pp
+                                               its F# twin, for F# consumers: the same names and
+                                               layouts, chosen by symbols the targets above add to
+                                               the consumer's DefineConstants (F# has no #define)
       build/bindings/<AssemblyName>.api.json, build/bindings/AsmFoundation.Sdk.Bindings.dll
                                                the API file and the bindings generator, for a
                                                consumer whose code uses [AsmLibrary]: the newest
@@ -91,6 +95,8 @@
     <_AsmGeneratedConsumerTargetsPath>$(AsmIntermediateDirectory)pack/$(PackageId).targets</_AsmGeneratedConsumerTargetsPath>
     <!-- The C# bindings' baseline the package carries (AsmWritePackageBindings). -->
     <_AsmGeneratedBindingsPath>$(AsmIntermediateDirectory)pack/$(AssemblyName).cs.pp</_AsmGeneratedBindingsPath>
+    <!-- Its F# twin: the same layouts, chosen by symbols the package's targets define. -->
+    <_AsmGeneratedFSharpBindingsPath>$(AsmIntermediateDirectory)pack/$(AssemblyName).fs.pp</_AsmGeneratedFSharpBindingsPath>
     <_AsmEmptyLibMarkerPath>$(AsmIntermediateDirectory)pack/_._</_AsmEmptyLibMarkerPath>
   </PropertyGroup>
 
@@ -450,7 +456,8 @@
                              PackageId="$(PackageId)"
                              PackageVersion="$(PackageVersion)"
                              Origin="AsmFoundation.Sdk $(AsmFoundationSdkVersion)"
-                             OutputPath="$(_AsmGeneratedBindingsPath)">
+                             OutputPath="$(_AsmGeneratedBindingsPath)"
+                             FSharpOutputPath="$(_AsmGeneratedFSharpBindingsPath)">
       <Output TaskParameter="Library" PropertyName="_AsmPackBindingsLibrary" />
       <Output TaskParameter="DefaultNamespace" PropertyName="_AsmPackBindingsNamespace" />
       <Output TaskParameter="TokenPrefix" PropertyName="_AsmPackBindingsTokenPrefix" />
@@ -498,11 +505,16 @@
            API file and the generator beside the targets' folders, which reach them as
            ../../build/bindings/ from build/<tfm>/ and buildTransitive/<tfm>/ alike. -->
       <TfmSpecificPackageFile Include="$(_AsmGeneratedBindingsPath)" Condition="'$(_AsmPackHasBindings)' == 'true'" PackagePath="contentFiles/cs/net7.0/AsmBindings/$(_AsmPackBindingsLibrary).cs.pp" BuildAction="Compile" />
+      <!-- The F# baseline beside it (contentFiles/fs: NuGet gives it to F# projects only; the
+           package's targets move it before the project's own files, since NuGet appends a
+           preprocessed content file after them, measured 2026-11-28). -->
+      <TfmSpecificPackageFile Include="$(_AsmGeneratedFSharpBindingsPath)" Condition="'$(_AsmPackHasBindings)' == 'true'" PackagePath="contentFiles/fs/net7.0/AsmBindings/$(_AsmPackBindingsLibrary).fs.pp" BuildAction="Compile" />
       <TfmSpecificPackageFile Include="$(_AsmApiMergedFullPath)" Condition="'$(_AsmPackHasBindings)' == 'true'" PackagePath="build/bindings/$(AssemblyName).api.json" />
       <TfmSpecificPackageFile Include="$(_AsmPackBindingsGeneratorSource)" Condition="'$(_AsmPackHasBindings)' == 'true'" PackagePath="build/bindings/AsmFoundation.Sdk.Bindings.dll" />
       <FileWrites Include="$(_AsmGeneratedPropsPath);$(_AsmEmptyLibMarkerPath)" />
       <FileWrites Include="$(_AsmGeneratedConsumerTargetsPath)" Condition="'$(_AsmPackWritesConsumerTargets)' == 'true'" />
       <FileWrites Include="$(_AsmGeneratedBindingsPath)" Condition="'$(_AsmPackHasBindings)' == 'true'" />
+      <FileWrites Include="$(_AsmGeneratedFSharpBindingsPath)" Condition="'$(_AsmPackHasBindings)' == 'true'" />
     </ItemGroup>
   </Target>
 

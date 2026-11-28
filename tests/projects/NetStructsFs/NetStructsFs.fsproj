@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The F# twin of NetStructs (Integration/GivenThatWeWantFSharpBindings): fills each of
+    ApiStruct's structs in F# (the F# baseline's sequential structs, nothing written by hand) and
+    has the asm code read them back through the SDK's offsets: nested structs, an array as one
+    field per element (F# has no fixed buffers), a bool marshalled as one byte, a pointer after
+    padding, a char, a function pointer field the asm code calls, a struct the asm code writes,
+    and the asm code's size constants next to F#'s sizeof. It prints the lines NetStructs prints:
+      rect_area 15 / point_set 40 2 / state_sum 144 / sorter_call 42 / mixed_get 42 / sizes ...
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ApiStruct/ApiStruct.asmproj" />
+  </ItemGroup>
+</Project>

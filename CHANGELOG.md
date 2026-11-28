@@ -12,6 +12,26 @@ Each SDK release names the one it was tested with.
 
 ### Added
 
+- **F# bindings.** An F# project (.NET 7 or later) that references an asm library, by project or
+  by package, gets the library's baseline in F#, with the C# baseline's names
+  (`Hello.Add.HelloAdd(40, 2)`).
+  - The SDK writes `obj/.../AsmBindings/<Namespace>.g.fs` as a `CompileBefore` item, and an asm
+    package carries the F# baseline beside the C# one, in
+    `contentFiles/fs/net7.0/AsmBindings/<library>.fs.pp`, which the package's targets move
+    before the project's own files (NuGet would append it after them).
+  - Every `AsmBindings` option the C# baseline has shapes it: modules, or instance classes over
+    externs in a private module, with `abstract`/`default` members for `Virtual` and `[<Sealed>]`.
+    A package picks its layout with symbols its targets add to the F# project's
+    `DefineConstants`, since F# has no `#define`.
+  - The types follow F#: `nativeptr<T>`, a `nativeint` for `void*` and function pointers, the
+    runtime's marshalling for `bool` and `const char*` (blittable with conversions in a `fast`
+    function), and an array field as one field per element.
+  - **`ASM0150`** (warning) for the two settings F# cannot follow: `ProtectedInternal` (the F#
+    bindings are public) and `SpanOverloads` set to `true` (F# gets none).
+  - Tested by `tests/projects/NetBindingsFs` and `NetStructsFs`, which call every kind of
+    function and fill every kind of struct, by a compile of each shape, and by package chains
+    whose F# levels now call the generated bindings. No generator and no loader for F#: both
+    stay C#.
 - **Known bugs are tests (OpenBugs), after NumSharp's convention** (the owner's rule of
   2026-11-27: a bug found while adding coverage is filed, not fixed, and coverage goes on).
   - A test that reproduces one asserts the right behavior, fails, and carries `[OpenBugs]`

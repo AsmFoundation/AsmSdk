@@ -47,6 +47,52 @@ public sealed class GivenAnAsmWritePackageBindings : IDisposable
         Assert.Contains("#error ASM0143", File.ReadAllText(task.OutputPath), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// With FSharpOutputPath, the F# baseline is written beside the C# one: F#'s no-warn for
+    /// native pointers, the namespace and access as the package's NuGet tokens, every layout and
+    /// kind under #if of the package's symbols (F# has no #define: the package's targets define
+    /// them), nested #if/#else (F# has no #elif), and a last branch that cannot compile, naming
+    /// ASM0146 (F# has no #error), for symbols no layout knows.
+    /// </summary>
+    [Fact]
+    public void It_writes_the_FSharp_baseline_with_every_layout_under_the_packages_symbols()
+    {
+        var task = new AsmWritePackageBindings
+        {
+            BuildEngine = _engine,
+            ApiFile = _folder.Write("add.api.json", ApiFiles.AddInts("linux-x64")),
+            PackageId = "Test.Add",
+            PackageVersion = "1.0.0",
+            OutputPath = _folder.File("bindings", "add.cs.pp"),
+            FSharpOutputPath = _folder.File("bindings", "add.fs.pp"),
+        };
+
+        Assert.True(task.Execute());
+
+        Assert.Empty(_engine.Warnings);
+        string fsharp = File.ReadAllText(task.FSharpOutputPath);
+        Assert.Contains("#nowarn \"9\"\n", fsharp, StringComparison.Ordinal);
+        Assert.Contains("#if asmbindings_Test_Add_FUNCTIONS_true\n", fsharp, StringComparison.Ordinal);
+        foreach (string nesting in new[] { "Files", "Folders", "Flat" })
+        {
+            foreach (string kind in new[] { "Static", "Instance" })
+            {
+                Assert.Contains($"#if asmbindings_Test_Add_NESTING_{nesting} && asmbindings_Test_Add_KIND_{kind}\n", fsharp, StringComparison.Ordinal);
+            }
+        }
+
+        Assert.Contains("namespace $asmbindings_Test_Add_namespace$\n", fsharp, StringComparison.Ordinal);
+        Assert.Contains("module $asmbindings_Test_Add_typeaccess$ Add =\n", fsharp, StringComparison.Ordinal);
+        Assert.Contains("type $asmbindings_Test_Add_typeaccess$ Add() =\n", fsharp, StringComparison.Ordinal);
+        Assert.Contains("#if asmbindings_Test_Add_VIRTUAL_true\n", fsharp, StringComparison.Ordinal);
+        Assert.Contains("#if asmbindings_Test_Add_SEALED_true\n", fsharp, StringComparison.Ordinal);
+        Assert.Contains("``ASM0146: the AsmBindings settings of add reached the F# baseline unchecked", fsharp, StringComparison.Ordinal);
+        Assert.DoesNotContain("#elif", fsharp, StringComparison.Ordinal);
+        Assert.DoesNotContain("#define", fsharp, StringComparison.Ordinal);
+        // Every #if is closed.
+        Assert.Equal(fsharp.Split("#if ").Length - 1, fsharp.Split("#endif").Length - 1);
+    }
+
     /// <summary>Deletes the test's folder.</summary>
     public void Dispose() => _folder.Dispose();
 

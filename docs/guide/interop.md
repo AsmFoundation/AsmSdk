@@ -238,6 +238,55 @@ int sum = Hello.Add.HelloAdd(40, 2);   // the library "hello", its source add.as
   whose `PROTO` lines are checked against each function's whole wasm type (see
   [WebAssembly](webassembly.md#proto-the-c-bindings)).
 
+### F# bindings
+
+An F# project (.NET 7 or later) that references the asm library, as a project or as its
+package, gets the same baseline in F#, with the same names, so a C# and an F# project of one
+solution call the library alike:
+
+```fsharp
+let sum = Hello.Add.HelloAdd(40, 2)   // the library "hello", its source add.asm
+```
+
+- **The baseline** is the C# one's layout in F#'s forms: the namespace named after the library,
+  a module per `.asm` file (folders as namespaces, `Hello.AnswerAsm.Answer()` for a function of
+  its file's name, `Hello.Api` under `Flat`), each function an `extern` declaration, and the
+  `STRUCT`s as sequential F# structs at the namespace's root.
+- **Who writes it:** the SDK, as `obj/<Configuration>/<tfm>/AsmBindings/<Namespace>.g.fs`, added as
+  a `CompileBefore` item (F# compiles its files in order, and the project's own must see the
+  bindings). An asm package carries it beside the C# one, as
+  `contentFiles/fs/net7.0/AsmBindings/<library>.fs.pp`, which the package's targets make a
+  `CompileBefore` item too (NuGet appends a preprocessed content file after the project's own
+  files, where they could not see it).
+- **The same options** shape it (the table above): `Namespace`, `Nesting`, `Visibility`,
+  `ClassKind`, `Virtual`, `Sealed`, `DefaultBindings`. `ClassKind` `Instance` writes a class
+  whose members call externs kept in a private module beside it (`Hello.Add().HelloAdd(40, 2)`);
+  `Virtual` makes them `abstract` members with a `default`, `Sealed` adds `[<Sealed>]`. A package
+  chooses its layout with symbols its targets add to the project's `DefineConstants`
+  (`asmbindings_<package>_NESTING_Files` and so on), because F# has no `#define`.
+- **Two options F# cannot follow** warn `ASM0150` and the build goes on: `ProtectedInternal`
+  (F# has no protected access, so the bindings are public) and `SpanOverloads` set to `true`
+  (F# gets no span overloads: pin a span or an array with `fixed` and pass the pointer and its
+  length).
+- **Types:** the fixed-width integers, `float32`, `double` and `nativeint`/`unativeint` as
+  they are; a pointer is `nativeptr<T>` (C-style `T*` in the `extern`); `void*` and a function
+  pointer are `nativeint` (F# has no unmanaged function pointer type: pass a delegate's
+  `Marshal.GetFunctionPointerForDelegate`, and keep the delegate alive). A `bool` and a
+  `const char*` parameter are marshalled by the runtime (`MarshalAs` `U1` and `LPUTF8Str`),
+  except in a `PROTO fast` function: `SuppressGCTransition` allows no marshalling, so there the
+  extern is blittable and a small function converts.
+- **Structs:** `val mutable` fields at C's offsets. An array becomes one field per element
+  (`uint32_t h[8]` is `H0` to `H7`: F# has no fixed-size buffers); a `bool` field is marshalled as
+  one byte. The SDK's tests fill every kind of struct in F# and have the asm code read it back.
+- **No generator and no loader:** `[AsmLibrary]` and the generated native library loader are
+  C# only. An F# app finds the library through `deps.json`, so a `BinariesCopyPath` layout
+  with NativeAOT (which reads no `deps.json`) cannot load it in F#.
+- **Native pointers** are "unverifiable" to F# (`FS0009`): the generated file turns that
+  warning off for itself (`#nowarn "9"`); code of the project's own that uses `fixed` or
+  `nativeptr` needs the same line.
+- **`<AsmGenerateBindings>false</AsmGenerateBindings>`** turns it off, as for C#. Visual Basic
+  gets no bindings: it declares its imports with `<DllImport>`.
+
 ## Where the binaries go: BinariesCopyPath
 
 A `ProjectReference` or `PackageReference` to an asm *program* delivers it the same way, with

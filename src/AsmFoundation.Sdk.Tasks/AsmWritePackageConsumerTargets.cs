@@ -300,6 +300,10 @@ public sealed class AsmWritePackageConsumerTargets : Task
         // contentFiles folder is net7.0, which NuGet gives no older framework, so the gate only
         // spares the others the work). Never in an asm project, which imports these targets too.
         const string gate = "'$(UsingAsmFoundationSdk)' != 'true' and '$(Language)' == 'C#'";
+        // The tokens serve the F# baseline too (contentFiles/fs, dotnet-integration plan, phase 9):
+        // the same settings, checks and namespace; F# reads its layout from symbols instead.
+        const string tokensGate = "'$(UsingAsmFoundationSdk)' != 'true' and ('$(Language)' == 'C#' or '$(Language)' == 'F#')";
+        const string fsharpGate = "'$(UsingAsmFoundationSdk)' != 'true' and '$(Language)' == 'F#'";
         const string active = "'$(AsmGenerateBindings)' != 'false' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion.TrimStart(`vV`))', '7.0'))";
 
         x.Append("\n  <!--\n");
@@ -334,7 +338,7 @@ public sealed class AsmWritePackageConsumerTargets : Task
         // The tokens: every setting resolved (item, property, default), checked, then handed to
         // NuGet as PreprocessorValue items. Filled even when the bindings are off or a value is
         // wrong (with the defaults), so the content file always preprocesses.
-        x.Append($"  <Target Name=\"_AsmPackageBindingsTokens_{s}\" BeforeTargets=\"RunProduceContentAssets\" Condition=\"{gate}\">\n");
+        x.Append($"  <Target Name=\"_AsmPackageBindingsTokens_{s}\" BeforeTargets=\"RunProduceContentAssets\" Condition=\"{tokensGate}\">\n");
         x.Append("    <ItemGroup>\n");
         x.Append($"      <_AsmBindingsItem_{s} Include=\"@(AsmBindings)\" Condition=\"'%(Identity)' == '{library}'\" />\n");
         x.Append("    </ItemGroup>\n");
@@ -437,6 +441,37 @@ public sealed class AsmWritePackageConsumerTargets : Task
             x.Append($"      <PreprocessorValue Include=\"{p}{suffix}\" Value=\"{value}\" />\n");
         }
 
+        x.Append("    </ItemGroup>\n");
+        // F#: no #define, so the layout's symbols join the project's DefineConstants, named for
+        // this package (FSharpEmitter.Symbol); and the two settings F# cannot follow are said.
+        string symbols = string.Join(";",
+            FSharpEmitter.Symbol(p, "NESTING", $"$(_AsmBindingsNesting_{s})"),
+            FSharpEmitter.Symbol(p, "KIND", $"$(_AsmBindingsClassKind_{s})"),
+            FSharpEmitter.Symbol(p, "FUNCTIONS", $"$(_AsmBindingsDefaultBindings_{s})"),
+            FSharpEmitter.Symbol(p, "VIRTUAL", $"$(_AsmBindingsVirtual_{s})"),
+            FSharpEmitter.Symbol(p, "SEALED", $"$(_AsmBindingsSealed_{s})"));
+        x.Append("    <PropertyGroup Condition=\"'$(Language)' == 'F#'\">\n");
+        x.Append($"      <DefineConstants>$(DefineConstants);{symbols}</DefineConstants>\n");
+        x.Append("    </PropertyGroup>\n");
+        string noProtected = $"The F# bindings of {BindingsLibrary} are public: F# has no protected access, so Visibility ProtectedInternal cannot be followed.";
+        x.Append($"    <Warning Code=\"ASM0150\" Condition=\"'$(Language)' == 'F#' and '$(_AsmBindingsActive_{s})' == 'true' and '$(_AsmBindingsVisibility_{s})' == 'ProtectedInternal'\" Text=\"{EscapeMessage(noProtected)}\" />\n");
+        string noSpans = $"The F# bindings of {BindingsLibrary} have no span overloads (SpanOverloads is a C# option): pin a span with fixed and pass the pointer and its length.";
+        x.Append($"    <Warning Code=\"ASM0150\" Condition=\"'$(Language)' == 'F#' and '$(_AsmBindingsActive_{s})' == 'true' and ('$(_AsmBindingsSpanOverloadsText_{s})' == 'true' or '$(_AsmBindingsSpanOverloadsPropertyText_{s})' == 'true')\" Text=\"{EscapeMessage(noSpans)}\" />\n");
+        x.Append("  </Target>\n\n");
+
+        // F#'s switch: no generator, so the baseline NuGet made a Compile item stays unless the
+        // bindings are off. Kept, it moves to CompileBefore: NuGet appends a preprocessed content
+        // file after the project's own files, where F#'s compile order would hide it from them
+        // (measured 2026-11-28: Program.fs, then chainadd.fs, FS0039); the F# SDK puts
+        // CompileBefore items first. The library joins the libraries the project has.
+        x.Append($"  <Target Name=\"_AsmPackageFSharpBindings_{s}\" AfterTargets=\"RunProduceContentAssets\" Condition=\"{fsharpGate}\">\n");
+        x.Append("    <ItemGroup>\n");
+        x.Append($"      <_AsmPackageFSharpBindingsSource_{s} Include=\"@(Compile)\" Condition=\"'%(Compile.NuGetPackageId)' == '{id}' and '%(Compile.Filename)%(Compile.Extension)' == '{library}.fs'\" />\n");
+        x.Append($"      <Compile Remove=\"@(_AsmPackageFSharpBindingsSource_{s})\" />\n");
+        x.Append("    </ItemGroup>\n");
+        x.Append($"    <ItemGroup Condition=\"'@(_AsmPackageFSharpBindingsSource_{s})' != '' and '$(AsmGenerateBindings)' != 'false'\">\n");
+        x.Append($"      <CompileBefore Include=\"@(_AsmPackageFSharpBindingsSource_{s})\" />\n");
+        x.Append($"      <_AsmBindingsLibrary Include=\"{library}\" />\n");
         x.Append("    </ItemGroup>\n");
         x.Append("  </Target>\n\n");
 

@@ -29,8 +29,8 @@ public sealed class GivenThatWeWantToPackAWrapperOfAnAsmPackage(SdkUnderTest sdk
     /// <summary>
     /// A wrapper that takes the asm package by version is packed with a dependency on it, for
     /// its framework and at the chain's version, with NuGet's default exclude for a
-    /// PackageReference (<c>Build,Analyzers</c>), and with no native file of its own. Only a C#
-    /// wrapper has the generated bindings compiled in. A C# app that takes just the wrapper gets
+    /// PackageReference (<c>Build,Analyzers</c>), and with no native file of its own. A C# or F#
+    /// wrapper has the generated bindings compiled in (a VB one has none). A C# app that takes just the wrapper gets
     /// every RID's library from the asm package (the only library its deps.json lists them
     /// under), gets the asm package's <c>buildTransitive</c> targets two levels up, gets no
     /// bindings of its own (NuGet hands a package's content files to its direct users only),
@@ -53,7 +53,7 @@ public sealed class GivenThatWeWantToPackAWrapperOfAnAsmPackage(SdkUnderTest sdk
         Assert.Contains(new NuGetDependency("net10.0", ChainAsset.PackageId("Asm"), chain.Version, "Build,Analyzers"), wrap.Dependencies);
         Assert.Contains("lib/net10.0/Wrap.dll", wrap.Entries);
         Assert.Empty(wrap.EntriesUnder("runtimes/"));
-        Assert.Equal(language == DotnetLanguage.CSharp, BuildOutput.TypeNames(chain.AssemblyFile("Wrap", "Release")).Contains(chain.BindingsType("Asm")));
+        Assert.Equal(language != DotnetLanguage.VisualBasic, BuildOutput.TypeNames(chain.AssemblyFile("Wrap", "Release")).Contains(chain.BindingsType("Asm")));
 
         chain.Build("App").ShouldPass();
         string output = chain.OutputFolder("App");

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The F# twin of NetBindings (Integration/GivenThatWeWantFSharpBindings): an F# program that
+    calls the asm library ApiProto through its F# baseline alone, nothing declared by hand. The SDK
+    writes the baseline as obj/<configuration>/<tfm>/AsmBindings/Apiproto.g.fs (spelled out: the
+    test copier reads a dot-dot-slash in a project file as a folder the project needs), a
+    CompileBefore item: the namespace
+    Apiproto (the library's name), a module per .asm file, folders as namespaces
+    (Apiproto.Simd.Sum), a file with a function of its own name giving its module the suffix Asm
+    (Apiproto.AnswerAsm.Answer), the same names as the C# baseline. It prints one line per function:
+      add_ints 42 / answer 42 / halve 2.5 / name_length 5 / sum_bytes 10 / apply 42
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- A test program: tests/projects/Directory.Build.props sends packages to the local feed,
+         which this one never is. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ApiProto/ApiProto.asmproj" />
+  </ItemGroup>
+</Project>

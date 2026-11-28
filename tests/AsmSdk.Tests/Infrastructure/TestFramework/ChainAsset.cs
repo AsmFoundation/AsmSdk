@@ -73,9 +73,9 @@ public readonly record struct ChainReference(string Target, Hop Hop = Hop.Packag
 /// the graph: 42 per path to an asm library with offset 0.
 /// </para>
 /// <para>
-/// How each language calls an asm level: C# through the bindings the package or project gives
-/// it (<c>Chainadd.Add.AddInts</c>) unless told otherwise, F# and VB through a
-/// <c>DllImport</c> of their own (the bindings reach C# only). Every level's sources are written
+/// How each language calls an asm level: C# and F# through the bindings the package or project
+/// gives them (<c>Chainadd.Add.AddInts</c>; F#'s since the dotnet-integration plan's phase 9) unless
+/// told otherwise, VB through a <c>DllImport</c> of its own (no VB bindings). Every level's sources are written
 /// in the oldest syntax its language accepts (C# 7.3, block namespaces), so a level for
 /// netstandard2.0 or .NET Framework compiles too.
 /// </para>
@@ -171,7 +171,7 @@ public sealed class ChainAsset
     /// <param name="name">The level's name: folder, project, assembly, package id (<c>Chain.&lt;Name&gt;</c>) and namespace (<c>Chain.&lt;Name&gt;</c>).</param>
     /// <param name="language">C#, F# or VB.</param>
     /// <param name="references">The lower levels it references, each by package or project.</param>
-    /// <param name="useBindings">For C#: call an asm level through its generated bindings (true) or a DllImport of its own (false). Ignored for F# and VB.</param>
+    /// <param name="useBindings">For C# and F#: call an asm level through its generated bindings (true) or a DllImport of its own (false). Ignored for VB.</param>
     /// <param name="configure">Changes to the project before it is written (frameworks, properties, references), or null.</param>
     /// <returns>This chain.</returns>
     /// <exception cref="ArgumentException">The name is taken, or a reference names a level not added yet.</exception>
@@ -182,7 +182,7 @@ public sealed class ChainAsset
     /// <param name="name">The app's name.</param>
     /// <param name="language">C#, F# or VB.</param>
     /// <param name="references">The levels it references.</param>
-    /// <param name="useBindings">For C#: through the bindings or a DllImport when it references an asm level itself.</param>
+    /// <param name="useBindings">For C# and F#: through the bindings or a DllImport when it references an asm level itself.</param>
     /// <param name="configure">Changes to the project before it is written, or null.</param>
     /// <returns>This chain.</returns>
     /// <exception cref="ArgumentException">The name is taken, or a reference names a level not added yet.</exception>
@@ -469,7 +469,7 @@ public sealed class ChainAsset
         }
 
         Level[] targets = references.Select(r => _levels[r.Target]).ToArray();
-        bool bindings = language == DotnetLanguage.CSharp && useBindings;
+        bool bindings = language is DotnetLanguage.CSharp or DotnetLanguage.FSharp && useBindings;
         project.Sources.Add(kind == LevelKind.App ? AppSource(language, targets, bindings) : LibrarySource(name, language, targets, bindings));
         configure?.Invoke(project);
         string file = project.WriteTo(ProjectsFolder);
@@ -585,7 +585,7 @@ public sealed class ChainAsset
     /// <summary>The expression that calls one referenced level with (a, b) in a language.</summary>
     /// <param name="language">The calling level's language.</param>
     /// <param name="target">The called level.</param>
-    /// <param name="bindings">C#: through the generated bindings.</param>
+    /// <param name="bindings">C# and F#: through the generated bindings.</param>
     /// <returns>The expression's text.</returns>
     private static string Call(DotnetLanguage language, Level target, bool bindings)
     {
@@ -604,6 +604,7 @@ public sealed class ChainAsset
         {
             DotnetLanguage.CSharp when bindings => $"global::{BindingsNamespace(target)}.Add.AddInts(a, b)",
             DotnetLanguage.CSharp => $"{native}(a, b)",
+            DotnetLanguage.FSharp when bindings => $"global.{BindingsNamespace(target)}.Add.AddInts(a, b)",
             DotnetLanguage.FSharp => $"Native.{native}(a, b)",
             _ => $"{native}(a, b)",
         };
@@ -622,7 +623,7 @@ public sealed class ChainAsset
     /// <summary>The DllImport declarations of the asm levels a level calls without bindings.</summary>
     /// <param name="language">The calling level's language.</param>
     /// <param name="targets">The levels it references.</param>
-    /// <param name="bindings">C#: through the bindings (then no declaration is needed).</param>
+    /// <param name="bindings">C# and F#: through the bindings (then no declaration is needed).</param>
     /// <param name="indent">The indentation of each declaration line.</param>
     /// <returns>The declarations' text (empty when none is needed).</returns>
     private static string Imports(DotnetLanguage language, Level[] targets, bool bindings, string indent)
@@ -630,7 +631,7 @@ public sealed class ChainAsset
         var text = new StringBuilder();
         foreach (Level asm in targets.Where(t => t.Kind == LevelKind.Asm).DistinctBy(t => t.AssemblyName))
         {
-            if (language == DotnetLanguage.CSharp && bindings)
+            if (language is DotnetLanguage.CSharp or DotnetLanguage.FSharp && bindings)
             {
                 continue;
             }
@@ -658,7 +659,7 @@ public sealed class ChainAsset
     /// <param name="name">The level's name.</param>
     /// <param name="language">Its language.</param>
     /// <param name="targets">The levels it references.</param>
-    /// <param name="bindings">C#: through the bindings.</param>
+    /// <param name="bindings">C# and F#: through the bindings.</param>
     /// <returns>The source's file name and text.</returns>
     private static (string Name, string Text) LibrarySource(string name, DotnetLanguage language, Level[] targets, bool bindings)
     {
@@ -722,7 +723,7 @@ public sealed class ChainAsset
     /// <summary>An app's one source: prints <c>chain: &lt;sum&gt;</c> for (40, 2) and exits with 0.</summary>
     /// <param name="language">Its language.</param>
     /// <param name="targets">The levels it references.</param>
-    /// <param name="bindings">C#: through the bindings.</param>
+    /// <param name="bindings">C# and F#: through the bindings.</param>
     /// <returns>The source's file name and text.</returns>
     private static (string Name, string Text) AppSource(DotnetLanguage language, Level[] targets, bool bindings)
     {

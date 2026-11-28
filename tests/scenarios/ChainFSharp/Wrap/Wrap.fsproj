@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Level 2: an F# library that takes the asm package by version. NuGet gives it the native files;
-    it declares add_ints with DllImport (the package's bindings are C#). Packed as
+    Level 2: an F# library that takes the asm package by version. NuGet gives it the native files
+    and the package's F# bindings (Chainadd.Add.AddInts, compiled before its own files). Packed as
     Scenario.ChainFSharp.Wrap, which depends on Scenario.ChainFSharp.Asm and FSharp.Core.
   -->
   <PropertyGroup>

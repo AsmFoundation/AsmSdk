@@ -1,6 +1,6 @@
 {
   "$schema": "../scenario.schema.json",
-  "description": "The F# package chain, as a user builds it. An asm library on its own (build, pack), then an F# library that wraps the asm package by version with a DllImport of its own (pack), then an F# library over that one (pack), then an F# app that takes only the third package. The asm code arrives three packages down: NuGet shows the path, the app runs, publishes for this machine and as a self-contained single file, and runs from both.",
+  "description": "The F# package chain, as a user builds it. An asm library on its own (build, pack), then an F# library that wraps the asm package by version through its generated F# bindings (pack), then an F# library over that one (pack), then an F# app that takes only the third package. The asm code arrives three packages down: NuGet shows the path, the app runs, publishes for this machine and as a self-contained single file, and runs from both.",
   "steps": [
     {
       "run": "dotnet build Asm -c Release",
@@ -14,7 +14,7 @@
     },
     {
       "run": "dotnet pack Wrap",
-      "description": "Level 2 restores the asm package (natives only: the bindings are C#) and is packed with a dependency on it.",
+      "description": "Level 2 restores the asm package, compiles its F# bindings (the package's contentFiles/fs) and is packed with a dependency on it.",
       "files": ["../../packages/Scenario.ChainFSharp.Wrap.1.0.0.nupkg"]
     },
     {

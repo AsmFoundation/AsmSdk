@@ -58,14 +58,14 @@ public sealed class GivenThatWeWantToConsumeAnAsmPackage(SdkUnderTest sdk)
     /// A C#, F# or Visual Basic app takes an asm package by version (a chain of two levels, the
     /// package packed into the test's own feed). Its portable build carries every RID's library
     /// under <c>runtimes/&lt;rid&gt;/native/</c>, its deps.json names each one under the package,
-    /// and the program runs on this machine's build. Only the C# app has the package's generated
-    /// bindings compiled in: NuGet hands <c>contentFiles/cs</c> to C# projects alone, and the F#
-    /// and VB apps declare the import with <c>DllImport</c>.
+    /// and the program runs on this machine's build. The C# and F# apps have the package's
+    /// generated bindings compiled in: NuGet hands <c>contentFiles/cs</c> to C# projects and
+    /// <c>contentFiles/fs</c> to F# ones; the VB app declares the import with <c>DllImport</c>.
     /// </summary>
     /// <remarks>
-    /// Measured on 2026-11-28 before it was written: an F# project's assets file lists the
-    /// bindings (<c>codeLanguage: cs</c>) and its build leaves them out, so the F# app builds
-    /// without a warning and runs (plan log M4).
+    /// Measured on 2026-11-28 before it was written: an F# project's assets file lists the C#
+    /// bindings (<c>codeLanguage: cs</c>) and its build leaves them out (plan log M4). Since the
+    /// plan's phase 9 the package carries an F# baseline too, which the F# app compiles.
     /// </remarks>
     /// <param name="language">The app's language.</param>
     [Theory]
@@ -84,14 +84,14 @@ public sealed class GivenThatWeWantToConsumeAnAsmPackage(SdkUnderTest sdk)
         IReadOnlyList<string> expected = chain.NativePaths("Asm", "runtimes/{rid}/native");
         Assert.Equal(expected, BuildOutput.NativeFiles(output, "chainadd"));
         Assert.Equal(expected.Select(path => "runtimeTargets:" + path), BuildOutput.DepsNativeAssets(Path.Combine(output, "App.deps.json"), chain.DepsLibrary("Asm")).Keys);
-        Assert.Equal(language == DotnetLanguage.CSharp, BuildOutput.TypeNames(chain.AssemblyFile("App")).Contains(chain.BindingsType("Asm")));
+        Assert.Equal(language != DotnetLanguage.VisualBasic, BuildOutput.TypeNames(chain.AssemblyFile("App")).Contains(chain.BindingsType("Asm")));
         chain.RunBuilt("App").ShouldPass().ShouldHaveStdOutContaining(chain.ExpectedLine("App"));
     }
 
     /// <summary>
     /// A C#, F# or Visual Basic library takes an asm package by version and builds: its deps.json
     /// names every RID's library under the package (what a test host or an app's build reads to
-    /// find them), and only the C# library has the generated bindings compiled in.
+    /// find them), and the C# and F# libraries have the generated bindings compiled in (VB has none).
     /// </summary>
     /// <param name="language">The library's language.</param>
     [Theory]
@@ -108,6 +108,6 @@ public sealed class GivenThatWeWantToConsumeAnAsmPackage(SdkUnderTest sdk)
 
         IReadOnlyList<string> expected = chain.NativePaths("Asm", "runtimes/{rid}/native");
         Assert.Equal(expected.Select(path => "runtimeTargets:" + path), BuildOutput.DepsNativeAssets(Path.Combine(chain.OutputFolder("Lib"), "Lib.deps.json"), chain.DepsLibrary("Asm")).Keys);
-        Assert.Equal(language == DotnetLanguage.CSharp, BuildOutput.TypeNames(chain.AssemblyFile("Lib")).Contains(chain.BindingsType("Asm")));
+        Assert.Equal(language != DotnetLanguage.VisualBasic, BuildOutput.TypeNames(chain.AssemblyFile("Lib")).Contains(chain.BindingsType("Asm")));
     }
 }

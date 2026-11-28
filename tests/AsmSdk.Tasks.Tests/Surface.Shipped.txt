@@ -84,6 +84,7 @@ code ASM0146
 code ASM0147
 code ASM0148
 code ASM0149
+code ASM0150
 item AdditionalFiles
 item AllItemsFullPathWithTargetPath
 item Analyzer
@@ -92,6 +93,7 @@ item AsmPublicInclude
 item AsmPublicIncludeDirectory
 item AsmReferencedProgram
 item Compile
+item CompileBefore
 item CompilerVisibleItemMetadata
 item CompilerVisibleProperty
 item DirectPInvoke

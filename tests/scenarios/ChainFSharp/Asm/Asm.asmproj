@@ -2,8 +2,8 @@
   <!--
     Level 1 of the F# chain: the asm library chainadd for all eight RIDs, built and packed on its
     own as Scenario.ChainFSharp.Asm. add.asm is the x64 code (NASM), add.s the ARM64 code (GNU
-    syntax); both export int32_t add_ints(int32_t a, int32_t b). Its C# bindings reach C# only,
-    so the F# level above declares the import itself.
+    syntax); both export int32_t add_ints(int32_t a, int32_t b) with its PROTO line, so the package
+    carries the F# bindings its F# consumer compiles (Chainadd.Add.AddInts), beside the C# ones.
   -->
   <PropertyGroup>
     <AssemblyName>chainadd</AssemblyName>

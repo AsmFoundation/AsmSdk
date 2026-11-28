@@ -761,6 +761,49 @@
   </Target>
 
   <!--
+    _AsmAddFSharpBindings: the same baseline for an F# project (dotnet-integration plan, phase 9,
+    2026-11-28): the same names (Demo.Native.Add.AddInts), a module per .asm file (or, with
+    ClassKind Instance, a class whose members call externs in a private module), the STRUCTs as
+    sequential F# structs, shaped by the same AsmBindings items and properties.
+    AsmWriteBindings (Language F#) writes obj/.../AsmBindings/<namespace>.g.fs; it becomes a
+    CompileBefore item, because F# compiles its files in the order given and the project's own
+    files must see the bindings (measured: the F# SDK puts CompileBefore items first).
+    No generator: [AsmLibrary] is C# only, and so are the span overloads (ASM0150 when asked for)
+    and the generated loader. .NET 7 or later, as for C#. AsmGenerateBindings=false turns it off.
+    Each library joins _AsmBindingsLibrary too, as for C#.
+  -->
+  <Target Name="_AsmAddFSharpBindings"
+          AfterTargets="ResolveProjectReferences"
+          Condition="'$(UsingAsmFoundationSdk)' != 'true' and '$(Language)' == 'F#' and '$(AsmGenerateBindings)' != 'false' and '@(_AsmBindingReference)' != '' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion.TrimStart(`vV`))', '7.0'))">
+    <MSBuild Projects="@(_AsmBindingReference)"
+             Targets="GetAsmApiFile"
+             BuildInParallel="$(BuildInParallel)"
+             Properties="%(_AsmBindingReference.SetConfiguration);%(_AsmBindingReference.SetPlatform);%(_AsmBindingReference.SetTargetFramework)"
+             RemoveProperties="%(_AsmBindingReference.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AsmFSharpApiFile" />
+    </MSBuild>
+    <AsmWriteBindings Condition="'@(_AsmFSharpApiFile)' != ''"
+                      ApiFiles="@(_AsmFSharpApiFile)"
+                      Settings="@(AsmBindings)"
+                      Nesting="$(AsmBindingsNesting)"
+                      SpanOverloads="$(AsmBindingsSpanOverloads)"
+                      Visibility="$(AsmBindingsVisibility)"
+                      ClassKind="$(AsmBindingsClassKind)"
+                      Virtual="$(AsmBindingsVirtual)"
+                      Sealed="$(AsmBindingsSealed)"
+                      DefaultBindings="$(AsmDefaultBindings)"
+                      OutputDirectory="$(IntermediateOutputPath)AsmBindings/"
+                      Language="F#">
+      <Output TaskParameter="Sources" ItemName="_AsmFSharpBindingsSource" />
+      <Output TaskParameter="Libraries" ItemName="_AsmBindingsLibrary" />
+    </AsmWriteBindings>
+    <ItemGroup>
+      <CompileBefore Include="@(_AsmFSharpBindingsSource)" />
+      <FileWrites Include="@(_AsmFSharpBindingsSource)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
     The C# bindings' shared targets. AsmFoundation.Sdk's consumer targets and every asm package
     with bindings carry these three, word for word, and MSBuild keeps the last definition it
     imports: THEIR NAMES AND MEANINGS NEVER CHANGE.
