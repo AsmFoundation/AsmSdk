@@ -106,9 +106,10 @@ public sealed class ExampleTests(SdkUnderTest sdk)
     /// and WASI hosts) under native/ and never runtimes/, the public include file,
     /// netstandard1.0's lib/ marker and props, and the .NET consumer targets that give a
     /// PackageReference BinariesCopyPath (a shared library is packed, so they are there); and, the
-    /// library having PROTO lines, its C# bindings: the baseline its C# consumers compile
-    /// (contentFiles), the API file and the bindings generator (build/bindings/); and its C header
-    /// (include/crc32c.h), from the same lines.
+    /// library having PROTO lines, its bindings: the baselines its C# and F# consumers compile
+    /// (contentFiles/cs and, since the F# bindings of 2026-11-28, contentFiles/fs), the API file
+    /// and the bindings generator (build/bindings/); and its C header (include/crc32c.h), from the
+    /// same lines.
     /// </summary>
     [Fact]
     public void Crc32C_packs_its_library_where_dotnet_finds_it()
@@ -129,6 +130,7 @@ public sealed class ExampleTests(SdkUnderTest sdk)
                 "native/browser-wasm/freestanding/crc32c.a", "native/browser-wasm/freestanding/crc32c.wasm",
                 "native/wasi-wasm/freestanding/crc32c.a", "native/wasi-wasm/freestanding/crc32c.wasm",
                 "include/crc32c.h", "contentFiles/cs/net7.0/AsmBindings/crc32c.cs.pp",
+                "contentFiles/fs/net7.0/AsmBindings/crc32c.fs.pp",
                 "build/bindings/crc32c.api.json", "build/bindings/AsmFoundation.Sdk.Bindings.dll",
             },
             SdkUnderTest.PackageEntries(Path.Combine(Repo.Artifacts, "packages", "Samples.Crc32C.1.0.0.nupkg")));
