@@ -130,10 +130,18 @@ Microsoft.NET.TestFramework:
 | `ShouldPass`, `ShouldFail`, `ShouldReport(code)`, `ShouldNotReport`, `ShouldHaveStdOutContaining`, `ShouldNotHaveStdOutContaining` | checks of a result, chained; failures show the output's tail |
 | `ShouldOnlyHaveFiles`, `ShouldHaveFiles`, `ShouldNotHaveFiles` | checks of a folder (relative paths, forward slashes) |
 | `ConsumerProjects.WriteCSharp`, `WriteFSharp`, `WriteVisualBasic` | a console app of an asm library in that language, which prints `ConsumerProjects.Expected` (`add_ints(40, 2) = 42`). The C# one compiles at C# 7.3, so .NET Framework projects can use it unchanged; `properties` adds project properties (`PlatformTarget`, `LangVersion`, `Prefer32Bit`) |
+| `TestDotnetProject` | a general C#, F# or VB project: Sdk (plain, `.Web`, `.Worker`), OutputType, TargetFramework(s), Properties, `References` (`TestReference.Project(...)`, `.Package(id, version, metadata)`), `Sources` in compile order (F# lists them as Compile items; VB gets an empty RootNamespace) |
+| `sdk.CreateChain(identifier)` | a package chain (`ChainAsset`). `.AddAsm(name, offset, assemblyName)` adds the bottom; `.AddLibrary(name, language, [new("Asm", Hop.Package, Shape.Embedded, binariesCopyPath)])` and `.AddApp(...)` add the levels above, bottom-up. `.PackAll()` packs every non-app level into the chain's own feed; `.Build(app)` and `.RunBuilt(app)` build and run; `.Publish(app, PublishForm.NativeAot)` and `.RunPublished(...)` publish; `.Package(name)` reads a packed level (`NuGetPackage`: entries, nuspec, dependencies with `exclude`) |
+| `chain.ExpectedLine(app)` | what the app prints: `chain: <sum>`. The asm level returns `a + b + offset`, and each library's `Chain.<Name>.Api.Add` returns the sum of the levels it references, so it is 42 per path to an asm level with offset 0. C# calls an asm level through its generated bindings unless `useBindings: false`; F# and VB through a DllImport of their own |
 
 Packing in a copy: the copies share the local feed and the NuGet cache, so a test that packs
 gives its package a version, or a folder, of its own. Otherwise a parallel test's package of the
-same name and version would serve stale content from the shared cache.
+same name and version would serve stale content from the shared cache. A chain does this
+itself: its feed is `<root>/feed` (mapped to `Chain.*` in the copy's nuget.config), and every
+level is packed under `1.0.0-t<the test's hash>`. Measured 2026-11-28: with the version pinned
+to `1.0.0`, the second of two chains printed the first chain's answer (`chain: 42` for 43).
+Pack each level once per chain: a second pack under the same version stays unseen behind the
+cache.
 
 ## Switches
 

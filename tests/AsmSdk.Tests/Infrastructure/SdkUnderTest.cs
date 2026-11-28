@@ -235,6 +235,21 @@ public sealed class SdkUnderTest : IAsyncLifetime
         TestAssetsManager.CreateTestProject(project, Path.GetFileNameWithoutExtension(testFile), testMethod, identifier);
 
     /// <summary>
+    /// Starts a package chain in a fresh folder of the calling test's own: an asm library, .NET
+    /// libraries packed above it, apps at the top (<see cref="ChainAsset"/>), with a feed and a
+    /// package version of the chain's own.
+    /// </summary>
+    /// <param name="identifier">What tells this chain from the method's others (a theory row's values), or null.</param>
+    /// <param name="testMethod">The calling test's method (filled in by the compiler).</param>
+    /// <param name="testFile">The calling test's source file (filled in by the compiler).</param>
+    /// <returns>The empty chain.</returns>
+    /// <exception cref="IOException">The folder or its files cannot be written.</exception>
+    /// <remarks>A theory must pass an identifier per row: each row then gets its folder and its version.</remarks>
+    public ChainAsset CreateChain(string? identifier = null,
+        [CallerMemberName] string testMethod = "", [CallerFilePath] string testFile = "") =>
+        TestAssetsManager.CreateChain(this, Path.GetFileNameWithoutExtension(testFile), testMethod, identifier);
+
+    /// <summary>
     /// Runs <c>dotnet run</c> of a project with the test environment: its options, then the
     /// program's own arguments after "--".
     /// </summary>

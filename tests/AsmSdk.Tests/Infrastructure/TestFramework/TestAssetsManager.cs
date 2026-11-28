@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace AsmSdk.Tests.Infrastructure.TestFramework;
 
@@ -99,6 +100,74 @@ internal static partial class TestAssetsManager
         return new TestAsset(root, Path.Combine(projects, project.Name), project.Name);
     }
 
+    /// <summary>
+    /// Creates a package chain's folder (<see cref="ChainAsset"/>): the root files of
+    /// <c>tests/projects</c>, a package feed of the chain's own wired into the copy's
+    /// nuget.config for the <c>Chain.*</c> ids, and a version derived from the test's name.
+    /// </summary>
+    /// <param name="sdk">The fixture the chain's commands run with.</param>
+    /// <param name="testClass">The calling test's class.</param>
+    /// <param name="testMethod">The calling test's method.</param>
+    /// <param name="identifier">What tells this chain from the method's others, or null.</param>
+    /// <returns>The empty chain; its levels are added bottom-up.</returns>
+    /// <exception cref="IOException">The folder or its files cannot be written.</exception>
+    /// <remarks>
+    /// Why a version per test (<c>1.0.0-t&lt;hash&gt;</c>, the same 8 hex digits as the folder's
+    /// name): every copy shares the run's NuGet cache, and NuGet serves an id and version it has
+    /// cached without looking at the feed again. Two parallel tests that packed Chain.Asm 1.0.0
+    /// with different code would get one of the two. With a version of its own, a test only ever
+    /// restores its own packages, and the ids stay readable.
+    /// </remarks>
+    public static ChainAsset CreateChain(SdkUnderTest sdk, string testClass, string testMethod, string? identifier)
+    {
+        string root = PrepareFolder(testClass, testMethod, identifier);
+        string projects = Path.Combine(root, "tests", "projects");
+        WriteRootFiles(Repo.TestProjects, projects);
+        string feed = Path.Combine(root, "feed");
+        Directory.CreateDirectory(feed);
+        AddChainFeed(Path.Combine(projects, "nuget.config"), feed);
+        return new ChainAsset(sdk, root, projects, feed, "1.0.0-t" + ShortHash(FullName(testClass, testMethod, identifier)));
+    }
+
+    /// <summary>
+    /// Adds the chain's feed to a copy's nuget.config, mapped to the <see cref="ChainAsset.IdPrefix"/>
+    /// ids, beside the shared local feed (the SDK, the toolchain) and nuget.org.
+    /// </summary>
+    /// <param name="config">The copy's nuget.config.</param>
+    /// <param name="feed">The chain's feed folder.</param>
+    /// <exception cref="IOException">The file cannot be read or written.</exception>
+    /// <exception cref="InvalidOperationException">The file has no packageSources or packageSourceMapping section.</exception>
+    /// <remarks>
+    /// Package source mapping is on in that config (every id must map to a source), so the feed
+    /// needs a pattern of its own. <c>Chain.*</c> is more specific than nuget.org's <c>*</c>, and
+    /// NuGet takes the most specific pattern.
+    /// </remarks>
+    private static void AddChainFeed(string config, string feed)
+    {
+        XDocument document = XDocument.Load(config);
+        XElement configuration = document.Root!;
+        XElement sources = configuration.Element("packageSources") ?? throw new InvalidOperationException($"{config} has no packageSources");
+        XElement mapping = configuration.Element("packageSourceMapping") ?? throw new InvalidOperationException($"{config} has no packageSourceMapping");
+        sources.Add(new XElement("add", new XAttribute("key", "chain"), new XAttribute("value", feed.Replace('\\', '/'))));
+        mapping.Add(new XElement("packageSource", new XAttribute("key", "chain"),
+            new XElement("package", new XAttribute("pattern", ChainAsset.IdPrefix + "*"))));
+        document.Save(config);
+    }
+
+    /// <summary>The full name of a test's copy: its class, method and identifier, which the folder's hash is taken of.</summary>
+    /// <param name="testClass">The test's class.</param>
+    /// <param name="testMethod">The test's method.</param>
+    /// <param name="identifier">The copy's identifier within the method, or null.</param>
+    /// <returns><c>Class.Method</c> or <c>Class.Method(identifier)</c>.</returns>
+    private static string FullName(string testClass, string testMethod, string? identifier) =>
+        $"{testClass}.{testMethod}" + (identifier is null ? "" : $"({identifier})");
+
+    /// <summary>The first 8 hex digits (lower case) of the SHA-256 of a copy's full name.</summary>
+    /// <param name="fullName">The copy's full name.</param>
+    /// <returns>The short hash, unique per test and identifier in practice.</returns>
+    private static string ShortHash(string fullName) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fullName)))[..8].ToLowerInvariant();
+
     /// <summary>Creates the empty folder of one test's copy, with a note naming the test.</summary>
     /// <param name="testClass">The test's class.</param>
     /// <param name="testMethod">The test's method.</param>
@@ -106,7 +175,7 @@ internal static partial class TestAssetsManager
     /// <returns>The folder's path.</returns>
     private static string PrepareFolder(string testClass, string testMethod, string? identifier)
     {
-        string fullName = $"{testClass}.{testMethod}" + (identifier is null ? "" : $"({identifier})");
+        string fullName = FullName(testClass, testMethod, identifier);
         string root = Path.Combine(Root, FolderName(testMethod, fullName));
         DeleteFolder(root);
 
@@ -178,7 +247,7 @@ internal static partial class TestAssetsManager
     private static string FolderName(string testMethod, string fullName)
     {
         string readable = UnsafeNameCharacters().Replace(testMethod, "_");
-        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fullName)))[..8].ToLowerInvariant();
+        string hash = ShortHash(fullName);
         int room = MaxFolderName - hash.Length - 1;
         return (readable.Length > room ? readable[..room] : readable) + "-" + hash;
     }
