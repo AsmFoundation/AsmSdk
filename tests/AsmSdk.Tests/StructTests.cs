@@ -233,15 +233,16 @@ public sealed class StructTests(SdkUnderTest sdk)
     /// <summary>
     /// A STRUCT line in a WebAssembly source stops the build with the reason, at the line, as a
     /// PROTO line does there (tests/projects/WasmStruct): the SDK lays structs out for the native
-    /// RIDs only.
+    /// RIDs only. The macro's .error is an MSBuild error at the STRUCT line itself, with the code
+    /// llvm-mc (AsmLogLlvmMcMessages moves it there from llvm-mc's "&lt;instantiation&gt;", where
+    /// before 2026-11-28 only llvm-mc's raw "note: while in macro instantiation" line named it).
     /// </summary>
     [Fact]
     public void A_struct_line_in_a_wasm_source_stops_the_build()
     {
         CommandResult build = sdk.BuildTestProject("WasmStruct");
         Assert.True(build.ExitCode != 0, $"WasmStruct built: {build.Tail()}");
-        Assert.Contains("STRUCT is not read from WebAssembly sources yet", build.StdOut, StringComparison.Ordinal);
-        Assert.Contains("shape.wasm.s:3:1: note: while in macro instantiation", build.StdOut, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"shape\.wasm\.s\(3,1\): error llvm-mc: STRUCT is not read from WebAssembly sources yet: .*\(in a macro invoked here\)"), build.StdOut);
     }
 
     /// <summary>
