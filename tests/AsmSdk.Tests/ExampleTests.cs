@@ -524,8 +524,9 @@ public sealed class ExampleTests(SdkUnderTest sdk)
     /// steps the whole 8192 x 8192 torus exactly as a cell-by-cell reference does (three
     /// generations of a random board, a glider across the wrapped corner, a blinker), and draws,
     /// pans and zooms; the swarm's step equals a single-precision reference bit for bit for all
-    /// 120,000 particles, pulled and pushed, and for the page's other counts (240,000 to
-    /// 2,000,000, the swarm kept and the newcomers on the ring), and its hand-written sine follows
+    /// 120,000 particles, pulled and pushed, at the wheel's pulls too, and for the page's other
+    /// counts (240,000 and 500,000, the swarm kept and the newcomers on the ring), and its
+    /// hand-written sine follows
     /// Math.sin; the ray marcher's finished picture equals a reference renderer that repeats its
     /// every f32 operation, bit for bit, also after a turn, a zoom and in the dark colours; the
     /// galaxy's step of every body and its first frame's light equal single-precision references

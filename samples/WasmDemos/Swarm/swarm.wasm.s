@@ -1,6 +1,6 @@
 // =============================================================================
-// swarm.wasm.s - the "Particle swarm" Wasm Demo: up to 2,000,000 particles
-// (the page's choice: 120,000 to 2,000,000) pulled towards the pointer, in
+// swarm.wasm.s - the "Particle swarm" Wasm Demo: up to 500,000 particles (the
+// page's choice: 120,000, 240,000 or 500,000) pulled towards the pointer, in
 // WebAssembly written by hand, drawing itself into an RGBA frame.
 //
 // The particles are stored as four arrays (x, y and the two velocities, f32),
@@ -16,36 +16,41 @@
 // pixel's colour from a 256-entry table that runs from the background through
 // the theme's inks, four pixels a loop.
 // A particle adds 18 * sqrt(120,000 / count): 18 at 120,000, 12.7 at 240,000,
-// 8.8 at 500,000, 6.2 at 1,000,000, 4.4 at 2,000,000, so a larger swarm draws
-// denser (its total grows as the square root of the count) without its core
-// saturating into solid ink, the owner's pick of 2026-11-26 between keeping
-// the brightness and adding 18 each.
+// 8.8 at 500,000, so a larger swarm draws denser (its total grows as the
+// square root of the count) without its core saturating into solid ink, the
+// owner's pick of 2026-11-26 between keeping the brightness and adding 18
+// each. 500,000 is the room: a million and two million filled the core with
+// white ("too much", the owner, 2026-12-01).
 //
 // Without a pointer over the frame the attractor follows a slow figure of
 // eight, cos(0.011 t) across and sin(0.022 t) down: WebAssembly has no sine or
 // cosine instruction, so sin_poly below is one, by range reduction and a
-// polynomial. The main button held down pushes the swarm away instead.
+// polynomial. The main button held down pushes the swarm away instead, at
+// 1.5 times the pull, and the wheel sets the pull k (60 at the start; 1.15
+// times harder a notch up, softer a notch down, from 15 to 240: the owner's
+// pick of 2026-12-01, so the swarm's controls have scrolling as every demo's
+// do).
 //
 // Exports (demo.map): demo_init, demo_theme, demo_pointer (x < 0: the pointer
-// left the frame), demo_wheel (unused), demo_command (1: scatter the swarm
-// again, 3: pause or resume, and a multiple of 4 from 4 to 2,000,000: that
+// left the frame), demo_wheel (the pull), demo_command (1: scatter the swarm
+// again, 3: pause or resume, and a multiple of 4 from 4 to 500,000: that
 // many particles from now on) and demo_frame, which returns the particles
 // moved (the count, or 0 when paused) for the page's figures.
 // =============================================================================
 
 BSS
 .p2align 4
-pos_x:                  // x of each particle (f32), room for 2,000,000; pos_y, vel_x and
-    .skip 8000000       // vel_y follow, each 8,000,000 bytes after the one before, which
+pos_x:                  // x of each particle (f32), room for 500,000; pos_y, vel_x and
+    .skip 2000000       // vel_y follow, each 2,000,000 bytes after the one before, which
 ENDDATA pos_x           // the loops' load and store offsets rely on
 pos_y:
-    .skip 8000000
+    .skip 2000000
 ENDDATA pos_y
 vel_x:
-    .skip 8000000
+    .skip 2000000
 ENDDATA vel_x
 vel_y:
-    .skip 8000000
+    .skip 2000000
 ENDDATA vel_y
 .p2align 4
 density:                // one f32 per pixel, up to 1280 x 720
@@ -63,7 +68,8 @@ ENDDATA colours
 state:                  // +0 width, +4 height (i32), +8 x and +12 y of the pointer (f32; x < 0:
     .skip 64            // none), +16 its buttons, +20 the frame count, +24 the random state,
 ENDDATA state           // +28 paused, +32 dark, +36 the particle count, +40..+52 the four
-                        // colour stops, +56 the density a particle adds (f32)
+                        // colour stops, +56 the density a particle adds (f32), +60 the
+                        // pull k (f32, 15 to 240)
 
 // ADD_SHARE lane: in demo_frame's physics loop, the particle in that lane adds
 // its share (local 21) to its pixel, whose byte offset in the density is lane
@@ -276,7 +282,7 @@ LOCAL_FUNCTION scatter_range, (i32, i32) -> ()
         local.get 5
         f32.mul
         f32.add
-        f32.store 8000000       // y
+        f32.store 2000000       // y
         ADDRESS pos_x
         local.get 0
         i32.add
@@ -286,7 +292,7 @@ LOCAL_FUNCTION scatter_range, (i32, i32) -> ()
         f32.div
         f32.const 0x1.666666p0       // 1.4
         f32.mul
-        f32.store 16000000      // vx: along the tangent (-v, u)
+        f32.store 4000000       // vx: along the tangent (-v, u)
         ADDRESS pos_x
         local.get 0
         i32.add
@@ -295,7 +301,7 @@ LOCAL_FUNCTION scatter_range, (i32, i32) -> ()
         f32.div
         f32.const 0x1.666666p0       // 1.4
         f32.mul
-        f32.store 24000000      // vy
+        f32.store 6000000       // vy
         local.get 0
         i32.const 4
         i32.add
@@ -321,7 +327,7 @@ LOCAL_FUNCTION scatter, () -> ()
     memory.fill 0
 ENDFUNCTION scatter
 
-// set_count(n): n particles from now on (a multiple of 4 from 4 to 2,000,000:
+// set_count(n): n particles from now on (a multiple of 4 from 4 to 500,000:
 // demo_command checks). A larger count scatters only the particles it adds, on
 // the ring, so the swarm on screen carries on and the newcomers stream into
 // it; a smaller one leaves the particles it drops in memory, unmoved and
@@ -481,7 +487,7 @@ ENDFUNCTION build_colours
 // larger than 1280 x 720, empty, or not a multiple of 4 pixels wide (the
 // density loops go four pixels at a time). Scatters a swarm of 120,000, the
 // module's own count (a second call starts over at 120,000 too); the page's
-// Particles choice, sent once at its start, then makes it a million.
+// Particles choice, sent once at its start, then sets the count it shows.
 // -----------------------------------------------------------------------------
 FUNCTION demo_init, (i32, i32) -> (i32)
     local.get 0
@@ -532,6 +538,9 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     ADDRESS state
     f32.const 18.0              // 18 * sqrt(120,000 / 120,000), as set_count would make it
     f32.store 56
+    ADDRESS state
+    f32.const 60.0              // the pull, until the wheel sets another
+    f32.store 60
     CALL scatter
     i32.const 0
     CALL build_colours
@@ -561,13 +570,33 @@ FUNCTION demo_pointer, (f32, f32, i32) -> ()
     i32.store 16
 ENDFUNCTION demo_pointer
 
-// demo_wheel(x, y, delta): nothing to zoom here.
+// demo_wheel(x, y, delta): the pull, 1.15 times harder for a notch up (delta <
+// 0), 1 / 1.15 for a notch down, kept within 15 to 240; where the pointer is
+// does not matter. The fluid's brush wheel does the same, with the same two
+// constants, in the same order (check.mjs repeats it).
 FUNCTION demo_wheel, (f32, f32, f32) -> ()
+    ADDRESS state
+    ADDRESS state
+    f32.load 60
+    local.get 2
+    f32.const 0.0
+    f32.lt
+    if f32
+        f32.const 0x1.266666p0       // 1.15
+    else
+        f32.const 0x1.bd37a6p-1      // 1 / 1.15
+    end_if
+    f32.mul
+    f32.const 240.0
+    f32.min
+    f32.const 15.0
+    f32.max
+    f32.store 60
 ENDFUNCTION demo_wheel
 
 // demo_command(command): 1 scatters the swarm again, 3 pauses or resumes it, and
-// a multiple of 4 from 4 to 2,000,000 makes that the particle count (the page's
-// choices send 120000 to 2000000). Any other command is ignored: a count past
+// a multiple of 4 from 4 to 500,000 makes that the particle count (the page's
+// choices send 120000, 240000 and 500000). Any other command is ignored: a count past
 // the arrays' room, or one the four-wide physics loop cannot step.
 FUNCTION demo_command, (i32) -> ()
     local.get 0
@@ -591,7 +620,7 @@ FUNCTION demo_command, (i32) -> ()
     i32.const 4
     i32.ge_s
     local.get 0
-    i32.const 2000000
+    i32.const 500000
     i32.le_s
     i32.and
     local.get 0
@@ -689,14 +718,17 @@ FUNCTION demo_frame, () -> (i32)
         local.get 21
         f32x4.splat
         local.set 4
-        f32.const 60.0              // pulled; pushed (-90) while the main button is down
-        local.set 20
+        ADDRESS state
+        f32.load 60                 // pulled at k (the wheel's); pushed at -1.5 k while
+        local.set 20                // the main button is down (-90 at the start's 60)
         ADDRESS state
         i32.load 16
         i32.const 1
         i32.and
         if
-            f32.const -90.0
+            local.get 20
+            f32.const -1.5
+            f32.mul
             local.set 20
         end_if
         local.get 20
@@ -793,7 +825,7 @@ FUNCTION demo_frame, () -> (i32)
             local.set 17            // dx
             local.get 4
             local.get 0
-            v128.load 8000000
+            v128.load 2000000
             local.tee 14
             f32x4.sub
             local.set 18            // dy
@@ -810,7 +842,7 @@ FUNCTION demo_frame, () -> (i32)
             f32x4.div
             local.set 19            // f = k / (dx^2 + dy^2 + 900)
             local.get 0
-            v128.load 16000000
+            v128.load 4000000
             local.get 17
             local.get 19
             f32x4.mul
@@ -819,7 +851,7 @@ FUNCTION demo_frame, () -> (i32)
             f32x4.mul
             local.set 15            // vx = (vx + dx f) 0.993
             local.get 0
-            v128.load 24000000
+            v128.load 6000000
             local.get 18
             local.get 19
             f32x4.mul
@@ -875,13 +907,13 @@ FUNCTION demo_frame, () -> (i32)
             local.get 10
             f32x4.min
             local.tee 14            // y, clamped
-            v128.store 8000000
+            v128.store 2000000
             local.get 0
             local.get 15
-            v128.store 16000000
+            v128.store 4000000
             local.get 0
             local.get 16
-            v128.store 24000000
+            v128.store 6000000
             // The four pixels, (trunc y) width + trunc x, in bytes; each takes its share.
             local.get 14
             i32x4.trunc_sat_f32x4_s

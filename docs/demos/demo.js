@@ -16,11 +16,17 @@
 // states every speed figure), and a row of .wasm-demo-gesture items: the mouse and wheel gestures,
 // each with a data-hint sentence.
 //
-// The page's own chrome round the module, also here (the owner's requests of 2026-12-01):
-//   - a first-use hint over the frame, built from the gesture row: each gesture's mouse with the
-//     part it uses flashing, and its hint; it fades at the first press or wheel turn on the frame;
-//   - a Full screen button in every strip: the demo, frame and strip, fills the screen (Esc, the
-//     browser's own key, leaves it);
+// The page's own chrome round the module, also here (the owner's requests of 2026-12-01, asked
+// twice: the second time with "YOU DID NOT DO WHAT I ASKED"):
+//   - a first-use hint in the middle of the frame, a drawing built from the gesture row: per
+//     gesture a large mouse whose button, wheel or arrows flash, a trail when the gesture drags,
+//     and its sentence; it goes at the first press, click, choice or wheel turn anywhere on the
+//     demo (the frame or its controls), the Full screen buttons excepted, so a demo opened full
+//     screen still shows it, in the middle of the screen;
+//   - Full screen, twice: a button on the frame's corner and one in the strip. The demo, frame and
+//     strip, fills the screen; Esc (the browser's own key) or either button leaves. Where the
+//     browser has no Fullscreen API or refuses it (an iPhone, a frame without allowfullscreen,
+//     a headless browser), the demo fills the window instead, and Esc leaves that too;
 //   - tabs (.wasm-demo-tabs, the overview's six demos): a tab shows its panel and hides the others;
 //   - each demo starts the first time it is shown (a hidden tab's waits), and steps only while it
 //     is shown, so six demos on one page cost what the one on screen costs.
@@ -74,11 +80,33 @@ async function load(url) {
 }
 
 /**
- * Wraps the canvas in a stage and lays the first-use hint over it: one line per gesture of the
- * demo's row (the same mouse drawing, data-mouse, with the part it uses flashing, and the
- * gesture's data-hint). Gestures without a hint are left out; a row without any adds no hint. The
- * hint is a copy of the row, so it is hidden from screen readers (aria-hidden), and it lets the
- * pointer through to the canvas, whose first press or wheel turn dismisses it for good.
+ * The first-use hint's mouse, drawn once for every gesture (viewBox 120 x 120, the mouse 52 x 88
+ * in its middle): the body, its two buttons and its wheel, then the marks a gesture adds round it,
+ * the scroll chevrons, the move arrows and the drag trail. All parts are always in the drawing;
+ * main.css shows the ones a gesture uses (data-mouse, data-drag on its item) and flashes the part
+ * it presses. The lit buttons come before the lines and the outline, which stay on top of them.
+ * The quarter arcs share the body's corner centres, (60, 40), so a lit button fills its corner.
+ */
+const MOUSE = `<svg class="wasm-demo-mouse" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+<g class="wasm-demo-mouse-move"><path d="M25 58H7M13 52L7 58L13 64"/><path d="M95 58H113M107 52L113 58L107 64"/><path d="M60 11V1M54 7L60 1L66 7"/></g>
+<rect class="wasm-demo-mouse-body" x="34" y="14" width="52" height="88" rx="26"/>
+<path class="wasm-demo-mouse-left" d="M60 14A26 26 0 0 0 34 40V50H60Z"/>
+<path class="wasm-demo-mouse-right" d="M60 14A26 26 0 0 1 86 40V50H60Z"/>
+<rect class="wasm-demo-mouse-wheel" x="55" y="22" width="10" height="18" rx="5"/>
+<path class="wasm-demo-mouse-lines" d="M34 50H86M60 14V22M60 40V50"/>
+<rect class="wasm-demo-mouse-outline" x="34" y="14" width="52" height="88" rx="26"/>
+<g class="wasm-demo-mouse-scroll"><path d="M97 41L105 33L113 41"/><path d="M97 55L105 63L113 55"/></g>
+<g class="wasm-demo-mouse-drag"><path d="M90 103Q111 100 112 77"/><path d="M106 83L112 75L118 83"/></g>
+</svg>`;
+
+/**
+ * Wraps the canvas in a stage and lays the first-use hint in its middle: a drawing with one item
+ * per gesture of the demo's row, the large mouse (MOUSE) with the part the gesture uses flashing
+ * (its data-mouse; data-drag adds the moving trail) over the gesture's data-hint sentence. Up to
+ * three items a row (four make two rows of two). Gestures without a hint are left out; a row
+ * without any adds no hint. The hint is a copy of the row, so it is hidden from screen readers
+ * (aria-hidden), and it lets the pointer through to the canvas: start() dismisses it at the first
+ * use of the demo.
  * @param {HTMLElement} root the demo's .wasm-demo element.
  * @param {HTMLCanvasElement} canvas its canvas.
  * @returns {function(): void} the dismissal (nothing once dismissed, or when there is no hint).
@@ -93,12 +121,19 @@ function addHint(root, canvas) {
   const hint = document.createElement('div');
   hint.className = 'wasm-demo-hint';
   hint.setAttribute('aria-hidden', 'true');
+  // The fewest rows of at most three, as even as they go: 4 -> 2 + 2, 5 -> 3 + 2, 6 -> 3 + 3.
+  const rows = Math.ceil(gestures.length / 3);
+  hint.style.setProperty('--wasm-demo-hint-columns', String(Math.ceil(gestures.length / rows)));
   for (const gesture of gestures) {
-    const line = document.createElement('span');
-    line.className = 'wasm-demo-gesture';
-    line.dataset.mouse = gesture.dataset.mouse;
-    line.textContent = gesture.dataset.hint;
-    hint.append(line);
+    const item = document.createElement('div');
+    item.className = 'wasm-demo-hint-item';
+    item.dataset.mouse = gesture.dataset.mouse;
+    if (gesture.dataset.drag !== undefined) item.dataset.drag = '';
+    item.innerHTML = MOUSE;
+    const sentence = document.createElement('span');
+    sentence.textContent = gesture.dataset.hint;
+    item.append(sentence);
+    hint.append(item);
   }
   stage.append(hint);
   let done = false;
@@ -111,44 +146,111 @@ function addHint(root, canvas) {
   };
 }
 
+/** The corner button's drawings (24 x 24, stroked): four corners pointing out, to enter full screen. */
+const EXPAND = 'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15';
+/** The same corners pointing in, to leave it. */
+const COLLAPSE = 'M9 3V9H3M15 3V9H21M21 15H15V21M3 15H9V21';
+
 /**
- * Adds the Full screen button to the demo's controls: the whole demo (frame and strip) fills the
- * screen, and the button then leaves full screen, as Esc does (the browser's own key). Safari
- * before 16.4 knows only the webkit-prefixed calls; a browser with neither gets no button.
+ * Adds full screen to the demo, as two buttons: one on the frame's top right corner (where a video
+ * player has it, so it is found without reading the strip) and "Full screen" at the end of the
+ * strip. Either one fills the screen with the whole demo, frame and strip, and leaves it again;
+ * Esc leaves too. The browser's Fullscreen API comes first (unprefixed, else Safari's
+ * webkit-prefixed one, which answers by events instead of a promise). Where it is missing (an
+ * iPhone's Safari has it for video only) or refuses (a frame without allowfullscreen, a headless
+ * browser), the demo fills the browser's window instead: a fixed box over the page, the page's own
+ * scrolling stopped, left by Esc or either button like the real thing. Both buttons always name
+ * the way they go ("Exit full screen (Esc)" while on).
  * @param {HTMLElement} root the demo's .wasm-demo element.
+ * @param {HTMLElement} stage the stage addHint wrapped round the canvas: the corner button's place.
  */
-function addFullScreen(root) {
+function addFullScreen(root, stage) {
   const enter = root.requestFullscreen || root.webkitRequestFullscreen;
-  const controls = root.querySelector('.wasm-demo-controls');
-  if (!enter || !controls) return;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'wasm-demo-fullscreen';
-  button.textContent = 'Full screen';
-  button.setAttribute('aria-pressed', 'false');
+  const leave = document.exitFullscreen || document.webkitExitFullscreen;
   /**
    * The element shown full screen now, prefixed or not.
    * @returns {Element|null} it, or null.
    */
   const current = () => document.fullscreenElement || document.webkitFullscreenElement || null;
-  button.addEventListener('click', () => {
-    const result = current() === root
-      ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
-      : enter.call(root);
-    // The standard calls return a promise that rejects when the browser refuses (a frame without
-    // allowfullscreen, a headless browser): the button then simply does nothing, rather than
-    // leaving an unhandled rejection. The webkit-prefixed calls return nothing.
-    if (result && typeof result.catch === 'function') result.catch(() => {});
-  });
-  /** Keeps the button's words and state in step, however full screen was entered or left (Esc). */
+  /**
+   * Whether this demo fills the screen (the browser's full screen) or the window (the stand-in).
+   * @returns {boolean} true while either is on.
+   */
+  const isOn = () => current() === root || root.classList.contains('wasm-demo-full');
+  const corner = document.createElement('button');
+  corner.type = 'button';
+  corner.className = 'wasm-demo-fs wasm-demo-fs-corner';
+  corner.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${EXPAND}"/></svg>`;
+  const strip = document.createElement('button');
+  strip.type = 'button';
+  strip.className = 'wasm-demo-fs';
+  /**
+   * Puts both buttons' words and the corner's drawing in step with the demo, however it changed
+   * (a button, Esc, the browser). The words name the action, so the buttons carry no aria-pressed:
+   * a toggle's name must not change with its state (WAI-ARIA's button pattern), and these do.
+   */
   const sync = () => {
-    const on = current() === root;
-    button.textContent = on ? 'Exit full screen' : 'Full screen';
-    button.setAttribute('aria-pressed', String(on));
+    const on = isOn();
+    const label = on ? 'Exit full screen (Esc)' : 'Full screen';
+    strip.textContent = label;
+    corner.setAttribute('aria-label', label);
+    corner.title = label;
+    corner.querySelector('path').setAttribute('d', on ? COLLAPSE : EXPAND);
   };
+  /**
+   * The stand-in for a browser without full screen: the demo as a fixed box over the whole window.
+   * @param {boolean} on true to fill the window, false to put the demo back into the page.
+   */
+  const fillWindow = (on) => {
+    root.classList.toggle('wasm-demo-full', on);
+    document.documentElement.classList.toggle('wasm-demo-full-open', on);
+    sync();
+  };
+  // Safari's prefixed request returns nothing; its refusal arrives as webkitfullscreenerror, which
+  // must turn into the stand-in only for a request this demo made.
+  let prefixedAsk = false;
+  /** One press of either button: leave whichever full screen is on, else ask for the browser's. */
+  const toggle = () => {
+    if (root.classList.contains('wasm-demo-full')) {
+      fillWindow(false);
+      return;
+    }
+    if (current() === root) {
+      const result = leave.call(document);
+      // Leaving is not refused in practice; the promise is still caught, never left unhandled.
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+      return;
+    }
+    if (!enter) {
+      fillWindow(true);
+      return;
+    }
+    const result = enter.call(root);
+    if (result && typeof result.catch === 'function') {
+      result.catch(() => fillWindow(true));
+    } else {
+      prefixedAsk = true;
+    }
+  };
+  corner.addEventListener('click', toggle);
+  strip.addEventListener('click', toggle);
   document.addEventListener('fullscreenchange', sync);
-  document.addEventListener('webkitfullscreenchange', sync);
-  controls.append(button);
+  document.addEventListener('webkitfullscreenchange', () => {
+    prefixedAsk = false;
+    sync();
+  });
+  document.addEventListener('webkitfullscreenerror', () => {
+    if (!prefixedAsk) return;
+    prefixedAsk = false;
+    fillWindow(true);
+  });
+  // The browser leaves its own full screen at Esc; the stand-in is this script's, so this does.
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && root.classList.contains('wasm-demo-full')) fillWindow(false);
+  });
+  sync();
+  stage.append(corner);
+  root.querySelector('.wasm-demo-controls')?.append(strip);
 }
 
 /**
@@ -162,7 +264,19 @@ async function start(root) {
   const numbers = root.querySelector('.wasm-demo-numbers');
   const unit = root.dataset.unit || 'steps';
   const dismiss = addHint(root, canvas);
-  addFullScreen(root);
+  addFullScreen(root, canvas.parentElement);
+  // The hint stays until the reader first uses the demo: a press anywhere on it (the frame or a
+  // control), a click (a key's too: Enter or Space on a button), a choice, or (below) a wheel turn
+  // on a frame that takes the wheel. Capture, so a handler that stops the event cannot keep the
+  // hint up. The Full screen buttons are not a use: a demo opened full screen still shows it.
+  /**
+   * Dismisses the hint unless the event came from a Full screen button.
+   * @param {Event} event a pointerdown, click or change inside the demo.
+   */
+  const used = (event) => {
+    if (!(event.target instanceof Element) || !event.target.closest('.wasm-demo-fs')) dismiss();
+  };
+  for (const type of ['pointerdown', 'click', 'change']) root.addEventListener(type, used, true);
   let m;
   try {
     m = await load(root.dataset.module);
@@ -192,10 +306,8 @@ async function start(root) {
   };
   for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
     canvas.addEventListener(type, (event) => {
-      if (type === 'pointerdown') {
-        canvas.setPointerCapture(event.pointerId);
-        dismiss();
-      }
+      // A press on the frame has already dismissed the hint (the demo's capture listener above).
+      if (type === 'pointerdown') canvas.setPointerCapture(event.pointerId);
       const [x, y] = at(event);
       m.demo_pointer(x, y, event.buttons);
     });
@@ -203,7 +315,8 @@ async function start(root) {
   canvas.addEventListener('pointerleave', () => m.demo_pointer(-1, -1, 0));
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   if (root.dataset.wheel !== undefined) {
-    // Only the demos that zoom take the wheel from the page's scrolling.
+    // Only the demos whose wheel does something take it from the page's scrolling; on the others
+    // the wheel scrolls the page past the demo, which is not a use, so it leaves the hint up.
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
       dismiss();

@@ -27,8 +27,9 @@ to three times their length. Each WebAssembly instruction solves four springs.
       <button type="button" data-command="3">Pause</button>
     </span>
     <div class="wasm-demo-gestures">
-      <span class="wasm-demo-gesture" data-mouse="right" data-hint="Hold right click and drag to tear the cloth"><b>Right-drag</b> tear it</span>
-      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click to pinch the cloth and pull it"><b>Drag</b> pinch and pull the cloth</span>
+      <span class="wasm-demo-gestures-title">Mouse</span>
+      <span class="wasm-demo-gesture" data-mouse="right" data-drag data-hint="Hold right click to tear the cloth"><b>Right-drag</b> tear the cloth</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click to pinch the cloth"><b>Left-drag</b> pinch and pull the cloth</span>
       <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to come nearer or go farther"><b>Scroll</b> nearer or farther</span>
     </div>
   </div>

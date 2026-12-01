@@ -11,7 +11,8 @@ marched through the scene four rays at a time, and the picture sharpens while yo
       <button type="button" data-command="1">First view</button>
     </span>
     <div class="wasm-demo-gestures">
-      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click and drag to turn the camera"><b>Drag</b> turn the camera</span>
+      <span class="wasm-demo-gestures-title">Mouse</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to turn the camera"><b>Left-drag</b> turn the camera</span>
       <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to come nearer or go farther"><b>Scroll</b> nearer or farther</span>
     </div>
   </div>

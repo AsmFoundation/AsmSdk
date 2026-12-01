@@ -12,27 +12,41 @@ Each SDK release names the one it was tested with.
 
 ### Added
 
-- **Wasm Demos: all six in tabs on the overview, a hint over each frame, full screen, and a fan in
-  the fluid** (the owner's requests of 2026-12-01):
+- **Wasm Demos: all six in tabs on the overview, a drawing of the controls over each frame, full
+  screen, a fan in the fluid, and a wheel for the swarm** (the owner's requests of 2026-12-01, made
+  twice; the second time also chose the swarm's start, its wheel and how the fan starts):
   - **Tabs:** the overview opens on the demos themselves, a tab each with all its controls, the
     particle swarm first ("particle swarm is default"); the address keeps the tab (`#fluid`).
     Each panel is its page's demo block exactly, and the new
     `Wasm_demos_overview_tabs_are_the_pages_demos` test fails when a page and its tab differ.
-  - **A hint over the frame** until the first press or wheel turn on it: each gesture's mouse
-    with the button or the wheel it takes flashing, and a sentence ("Hold right click and drag
-    to tear the cloth"). `demo.js` builds it from the gesture row, each gesture's `data-hint`,
-    so the row and the hint say the same; the mouse and the wheel are named wherever the pages
-    name controls.
-  - **Full screen:** a button in every demo's strip fills the screen with the frame and its strip;
-    Esc leaves it, as the browser's own key.
+  - **A drawing of the controls in the middle of the frame** until the reader first uses the demo
+    (a press, click, choice or wheel turn on the frame or its controls; the Full screen buttons
+    excepted, so a demo opened full screen still shows it): per gesture a large mouse whose
+    button, wheel or arrows flash, a trail when the gesture drags, and its sentence (the cloth's
+    are the owner's own, "Hold right click to tear the cloth" and "Hold left click to pinch the
+    cloth"). It is sized in container query units, a tenth of the frame's width a mouse, so full
+    screen shows it as large in proportion. `demo.js` builds it from the gesture row
+    (`data-mouse`, `data-drag`, `data-hint`), so the row and the drawing say the same; each row
+    opens with the word Mouse and names the button ("Left-drag", "Right click"), and the pages
+    name the mouse and the wheel wherever they name controls.
+  - **Full screen:** a button on the frame's top right corner and one in the strip fill the screen
+    with the frame and its strip; Esc or either button leaves ("Exit full screen (Esc)"). Where
+    the browser has no Fullscreen API or refuses it (an iPhone, a frame without
+    `allowfullscreen`), the demo fills the window instead, and Esc leaves that too.
   - **A demo starts the first time it is shown** and steps only while it is shown, so six on one
     page cost what the visible one costs.
-  - **The fluid's fan:** the Fan button puts out a fan the module draws (a housing, three blades
-    turning with its power, a knob on a stem) whose jet pulls the fluid in front of it; drag it
-    to move it, drag its knob to turn it, scroll on it (or Fan − and Fan +) to set its power from
-    1 to 9. Dragging the fan pours and pushes nothing. The brush starts at 7 cells, half what it
-    was. `check.mjs` holds the fan's jet and drawing to the reference bit for bit and checks its
-    turns, moves and power (14 more checks; 136 in all for the six demos).
+  - **The fluid's fan:** the Fan button puts out a fan the module draws (a housing, four curved
+    blades turning with its power, a hub, a knob on a stem) whose jet pulls the fluid in front of
+    it; drag it to move it, drag its knob to turn it, scroll on it (or Fan − and Fan +) to set its
+    power from 1 to 9. Dragging the fan pours and pushes nothing. No fan until Fan is pressed (the
+    owner's choice). The brush starts at 7 cells, half what it was. `check.mjs` holds the fan's
+    jet and drawing to the reference bit for bit and checks its turns, moves and power (14 more
+    checks).
+  - **The swarm's wheel** (the owner's pick, "Scroll pulls harder or softer"): the swarm was the
+    one demo whose wheel did nothing. Scrolling over it now sets the pull, 1.15 times harder a
+    notch up and softer a notch down, from 15 to 240 (60 at the start); the main button pushes at
+    1.5 times the pull. `check.mjs` steps it pulled and pushed against the reference (6 more
+    checks; 134 in all for the six demos).
 
 - **Wasm Demos: three more, the owner's picks of 2026-11-27** (after "Wasm demo is not good
   enough" and a search of other WebAssembly projects for ideas): a galaxy collision, a cloth you
@@ -241,16 +255,18 @@ Each SDK release names the one it was tested with.
 ### Changed
 
 - **Wasm Demos: bigger numbers that still run at 60 frames a second on a 2.5 GHz core** (the
-  owner's requests of 2026-12-01, "add 1m and 2m to particle swarm" and "put radical numbers that
-  work on 2.5GHz cpus"). Each figure is cycles a frame, measured under Node on one i9-13900K core
+  owner's requests of 2026-12-01, "put radical numbers that work on 2.5GHz cpus" and "add 1m and 2m
+  to particle swarm", the swarm's taken back the same day: "remove 1m and 2m to particle swarm, too
+  much"). Each figure is cycles a frame, measured under Node on one i9-13900K core
   pinned by affinity with its clock sampled (about 2.89 GHz: the shell's processes run
   throttled), and the time that makes at 2.5 GHz:
-  - **Particle swarm:** a million particles at first, choices from 120,000 to two million (the
-    arrays have room for 2,000,000). The density now fades before the step, and each group of
-    four particles adds its shares right after it moves, its four pixels from one `i32x4`, so no
-    position is read twice; the colours go four pixels a loop. The same pixels as before, bit for
-    bit, and 2.2 times as fast at 120,000: 3.7 million cycles a frame there, 18.8 million at a
-    million (7.5 ms at 2.5 GHz), 36 million at two million (14.4 ms).
+  - **Particle swarm:** 500,000 particles at first (the owner's pick), choices 120,000, 240,000
+    and 500,000; a million and two million were tried, at 7.5 and 14.4 ms a frame at 2.5 GHz, and
+    taken out ("too much": the swarm's core filled with white). The density now fades before the
+    step, and each group of four particles adds its shares right after it moves, its four pixels
+    from one `i32x4`, so no position is read twice; the colours go four pixels a loop. The same
+    pixels as before, bit for bit, and 2.2 times as fast at 120,000: 3.7 million cycles a frame
+    there and 10 million at 500,000 (1.5 and 4.1 ms at 2.5 GHz).
   - **Life:** 8192 by 8192 cells, 67 million (it was 4096 by 4096): about 23 million cycles a
     frame, 9 ms at 2.5 GHz. `check.mjs` steps the whole board three generations against the
     cell-by-cell reference.

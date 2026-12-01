@@ -218,18 +218,19 @@ function swarmShare(count) {
 /**
  * The swarm kernel: the scattered start, one step against the f32-exact reference (pointer
  * attractor), the figure of eight (its sine and cosine, to the polynomial's precision), the
- * push, the density and the colours, then the particle counts the page offers (240,000 to
- * 2,000,000 and back), each stepped against the reference, and the commands it must ignore.
+ * push, the density and the colours, then the particle counts the page offers (240,000 and
+ * 500,000, and back), each stepped against the reference, the commands it must ignore, and the
+ * wheel's pull (1.15 a notch, 15 to 240), pulled and pushed steps against the reference.
  * @param {string} path swarm.wasm.
  */
 async function checkSwarm(path) {
   const m = await load(path);
-  const W = 960, H = 540, N = 120000, STRIDE = 8000000;
+  const W = 960, H = 540, N = 120000, STRIDE = 2000000;
   const frame = m.demo_init(W, H);
   check(frame > 0 && m.demo_init(962, 540) === 0, 'swarm: demo_init takes 960 x 540, refuses a width that is not a multiple of 4');
   m.demo_init(W, H);
-  // The layout of swarm.wasm.s's BSS: pos_x, pos_y, vel_x, vel_y (8,000,000 bytes each: room for
-  // 2,000,000 particles), density (1280 x 720 f32), frame, colours (1 KiB), state (+36 the count,
+  // The layout of swarm.wasm.s's BSS: pos_x, pos_y, vel_x, vel_y (2,000,000 bytes each: room for
+  // 500,000 particles), density (1280 x 720 f32), frame, colours (1 KiB), state (+36 the count,
   // +56 the density a particle adds).
   const posX = frame - 3686400 - 4 * STRIDE, density = frame - 3686400, colours = frame + 3686400, state = colours + 1024;
   /**
@@ -306,9 +307,9 @@ async function checkSwarm(path) {
   // The page's particle counts: each one a command of its own (the count itself).
   const view = () => new DataView(m.memory.buffer);
   check(view().getInt32(state + 36, true) === N && view().getFloat32(state + 56, true) === 18,
-    'swarm: demo_init starts at 120,000 particles, each adding 18 to the density (the page then sends its choice, a million)');
+    'swarm: demo_init starts at 120,000 particles, each adding 18 to the density (the page then sends its choice)');
   m.demo_pointer(300, 200, 0);
-  for (const count of [240000, 500000, 1000000, 2000000]) {
+  for (const count of [240000, 500000]) {
     const before = view().getInt32(state + 36, true);
     const kept = arrays(before).map((a) => Float32Array.from(a));
     m.demo_command(count);
@@ -336,18 +337,56 @@ async function checkSwarm(path) {
       `swarm: at ${count.toLocaleString('en-US')} each frame adds count * share to the density (${after.toFixed(0)} against ${expected.toFixed(0)})`);
   }
   // Back to 120,000: the particles past it stay where they were, undrawn and unmoved.
-  const rest = arrays(2000000).map((a) => Float32Array.from(a.subarray(N)));
+  const rest = arrays(500000).map((a) => Float32Array.from(a.subarray(N)));
   m.demo_command(N);
   check(m.demo_frame() === N && view().getFloat32(state + 56, true) === 18, 'swarm: back at 120,000, demo_frame moves 120,000, each adding 18 again');
-  const tail = arrays(2000000).map((a) => a.subarray(N));
+  const tail = arrays(500000).map((a) => a.subarray(N));
   check(rest.every((a, k) => a.every((v, i) => Object.is(v, tail[k][i]))), 'swarm: the particles a smaller count drops are not moved');
   // Growing again scatters the newcomers anew, wherever the dropped ones had got to.
   m.demo_command(240000);
   check(onRing(N, 240000), 'swarm: growing again scatters the particles it adds on the ring afresh');
   m.demo_command(N);
   // Commands that are no count: past the arrays' room, not a multiple of 4, too small, negative.
-  for (const command of [2000004, 240001, 2, 0, -4, 4000000]) m.demo_command(command);
-  check(view().getInt32(state + 36, true) === N, 'swarm: commands that are no count (2,000,004, 240,001, 2, 0, -4, 4,000,000) leave it at 120,000');
+  for (const command of [500004, 240001, 2, 0, -4, 1000000, 2000000]) m.demo_command(command);
+  check(view().getInt32(state + 36, true) === N, 'swarm: commands that are no count (500,004, 240,001, 2, 0, -4, and the dropped 1,000,000 and 2,000,000) leave it at 120,000');
+
+  // The wheel (the owner's pick of 2026-12-01, "Scroll pulls harder or softer"): the pull k at
+  // state + 60, 60 from demo_init; a notch up (delta < 0) multiplies it by f32(1.15), a notch down
+  // by f32(1 / 1.15), kept within 15 to 240; the push is k * -1.5. Each step is the reference's.
+  const pull = () => view().getFloat32(state + 60, true);
+  const up = hexFloat('0x1.266666p0'), down = hexFloat('0x1.bd37a6p-1');
+  check(pull() === 60, 'swarm: the pull starts at 60');
+  m.demo_wheel(300, 200, -100);
+  const harder = Math.fround(60 * up);
+  check(pull() === harder, `swarm: a notch up pulls 1.15 times harder (${harder})`);
+  /**
+   * Steps the module once with the pointer at (300, 200) and the given buttons, and the reference
+   * with the given pull, from the same particles.
+   * @param {number} buttons the pointer's buttons (1: the main one, pushing).
+   * @param {number} k the pull the reference steps with.
+   * @returns {number} how many particles differ, by any field.
+   */
+  const stepWith = (buttons, k) => {
+    const [sx, sy, svx, svy] = arrays().map((a) => Float32Array.from(a));
+    m.demo_pointer(300, 200, buttons);
+    m.demo_frame();
+    swarmReference(sx, sy, svx, svy, 300, 200, k, W, H);
+    const [mx, my, mvx, mvy] = arrays();
+    let differ = 0;
+    for (let i = 0; i < N; i++) if (mx[i] !== sx[i] || my[i] !== sy[i] || mvx[i] !== svx[i] || mvy[i] !== svy[i]) differ++;
+    return differ;
+  };
+  diff = stepWith(0, harder);
+  check(diff === 0, `swarm: pulled at the wheel's pull, one step equals the reference, bit for bit (${diff} differ)`);
+  diff = stepWith(1, Math.fround(harder * -1.5));
+  check(diff === 0, `swarm: pushed at -1.5 times the wheel's pull, one step equals the reference (${diff} differ)`);
+  for (let i = 0; i < 40; i++) m.demo_wheel(0, 0, -1);
+  const top = pull();
+  for (let i = 0; i < 60; i++) m.demo_wheel(0, 0, 1);
+  check(top === 240 && pull() === 15, `swarm: the wheel keeps the pull within 15 to 240 (${top}, ${pull()})`);
+  m.demo_init(W, H);
+  m.demo_wheel(0, 0, 3);
+  check(pull() === Math.fround(60 * down), 'swarm: demo_init sets the pull back to 60, and a notch down makes it 60 * f32(1 / 1.15)');
 }
 
 /**
@@ -1311,17 +1350,19 @@ function fluidPixels(F) {
  * fluid.wasm.s's draw_fan in f32: round the fan's centre in frame pixels ((x - 0.75) 2, (y - 0.75)
  * 2), within 33 pixels and the frame, each pixel's offset rel from it paints, first match winning,
  * the knob (|rel - 26 d| <= 6, the knob's colour), the housing (13 <= |rel| <= 16), the stem (16 <=
- * rel . d <= 20, |rel x d| <= 1.5), the hub (|rel| <= 3.5), or inside the housing a blade (rel . b >
- * 0 and |rel x b| < 0.5 rel . b + 1.5, for the three axes b at the phase and 120 and 240 degrees on).
+ * rel . d <= 20, |rel x d| <= 1.5), the hub (|rel| <= 3.5), or inside the housing a curved blade:
+ * rel turned by theta = 3 / 512 r^2 to first order (rel' = rel + theta perp(rel)), then |rel' x b| <
+ * 7 / 32 |rel' . b| + 1, a pair of opposite blades for each of the two axes b, at the phase and a
+ * quarter turn on.
  * @param {Uint32Array} px the reference's pixels, painted in place.
  * @param {object} st the state: the fan's place, direction, phase and colours.
  */
 function fluidDrawFan(px, st) {
-  const f = Math.fround, S = hexFloat('0x1.bb67aep-1');
+  const f = Math.fround;
   const cx = f(f(st.fanX - 0.75) * 2), cy = f(f(st.fanY - 0.75) * 2), dx = st.dirX, dy = st.dirY;
   const b0x = sinPoly(f(st.phase + hexFloat('0x1.921fb6p0'))), b0y = sinPoly(st.phase);
-  const axes = [[b0x, b0y], [f(f(b0x * -0.5) - f(b0y * S)), f(f(b0x * S) + f(b0y * -0.5))],
-    [f(f(b0x * -0.5) + f(b0y * S)), f(f(b0y * -0.5) - f(b0x * S))]];
+  // The second axis is the first turned a quarter: (-sin p, cos p), an exact negation.
+  const axes = [[b0x, b0y], [-b0y, b0x]];
   const x0 = Math.trunc(Math.max(f(cx - 33), 0)), x1 = Math.trunc(Math.min(f(cx + 33), 959));
   const y0 = Math.trunc(Math.max(f(cy - 33), 0)), y1 = Math.trunc(Math.min(f(cy + 33), 539));
   for (let y = y0; y <= y1; y++) {
@@ -1335,9 +1376,10 @@ function fluidDrawFan(px, st) {
       else if (t >= 16 && t <= 20 && u <= 1.5) colour = st.fanColour;
       else if (r2 <= 12.25) colour = st.fanColour;
       else if (r2 < 169) {
+        const th = f(r2 * hexFloat('0x1.8p-8')), sx = f(rx - f(th * ry)), sy = f(ry + f(th * rx));
         for (const [bx, by] of axes) {
-          const bt = f(f(rx * bx) + f(ry * by)), bu = Math.abs(f(f(rx * by) - f(ry * bx)));
-          if (bt > 0 && bu < f(f(bt * 0.5) + 1.5)) { colour = st.fanColour; break; }
+          const bt = f(f(sx * bx) + f(sy * by)), bu = Math.abs(f(f(sx * by) - f(sy * bx)));
+          if (bu < f(f(Math.abs(bt) * hexFloat('0x1.cp-3')) + 1)) { colour = st.fanColour; break; }
         }
       }
       if (colour) px[y * 960 + x] = colour;

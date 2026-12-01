@@ -14,9 +14,10 @@ WebAssembly instruction updates 128 cells at once, fast enough for 60 generation
       <button type="button" data-command="3">Pause</button>
     </span>
     <div class="wasm-demo-gestures">
+      <span class="wasm-demo-gestures-title">Mouse</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to move around"><b>Left-drag</b> move around</span>
+      <span class="wasm-demo-gesture" data-mouse="right" data-drag data-hint="Hold right click and drag to draw cells"><b>Right-drag</b> draw cells</span>
       <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to zoom in and out"><b>Scroll</b> zoom in and out</span>
-      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click and drag to move around"><b>Drag</b> move around</span>
-      <span class="wasm-demo-gesture" data-mouse="right" data-hint="Hold right click and drag to draw cells"><b>Right-drag</b> draw cells</span>
     </div>
   </div>
   <p class="wasm-demo-help">The zoom runs from 8 pixels per cell out to 8 cells per pixel; zoomed out, each pixel is shaded by its share of live cells. Draw on a cleared board to watch your own patterns grow.</p>

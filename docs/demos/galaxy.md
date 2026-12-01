@@ -27,9 +27,10 @@ Two spiral galaxies meet, and every body pulls on every other: 3,072 stars and t
       <button type="button" data-command="3">Pause</button>
     </span>
     <div class="wasm-demo-gestures">
-      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click and drag to turn the view"><b>Drag</b> turn the view</span>
+      <span class="wasm-demo-gestures-title">Mouse</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to turn the view"><b>Left-drag</b> turn the view</span>
+      <span class="wasm-demo-gesture" data-mouse="right" data-hint="Right click to drop a black hole"><b>Right click</b> drop a black hole</span>
       <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to zoom in and out"><b>Scroll</b> zoom in and out</span>
-      <span class="wasm-demo-gesture" data-mouse="right" data-hint="Right click to drop a black hole"><b>Right-click</b> drop a black hole</span>
     </div>
   </div>
   <p class="wasm-demo-help">The view turns slowly until you drag it. A black hole lands where you click, on the plane through the middle facing you; there can be six, and a seventh moves the oldest.</p>

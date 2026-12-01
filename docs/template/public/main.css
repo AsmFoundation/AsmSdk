@@ -565,6 +565,9 @@ body[data-layout="landing"] { overflow-x: clip; }
   flex-basis: 100%; order: 2; display: flex; flex-wrap: wrap; gap: 0.35rem 1.4rem; padding-top: 0.5rem;
   border-top: 1px dashed var(--asm-paper-line); font-size: 0.84rem; color: var(--asm-heading);
 }
+/* The row opens with the word Mouse (the owner's request of 2026-12-01: "Ensure mouse and scrolling are
+   also mentioned as a control where controls mentioned"), set like the strip's choice labels. */
+.wasm-demo-gestures-title { font: 700 0.86rem "Archivo", system-ui, sans-serif; color: var(--asm-heading); }
 .wasm-demo-gesture { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
 .wasm-demo-gesture b { font-weight: 650; }
 .wasm-demo-gesture::before, .wasm-demo-gesture::after {
@@ -582,42 +585,89 @@ body[data-layout="landing"] { overflow-x: clip; }
 .wasm-demo-gesture[data-mouse="wheel"]::after { --asm-mouse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -3 24 26'%3E%3Crect x='6.5' y='3' width='3' height='5' rx='1.5'/%3E%3C/svg%3E"); }
 .wasm-demo-gesture[data-mouse="move"]::after { --asm-mouse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -3 24 26'%3E%3Cpath d='M-3 11h2M17 11h2M8 -2v1.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .wasm-demo-help { margin: 0.5rem 0 0; font-size: 0.9rem; color: var(--bs-secondary-color); }
-/* demo.js wraps the canvas in a stage, so the first-use hint can sit over the frame. */
-.wasm-demo-stage { position: relative; }
-/* The first-use hint (the owner's request of 2026-12-01: "flash the interaction instructions on top
-   of the game before user interacts with the interface for the first time"): demo.js copies the
-   gesture row into it, each gesture's mouse with the part it uses flashing and a sentence (the
-   gesture's data-hint). A dark glass panel in the frame's middle reads over any frame in either
-   theme; it lets the pointer through (the first press or wheel turn on the frame dismisses it), and
-   fades when dismissed. Reduced motion: the parts stay lit and the panel goes at once. */
-/* Centred by inset 0 and auto margins round a box as small as its lines: placed at left 50%, an
-   absolute box may only take the half of the frame to its right, and its sentences wrapped. */
+/* demo.js wraps the canvas in a stage, so the first-use hint and the corner's Full screen button can
+   sit over the frame. The stage is a size container: the hint's drawing is sized in cqw (hundredths
+   of the frame's width), so it is as large on a full screen as on the page, in proportion. */
+.wasm-demo-stage { position: relative; container-type: inline-size; }
+/* The first-use hint (the owner's request of 2026-12-01, made twice: "in center of screen a flashing
+   drawing of the interaction instructions on top of the game before user interacts with the
+   interface for the first time ... with control's icon flashing"): a drawing in the frame's middle
+   (and so the screen's, full screen), one item per gesture, a large mouse with the button, wheel or
+   arrows the gesture uses flashing in the accent and, when it drags, a trail running off it, over
+   the gesture's sentence. A dark glass panel reads over any frame in either theme. It lets the
+   pointer through, and demo.js fades it at the first use of the demo (a press, click, choice or
+   wheel turn). Up to three items a row; demo.js sets the count (--wasm-demo-hint-columns).
+   Centred by inset 0 and auto margins round a box as small as its content: placed at left 50%, an
+   absolute box may only take the half of the frame to its right, and its sentences wrap. */
 .wasm-demo-hint {
-  position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: calc(100% - 2rem);
-  display: flex; flex-direction: column; gap: 0.6rem; padding: 0.9rem 1.25rem; border-radius: 8px;
-  background: rgb(14 18 20 / 0.8); color: #f2f5f4; font: 600 1rem "Archivo", system-ui, sans-serif;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.3); pointer-events: none; transition: opacity 0.35s ease;
+  position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
+  max-width: calc(100% - 2rem); max-height: calc(100% - 1rem); overflow: hidden;
+  display: grid; grid-template-columns: repeat(var(--wasm-demo-hint-columns, 3), minmax(0, clamp(7.5rem, 19cqw, 17rem)));
+  justify-content: center; gap: clamp(0.5rem, 1.8cqw, 1.6rem) clamp(0.9rem, 3cqw, 2.6rem);
+  padding: clamp(0.6rem, 2.2cqw, 2rem) clamp(0.8rem, 3cqw, 2.6rem); border-radius: 10px;
+  background: rgb(14 18 20 / 0.84); color: #f2f5f4; font: 600 clamp(0.76rem, 1.65cqw, 1.45rem)/1.3 "Archivo", system-ui, sans-serif;
+  box-shadow: 0 0 0 1px rgb(62 234 140 / 0.35), 0 8px 28px rgb(0 0 0 / 0.35);
+  pointer-events: none; transition: opacity 0.35s ease;
 }
-.wasm-demo-hint .wasm-demo-gesture { white-space: normal; gap: 0.75rem; }
-/* The hint's mice are larger than the row's, so the flashing button or wheel is seen at a glance. */
-.wasm-demo-hint .wasm-demo-gesture::before, .wasm-demo-hint .wasm-demo-gesture::after { width: 28px; height: 32px; }
-.wasm-demo-hint .wasm-demo-gesture::after { background: #3eea8c; animation: wasm-demo-flash 1.1s ease-in-out infinite; }
+.wasm-demo-hint-item { display: flex; flex-direction: column; align-items: center; gap: 0.4em; text-align: center; }
 .wasm-demo-hint.wasm-demo-hint-gone { opacity: 0; }
-@keyframes wasm-demo-flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
-/* A phone's frame is small: a smaller, tighter hint still fits it. */
-@media (max-width: 576px) {
-  .wasm-demo-hint { gap: 0.3rem; padding: 0.5rem 0.75rem; font-size: 0.78rem; }
-  .wasm-demo-hint .wasm-demo-gesture::before, .wasm-demo-hint .wasm-demo-gesture::after { width: 15px; height: 17px; }
+/* The mouse (demo.js's MOUSE): every part is in the drawing, hidden until a gesture uses it. About a
+   tenth of the frame's width: 96 pixels on a 960-pixel frame, 160 on a full screen. */
+.wasm-demo-mouse { width: clamp(44px, 10cqw, 160px); height: clamp(44px, 10cqw, 160px); flex: none; overflow: visible; }
+.wasm-demo-mouse * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.wasm-demo-mouse-body { fill: rgb(255 255 255 / 0.08); }
+.wasm-demo-mouse-outline { stroke: #f2f5f4; stroke-width: 3; }
+.wasm-demo-mouse-lines { stroke: #f2f5f4; stroke-width: 2; stroke-opacity: 0.6; }
+.wasm-demo-mouse-wheel { stroke: #f2f5f4; stroke-width: 2; }
+.wasm-demo-mouse-left, .wasm-demo-mouse-right, .wasm-demo-mouse-scroll, .wasm-demo-mouse-move,
+.wasm-demo-mouse-drag { display: none; }
+/* The part the gesture presses: lit in the accent, flashing. */
+[data-mouse="left"] > .wasm-demo-mouse .wasm-demo-mouse-left,
+[data-mouse="right"] > .wasm-demo-mouse .wasm-demo-mouse-right {
+  display: inline; fill: #3eea8c; animation: wasm-demo-flash 1s ease-in-out infinite;
 }
-/* Full screen (the owner's request of 2026-12-01, "a full screen button, esc to exit"): the whole demo
-   fills the screen, the frame as large as fits with its strip under it (about 9rem for the strip,
-   which wraps on a narrow screen), on the page's background; the help line is left out. */
-.wasm-demo:fullscreen {
+[data-mouse="wheel"] > .wasm-demo-mouse .wasm-demo-mouse-wheel {
+  fill: #3eea8c; stroke: #3eea8c; animation: wasm-demo-flash 1s ease-in-out infinite;
+}
+/* The wheel's chevrons and the move arrows flash too; the chevrons take turns, up then down. */
+[data-mouse="wheel"] > .wasm-demo-mouse .wasm-demo-mouse-scroll,
+[data-mouse="move"] > .wasm-demo-mouse .wasm-demo-mouse-move { display: inline; stroke: #3eea8c; stroke-width: 5; }
+.wasm-demo-mouse-scroll path, .wasm-demo-mouse-move { animation: wasm-demo-flash 1s ease-in-out infinite; }
+.wasm-demo-mouse-scroll path + path { animation-delay: 0.5s; }
+/* A gesture that drags: a trail runs off the mouse, its dashes moving the way the mouse goes. */
+[data-drag] > .wasm-demo-mouse .wasm-demo-mouse-drag { display: inline; stroke: #3eea8c; stroke-width: 5; }
+.wasm-demo-mouse-drag path:first-child { stroke-dasharray: 7 7; animation: wasm-demo-trail 0.7s linear infinite; }
+@keyframes wasm-demo-flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.12; } }
+@keyframes wasm-demo-trail { to { stroke-dashoffset: -14; } }
+/* Full screen (the owner's request of 2026-12-01, made twice: "Have for each game a full screen
+   button, esc to exit", then "How do you even full screen, we must support full screen"). The
+   corner button sits on the frame's top right, where a video player has it: a dark glass square
+   that reads over any frame, clearer when pointed at. */
+.wasm-demo-fs-corner {
+  position: absolute; top: 0.6rem; right: 0.6rem; display: grid; place-items: center;
+  width: 2.6rem; height: 2.6rem; padding: 0; border: 1px solid rgb(242 245 244 / 0.35); border-radius: 8px;
+  background: rgb(14 18 20 / 0.62); color: #f2f5f4; cursor: pointer;
+}
+.wasm-demo-fs-corner:hover { background: rgb(14 18 20 / 0.88); border-color: #3eea8c; }
+.wasm-demo-fs-corner:focus-visible { outline: 2px solid #3eea8c; outline-offset: 2px; }
+.wasm-demo-fs-corner svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* Full screen itself: the whole demo fills the screen, the frame as large as fits with its strip
+   under it (about 9rem for the strip, which wraps on a narrow screen), on the page's background;
+   the help line is left out. One rule for the browser's full screen, Safari's prefixed one and
+   demo.js's stand-in (.wasm-demo-full: the window, where the browser has or grants no full
+   screen); :is() keeps a selector a browser does not know from voiding the others. */
+.wasm-demo:is(:fullscreen, :-webkit-full-screen, .wasm-demo-full) {
   display: flex; flex-direction: column; justify-content: center; align-items: center;
   margin: 0; padding: 1.25rem; box-sizing: border-box; overflow: auto; background: var(--bs-body-bg);
 }
-.wasm-demo:fullscreen > .wasm-demo-stage, .wasm-demo:fullscreen > .wasm-demo-bar { width: min(100%, calc((100vh - 9rem) * 16 / 9)); }
-.wasm-demo:fullscreen > .wasm-demo-help { display: none; }
+.wasm-demo:is(:fullscreen, :-webkit-full-screen, .wasm-demo-full) > :is(.wasm-demo-stage, .wasm-demo-bar) {
+  width: min(100%, calc((100vh - 9rem) * 16 / 9));
+}
+.wasm-demo:is(:fullscreen, :-webkit-full-screen, .wasm-demo-full) > .wasm-demo-help { display: none; }
+/* The stand-in: a fixed box over the whole window, above DocFX's sticky header (z-index 1030), with
+   the page under it kept from scrolling. */
+.wasm-demo.wasm-demo-full { position: fixed; inset: 0; z-index: 2000; width: 100vw; height: 100vh; }
+html.wasm-demo-full-open { overflow: hidden; }
 /* The overview's tabs (the owner's request of 2026-12-01: every demo with its controls, the particle
    swarm first): a row of tabs on a rule, the chosen one joined to the page under it, with the accent
    along its top; each panel holds a demo exactly as its own page has it, and a link to that page. */
@@ -639,6 +689,7 @@ body[data-layout="landing"] { overflow-x: clip; }
 
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
-  .wasm-demo-hint .wasm-demo-gesture::after { animation: none; }
+  /* The hint's lit parts stay lit and its trail stays still; it goes at once, without the fade. */
+  .wasm-demo-mouse *, .wasm-demo-mouse-move, .wasm-demo-mouse-scroll path { animation: none !important; }
   .wasm-demo-hint { transition: none; }
 }

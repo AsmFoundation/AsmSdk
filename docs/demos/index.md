@@ -10,7 +10,7 @@
     <button type="button" role="tab" id="wasm-tab-fluid" data-name="fluid" aria-controls="wasm-panel-fluid" aria-selected="false">Fluid</button>
   </div>
   <div role="tabpanel" id="wasm-panel-swarm" aria-labelledby="wasm-tab-swarm">
-    <div class="wasm-demo" data-module="swarm.wasm" data-unit="particles">
+    <div class="wasm-demo" data-module="swarm.wasm" data-unit="particles" data-wheel>
       <canvas width="960" height="540" aria-label="A particle swarm following the pointer"></canvas>
       <div class="wasm-demo-bar">
         <span class="wasm-demo-numbers">Starting the module...</span>
@@ -19,17 +19,17 @@
             <select data-command>
               <option value="120000">120,000</option>
               <option value="240000">240,000</option>
-              <option value="500000">500,000</option>
-              <option value="1000000" selected>1,000,000</option>
-              <option value="2000000">2,000,000</option>
+              <option value="500000" selected>500,000</option>
             </select>
           </label>
           <button type="button" data-command="1">Scatter</button>
           <button type="button" data-command="3">Pause</button>
         </span>
         <div class="wasm-demo-gestures">
-          <span class="wasm-demo-gesture" data-mouse="move" data-hint="Move the pointer and the swarm follows"><b>Move</b> the swarm follows</span>
-          <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click to push the swarm away"><b>Hold</b> push it away</span>
+          <span class="wasm-demo-gestures-title">Mouse</span>
+          <span class="wasm-demo-gesture" data-mouse="move" data-hint="Move the mouse and the swarm follows"><b>Move</b> the swarm follows</span>
+          <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click to push the swarm away"><b>Hold left click</b> push it away</span>
+          <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to pull the swarm harder or softer"><b>Scroll</b> pull harder or softer</span>
         </div>
       </div>
       <p class="wasm-demo-help">Without a pointer, the swarm follows a slow figure of eight. A larger count keeps the swarm and scatters the newcomers around it; a smaller one drops particles at once.</p>
@@ -47,9 +47,10 @@
           <button type="button" data-command="3">Pause</button>
         </span>
         <div class="wasm-demo-gestures">
+          <span class="wasm-demo-gestures-title">Mouse</span>
+          <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to move around"><b>Left-drag</b> move around</span>
+          <span class="wasm-demo-gesture" data-mouse="right" data-drag data-hint="Hold right click and drag to draw cells"><b>Right-drag</b> draw cells</span>
           <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to zoom in and out"><b>Scroll</b> zoom in and out</span>
-          <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click and drag to move around"><b>Drag</b> move around</span>
-          <span class="wasm-demo-gesture" data-mouse="right" data-hint="Hold right click and drag to draw cells"><b>Right-drag</b> draw cells</span>
         </div>
       </div>
       <p class="wasm-demo-help">The zoom runs from 8 pixels per cell out to 8 cells per pixel; zoomed out, each pixel is shaded by its share of live cells. Draw on a cleared board to watch your own patterns grow.</p>
@@ -65,7 +66,8 @@
           <button type="button" data-command="1">First view</button>
         </span>
         <div class="wasm-demo-gestures">
-          <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click and drag to turn the camera"><b>Drag</b> turn the camera</span>
+          <span class="wasm-demo-gestures-title">Mouse</span>
+          <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to turn the camera"><b>Left-drag</b> turn the camera</span>
           <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to come nearer or go farther"><b>Scroll</b> nearer or farther</span>
         </div>
       </div>
@@ -98,9 +100,10 @@
           <button type="button" data-command="3">Pause</button>
         </span>
         <div class="wasm-demo-gestures">
-          <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click and drag to turn the view"><b>Drag</b> turn the view</span>
+          <span class="wasm-demo-gestures-title">Mouse</span>
+          <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to turn the view"><b>Left-drag</b> turn the view</span>
+          <span class="wasm-demo-gesture" data-mouse="right" data-hint="Right click to drop a black hole"><b>Right click</b> drop a black hole</span>
           <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to zoom in and out"><b>Scroll</b> zoom in and out</span>
-          <span class="wasm-demo-gesture" data-mouse="right" data-hint="Right click to drop a black hole"><b>Right-click</b> drop a black hole</span>
         </div>
       </div>
       <p class="wasm-demo-help">The view turns slowly until you drag it. A black hole lands where you click, on the plane through the middle facing you; there can be six, and a seventh moves the oldest.</p>
@@ -132,8 +135,9 @@
           <button type="button" data-command="3">Pause</button>
         </span>
         <div class="wasm-demo-gestures">
-          <span class="wasm-demo-gesture" data-mouse="right" data-hint="Hold right click and drag to tear the cloth"><b>Right-drag</b> tear it</span>
-          <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click to pinch the cloth and pull it"><b>Drag</b> pinch and pull the cloth</span>
+          <span class="wasm-demo-gestures-title">Mouse</span>
+          <span class="wasm-demo-gesture" data-mouse="right" data-drag data-hint="Hold right click to tear the cloth"><b>Right-drag</b> tear the cloth</span>
+          <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click to pinch the cloth"><b>Left-drag</b> pinch and pull the cloth</span>
           <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to come nearer or go farther"><b>Scroll</b> nearer or farther</span>
         </div>
       </div>
@@ -175,10 +179,11 @@
           <button type="button" data-command="3">Pause</button>
         </span>
         <div class="wasm-demo-gestures">
-          <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click and drag to push the fluid and pour dye"><b>Drag</b> push the fluid, pour dye</span>
-          <span class="wasm-demo-gesture" data-mouse="right" data-hint="Hold right click and drag to pour the other colour"><b>Right-drag</b> pour the other colour</span>
+          <span class="wasm-demo-gestures-title">Mouse</span>
+          <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to push the fluid and pour dye"><b>Left-drag</b> push the fluid, pour dye</span>
+          <span class="wasm-demo-gesture" data-mouse="right" data-drag data-hint="Hold right click and drag to pour the other colour"><b>Right-drag</b> pour the other colour</span>
           <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to change the brush size"><b>Scroll</b> brush size</span>
-          <span class="wasm-demo-gesture" data-mouse="left" data-hint="Fan button: drag the fan to move it, drag its knob to turn it"><b>Drag the fan</b> move it, or turn it by its knob</span>
+          <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Press Fan to put a fan in, then drag it to move it or its knob to turn it"><b>Left-drag the fan</b> move it, or turn it by its knob</span>
           <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll on the fan to change its power"><b>Scroll on the fan</b> its power</span>
         </div>
       </div>
@@ -200,10 +205,10 @@ AsmSdk built these modules from
 |---|---|---|
 | [Life, 67 million cells](life.md) | Conway's Life on an 8192 by 8192 board, 128 cells per instruction | `life.wasm`, 3.3 KB |
 | [Ray-marched scene](ray.md) | spheres and soft shadows, four rays per instruction, refining as you watch | `ray.wasm`, 4.9 KB |
-| [Particle swarm](swarm.md) | a million particles following your pointer (120,000 to two million), four per instruction | `swarm.wasm`, 2.9 KB |
+| [Particle swarm](swarm.md) | half a million particles following your pointer (120,000 to 500,000), pulled as hard as the wheel says, four per instruction | `swarm.wasm`, 3.0 KB |
 | [Galaxy collision](galaxy.md) | two spiral galaxies, every star pulling on every other, one body against four per instruction | `galaxy.wasm`, 4.9 KB |
 | [Cloth you can tear](cloth.md) | 128 by 80 points held by 20,352 springs, four springs per instruction, drawn by a rasterizer in the module | `cloth.wasm`, 7.6 KB |
-| [Fluid you stir](fluid.md) | Stam's stable fluids on 480 by 270 cells with dye you pour and a fan you place, four cells per instruction | `fluid.wasm`, 9.0 KB |
+| [Fluid you stir](fluid.md) | Stam's stable fluids on 480 by 270 cells with dye you pour and a fan you place, four cells per instruction | `fluid.wasm`, 8.8 KB |
 
 ## Only WebAssembly
 
@@ -239,9 +244,10 @@ each module under Node and compares it with a reference written in JavaScript:
   edges that wrap around. A glider crosses the corner of the board, and drawing, panning and zoom
   are checked too.
 - **Particle swarm:** one step of all 120,000 particles is compared, in single precision and in
-  the module's order of operations. The two agree bit for bit, and again at 240,000, 500,000, a
-  million and two million particles, where the check also confirms that the swarm stays, the
-  newcomers start on the ring and each frame adds the density the count calls for.
+  the module's order of operations. The two agree bit for bit, and again at 240,000 and 500,000
+  particles, where the check also confirms that the swarm stays, the newcomers start on the ring
+  and each frame adds the density the count calls for, and at the pulls the wheel sets, pulled and
+  pushed.
 - **Ray-marched scene:** the finished picture is compared, pixel by pixel, with a reference
   renderer that repeats every operation in single precision. They agree bit for bit, after a
   camera turn, a zoom, and in both themes as well.

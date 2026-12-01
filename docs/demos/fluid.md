@@ -37,10 +37,11 @@ WebAssembly instruction of the stencil passes updates four cells.
       <button type="button" data-command="3">Pause</button>
     </span>
     <div class="wasm-demo-gestures">
-      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click and drag to push the fluid and pour dye"><b>Drag</b> push the fluid, pour dye</span>
-      <span class="wasm-demo-gesture" data-mouse="right" data-hint="Hold right click and drag to pour the other colour"><b>Right-drag</b> pour the other colour</span>
+      <span class="wasm-demo-gestures-title">Mouse</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to push the fluid and pour dye"><b>Left-drag</b> push the fluid, pour dye</span>
+      <span class="wasm-demo-gesture" data-mouse="right" data-drag data-hint="Hold right click and drag to pour the other colour"><b>Right-drag</b> pour the other colour</span>
       <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to change the brush size"><b>Scroll</b> brush size</span>
-      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Fan button: drag the fan to move it, drag its knob to turn it"><b>Drag the fan</b> move it, or turn it by its knob</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Press Fan to put a fan in, then drag it to move it or its knob to turn it"><b>Left-drag the fan</b> move it, or turn it by its knob</span>
       <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll on the fan to change its power"><b>Scroll on the fan</b> its power</span>
     </div>
   </div>
@@ -56,7 +57,9 @@ Every frame follows Stam's method:
   dye. The brush starts 7 cells across, and the wheel sizes it from 4 to 48.
 - **The fan,** when you put it out: every frame its jet pulls the fluid in front of it toward the
   way it faces, at 0.75 cells a frame for each of its 9 steps of power, and the projection draws
-  fluid in round it. The module draws the fan too, its blades turning with its power.
+  fluid in round it. The module draws the fan too: four curved blades turning with its power (each
+  pixel's offset turned by an angle that grows with its distance, then two pairs of wedges), a
+  hub, a housing, and the knob that turns it.
 - **Viscosity,** when chosen: the velocity diffuses implicitly, by Jacobi sweeps that stay stable
   however thick the fluid is.
 - **Vorticity confinement:** the curl of each cell, and a push round each swirl's centre. It feeds

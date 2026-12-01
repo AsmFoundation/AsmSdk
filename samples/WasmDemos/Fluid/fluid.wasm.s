@@ -30,8 +30,8 @@
 // A fan, when the page puts one out: its jet pulls the fluid in front of it
 // toward the way it faces, every frame; the main button on its knob turns it,
 // on its housing moves it, and the wheel over it sets its power (1 to 9). The
-// module draws it over the fluid: a housing, three blades turning with its
-// power, a hub, and the knob on a stem in front.
+// module draws it over the fluid: a housing, four curved blades turning with
+// its power, a hub, and the knob on a stem in front.
 //
 // Drawn by the module: every cell's dye mapped once for the theme (dark: the
 // dye added to the background; light: the dye's colour with its strongest
@@ -1681,11 +1681,14 @@ LOCAL_FUNCTION fan_blow, () -> ()
     CALL splat
 ENDFUNCTION fan_blow
 
-// BLADE bx, by: in draw_fan, whether the pixel (rel in locals 10, 11) is on
-// the blade whose axis is (local bx, local by): t = rel . b > 0 and |rel x b|
-// < 0.5 t + 1.5, a wedge widening outward. Takes the pixel (local 21 = the
-// fan's colour, then br 1 out of draw_fan's test block) when it is.
-.macro BLADE bx, by
+// BLADE_PAIR bx, by: in draw_fan, whether the pixel (rel in locals 10, 11,
+// already turned for the blades' curve) is on one of the two opposite blades
+// along the axis (local bx, local by): |rel x b| < 7 / 32 |rel . b| + 1, two
+// narrow wedges widening outward from the hub. Straight wedges drew the
+// radiation sign (three of 53 degrees in the ring) or a notched disc (four);
+// the curve makes them a fan's. Takes the pixel (local 19 = the fan's colour,
+// then br 1 out of draw_fan's test block) when it is.
+.macro BLADE_PAIR bx, by
     local.get 10
     local.get \bx
     f32.mul
@@ -1693,7 +1696,8 @@ ENDFUNCTION fan_blow
     local.get \by
     f32.mul
     f32.add
-    local.set 19
+    f32.abs
+    local.set 17
     local.get 10
     local.get \by
     f32.mul
@@ -1702,22 +1706,18 @@ ENDFUNCTION fan_blow
     f32.mul
     f32.sub
     f32.abs
-    local.set 20
-    local.get 19
-    f32.const 0.0
-    f32.gt
-    local.get 20
-    local.get 19
-    f32.const 0.5
+    local.set 18
+    local.get 18
+    local.get 17
+    f32.const 0x1.cp-3          // 7 / 32
     f32.mul
-    f32.const 1.5
+    f32.const 1.0
     f32.add
     f32.lt
-    i32.and
     if
         ADDRESS state
         i32.load 184
-        local.set 21
+        local.set 19
         br 1
     end_if
 .endm
@@ -1729,16 +1729,17 @@ ENDFUNCTION fan_blow
 // its centre less the fan's, and the first of these that holds paints it: the
 // knob, |rel - 26 d| <= 6 (d the direction), in the knob's colour; the
 // housing, 13 <= |rel| <= 16; the stem out to the knob, 16 <= rel . d <= 20
-// and |rel x d| <= 1.5; the hub, |rel| <= 3.5; inside the housing, three
-// blades 120 degrees apart turning with the phase (BLADE), all in the fan's
-// colour. Other pixels keep the fluid.
+// and |rel x d| <= 1.5; the hub, |rel| <= 3.5; inside the housing, four
+// curved blades, two opposite pairs a quarter turn apart, turning with the
+// phase (BLADE_PAIR on rel turned by 3 / 512 |rel|^2, to first order: rel +
+// theta perp(rel)), all in the fan's colour. Other pixels keep the fluid.
 // Locals: 0 x, 1 y, 2 the last x, 3 the last y, 4 the first x; f32 5 px, 6
-// py, 7 dx, 8 dy, 9 r^2, 10 rel x, 11 rel y, 12 13 the first blade's axis, 14
-// 15 the second's, 16 17 the third's, 18 t (scratch), 19 a dot, 20 a cross;
-// i32 21 the pixel's colour (0: none).
+// py, 7 dx, 8 dy, 9 r^2, 10 rel x, 11 rel y, 12 13 the first pair's axis, 14
+// 15 the second's (the first turned a quarter), 16 t (scratch), 17 a dot, 18
+// a cross; i32 19 the pixel's colour (0: none).
 // -----------------------------------------------------------------------------
 LOCAL_FUNCTION draw_fan, () -> ()
-    .local i32, i32, i32, i32, i32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, i32
+    .local i32, i32, i32, i32, i32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, i32
     ADDRESS state
     f32.load 148
     f32.const 0.75
@@ -1759,7 +1760,8 @@ LOCAL_FUNCTION draw_fan, () -> ()
     ADDRESS state
     f32.load 160
     local.set 8
-    // The blades' axes: (cos p, sin p), then turned by 120 and 240 degrees.
+    // The blade pairs' axes: (cos p, sin p), and the same turned a quarter,
+    // (-sin p, cos p).
     ADDRESS state
     f32.load 168
     f32.const 0x1.921fb6p0       // + pi / 2: the cosine
@@ -1770,38 +1772,11 @@ LOCAL_FUNCTION draw_fan, () -> ()
     f32.load 168
     CALL sin_poly
     local.set 13
-    local.get 12
-    f32.const -0.5
-    f32.mul
     local.get 13
-    f32.const 0x1.bb67aep-1      // sqrt(3) / 2
-    f32.mul
-    f32.sub
+    f32.neg
     local.set 14
     local.get 12
-    f32.const 0x1.bb67aep-1
-    f32.mul
-    local.get 13
-    f32.const -0.5
-    f32.mul
-    f32.add
     local.set 15
-    local.get 12
-    f32.const -0.5
-    f32.mul
-    local.get 13
-    f32.const 0x1.bb67aep-1
-    f32.mul
-    f32.add
-    local.set 16
-    local.get 13
-    f32.const -0.5
-    f32.mul
-    local.get 12
-    f32.const 0x1.bb67aep-1
-    f32.mul
-    f32.sub
-    local.set 17
     // The box, kept inside the frame.
     local.get 5
     f32.const 33.0
@@ -1850,23 +1825,23 @@ LOCAL_FUNCTION draw_fan, () -> ()
             f32.sub
             local.set 11
             i32.const 0
-            local.set 21
+            local.set 19
             block               // the tests, the first that holds leaves with the colour
                 local.get 10    // the knob
                 local.get 7
                 f32.const 26.0
                 f32.mul
                 f32.sub
-                local.tee 18
-                local.get 18
+                local.tee 16
+                local.get 16
                 f32.mul
                 local.get 11
                 local.get 8
                 f32.const 26.0
                 f32.mul
                 f32.sub
-                local.tee 18
-                local.get 18
+                local.tee 16
+                local.get 16
                 f32.mul
                 f32.add
                 f32.const 36.0
@@ -1874,7 +1849,7 @@ LOCAL_FUNCTION draw_fan, () -> ()
                 if
                     ADDRESS state
                     i32.load 188
-                    local.set 21
+                    local.set 19
                     br 1
                 end_if
                 local.get 10    // the housing
@@ -1894,7 +1869,7 @@ LOCAL_FUNCTION draw_fan, () -> ()
                 if
                     ADDRESS state
                     i32.load 184
-                    local.set 21
+                    local.set 19
                     br 1
                 end_if
                 local.get 10    // the stem: along d from 16 to 20, 1.5 either side
@@ -1904,7 +1879,7 @@ LOCAL_FUNCTION draw_fan, () -> ()
                 local.get 8
                 f32.mul
                 f32.add
-                local.set 19
+                local.set 17
                 local.get 10
                 local.get 8
                 f32.mul
@@ -1913,22 +1888,22 @@ LOCAL_FUNCTION draw_fan, () -> ()
                 f32.mul
                 f32.sub
                 f32.abs
-                local.set 20
-                local.get 19
+                local.set 18
+                local.get 17
                 f32.const 16.0
                 f32.ge
-                local.get 19
+                local.get 17
                 f32.const 20.0
                 f32.le
                 i32.and
-                local.get 20
+                local.get 18
                 f32.const 1.5
                 f32.le
                 i32.and
                 if
                     ADDRESS state
                     i32.load 184
-                    local.set 21
+                    local.set 19
                     br 1
                 end_if
                 local.get 9     // the hub
@@ -1937,7 +1912,7 @@ LOCAL_FUNCTION draw_fan, () -> ()
                 if
                     ADDRESS state
                     i32.load 184
-                    local.set 21
+                    local.set 19
                     br 1
                 end_if
                 local.get 9     // the blades, inside the housing
@@ -1945,11 +1920,29 @@ LOCAL_FUNCTION draw_fan, () -> ()
                 f32.lt
                 i32.eqz
                 br_if 0
-                BLADE 12, 13
-                BLADE 14, 15
-                BLADE 16, 17
+                // The blades curve: rel turns by theta = 3 / 512 r^2 (local 16), to
+                // first order, rel' = (x - theta y, y + theta x); rel is not read
+                // again for this pixel, so rel' takes its locals.
+                local.get 9
+                f32.const 0x1.8p-8      // 3 / 512
+                f32.mul
+                local.set 16
+                local.get 10
+                local.get 16
+                local.get 11
+                f32.mul
+                f32.sub                 // x - theta y (on the stack)
+                local.get 11
+                local.get 16
+                local.get 10
+                f32.mul
+                f32.add                 // y + theta x, from the old x
+                local.set 11
+                local.set 10
+                BLADE_PAIR 12, 13
+                BLADE_PAIR 14, 15
             end_block
-            local.get 21
+            local.get 19
             if                  // a fan pixel: over the fluid
                 ADDRESS frame
                 local.get 1
@@ -1960,7 +1953,7 @@ LOCAL_FUNCTION draw_fan, () -> ()
                 i32.const 2
                 i32.shl
                 i32.add
-                local.get 21
+                local.get 19
                 i32.store 0
             end_if
             local.get 0

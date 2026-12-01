@@ -1,10 +1,10 @@
 # Particle swarm
 
-A million particles pulled towards your pointer, four per WebAssembly instruction, or anything
-from 120,000 to two million if you choose. Each one adds to a fading density image, which the
-module colours into the frame.
+Half a million particles pulled towards your pointer, four per WebAssembly instruction, or
+120,000 or 240,000 if you choose, and the wheel sets how hard they are pulled. Each one adds to a
+fading density image, which the module colours into the frame.
 
-<div class="wasm-demo" data-module="swarm.wasm" data-unit="particles">
+<div class="wasm-demo" data-module="swarm.wasm" data-unit="particles" data-wheel>
   <canvas width="960" height="540" aria-label="A particle swarm following the pointer"></canvas>
   <div class="wasm-demo-bar">
     <span class="wasm-demo-numbers">Starting the module...</span>
@@ -13,17 +13,17 @@ module colours into the frame.
         <select data-command>
           <option value="120000">120,000</option>
           <option value="240000">240,000</option>
-          <option value="500000">500,000</option>
-          <option value="1000000" selected>1,000,000</option>
-          <option value="2000000">2,000,000</option>
+          <option value="500000" selected>500,000</option>
         </select>
       </label>
       <button type="button" data-command="1">Scatter</button>
       <button type="button" data-command="3">Pause</button>
     </span>
     <div class="wasm-demo-gestures">
-      <span class="wasm-demo-gesture" data-mouse="move" data-hint="Move the pointer and the swarm follows"><b>Move</b> the swarm follows</span>
-      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click to push the swarm away"><b>Hold</b> push it away</span>
+      <span class="wasm-demo-gestures-title">Mouse</span>
+      <span class="wasm-demo-gesture" data-mouse="move" data-hint="Move the mouse and the swarm follows"><b>Move</b> the swarm follows</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click to push the swarm away"><b>Hold left click</b> push it away</span>
+      <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to pull the swarm harder or softer"><b>Scroll</b> pull harder or softer</span>
     </div>
   </div>
   <p class="wasm-demo-help">Without a pointer, the swarm follows a slow figure of eight. A larger count keeps the swarm and scatters the newcomers around it; a smaller one drops particles at once.</p>
@@ -45,10 +45,12 @@ so no position is read twice. Each pixel's density, capped at 255, picks its col
 256-entry table that runs from the background through the theme's inks, four pixels a loop. The figure of eight
 needs sine and cosine, which the module computes itself, by range reduction and a polynomial.
 
-The arrays have room for two million particles, and the Particles choice sets how many the loops
-step. Each particle adds 18 × √(120,000 / count) to its pixel: 18 at 120,000, 8.8 at 500,000, 6.2
-at a million and 4.4 at two million. A larger swarm draws denser, and its core still does not turn
-into solid ink.
+The arrays have room for 500,000 particles, and the Particles choice sets how many the loops step.
+Each particle adds 18 × √(120,000 / count) to its pixel: 18 at 120,000, 12.7 at 240,000 and 8.8 at
+500,000. A larger swarm draws denser, and its core still does not turn into solid ink.
+
+The pull `k` is the wheel's: 60 at the start, 1.15 times harder for each notch up and as much
+softer for each notch down, from 15 to 240. The main button pushes at −1.5 `k`.
 
 This is the start of the step for four particles:
 
@@ -61,7 +63,7 @@ This is the start of the step for four particles:
             local.set 17            // dx
             local.get 4
             local.get 0
-            v128.load 480000
+            v128.load 2000000
             local.tee 14
             f32x4.sub
             local.set 18            // dy
@@ -79,14 +81,13 @@ This is the start of the step for four particles:
             local.set 19            // f = k / (dx^2 + dy^2 + 900)
 ```
 
-The whole kernel, with the drawing, the mouse and the controls, is
+The whole kernel, with the drawing, the mouse, the wheel and the controls, is
 [`swarm.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/WasmDemos/Swarm/swarm.wasm.s).
 Measured under Node on one core of an i9-13900K and counted in cycles, a particle costs about 17
 (its step and its share of the density), and colouring the frame about 1.5 million whatever the
-count. A frame takes about 3.7 million cycles at 120,000 particles, 10 million at 500,000, 19
-million at a million and 36 million at two million: at 2.5 GHz, 1.5, 4.1, 7.5 and 14.4 ms. A
-million is the most that keeps 60 frames a second there with room to spare. The figures under the
-demo are your browser's.
+count. A frame takes about 3.7 million cycles at 120,000 particles and 10 million at 500,000: at
+2.5 GHz, 1.5 and 4.1 ms, well inside 60 frames a second. The figures under the demo are your
+browser's.
 
 ## Build one yourself
 
