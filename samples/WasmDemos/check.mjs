@@ -1,7 +1,7 @@
 // check.mjs - checks the Wasm Demos' kernels under Node, against what each must do, and prints
 // one line per check ("ok ..." or "FAIL ..."); exits 1 if any check failed. ExampleTests runs it
 // on the modules the build just wrote. Usage:
-//   node check.mjs <life.wasm> [<swarm.wasm>] [<ray.wasm>]
+//   node check.mjs <life.wasm> [<swarm.wasm>] [<ray.wasm>] [<galaxy.wasm>] [<cloth.wasm>] [<fluid.wasm>]
 // (a module given as "-" is skipped). The modules export only the demo interface (demo.map), so
 // the checks reach the kernels' state through the memory, at the addresses the layout of each
 // .wasm.s gives: the BSS keeps its declaration order (wasm-ld places one object's .bss in order),
@@ -529,9 +529,986 @@ async function checkRay(path) {
   check(diff === 0, `ray: command 1 brings the first view back, and the dark colours equal the reference's (${diff} differ)`);
 }
 
-const [life, swarm, ray] = process.argv.slice(2);
+/**
+ * One step of the galaxy in single precision, as galaxy.wasm.s's accelerations and integrate compute
+ * it: for each body, the pull of every body j in lane j mod 4 (dx = p_j - p_i, r2 = ((dx^2 + dy^2)
+ * + dz^2) + 0.0025, s = m_j / (r2 sqrt r2), sum += d s), the lanes added (0 + 1) + (2 + 3); then
+ * v += a dt and p += v dt with dt = 0.01. Updates the arrays in place.
+ * @param {number} n the bodies (a multiple of 4).
+ * @param {Float32Array[]} b px, py, pz, vx, vy, vz, mass.
+ */
+function galaxyReference(n, b) {
+  const f = Math.fround, eps = f(0.0025), dt = f(0.01);
+  const [px, py, pz, vx, vy, vz, m] = b;
+  const acc = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+  for (let i = 0; i < n; i++) {
+    const sx = [0, 0, 0, 0], sy = [0, 0, 0, 0], sz = [0, 0, 0, 0];
+    for (let j = 0; j < n; j++) {
+      const k = j & 3;
+      const dx = f(px[j] - px[i]), dy = f(py[j] - py[i]), dz = f(pz[j] - pz[i]);
+      const r2 = f(f(f(f(dx * dx) + f(dy * dy)) + f(dz * dz)) + eps);
+      const s = f(m[j] / f(r2 * f(Math.sqrt(r2))));
+      sx[k] = f(sx[k] + f(dx * s)); sy[k] = f(sy[k] + f(dy * s)); sz[k] = f(sz[k] + f(dz * s));
+    }
+    acc[0][i] = f(f(sx[0] + sx[1]) + f(sx[2] + sx[3]));
+    acc[1][i] = f(f(sy[0] + sy[1]) + f(sy[2] + sy[3]));
+    acc[2][i] = f(f(sz[0] + sz[1]) + f(sz[2] + sz[3]));
+  }
+  for (let i = 0; i < n; i++) {
+    vx[i] = f(vx[i] + f(acc[0][i] * dt)); px[i] = f(px[i] + f(vx[i] * dt));
+    vy[i] = f(vy[i] + f(acc[1][i] * dt)); py[i] = f(py[i] + f(vy[i] * dt));
+    vz[i] = f(vz[i] + f(acc[2][i] * dt)); pz[i] = f(pz[i] + f(vz[i] * dt));
+  }
+}
+
+/**
+ * The galaxy's first drawn frame after its light was cleared, as galaxy.wasm.s's render draws it: each
+ * body with mass projected (yaw about y, pitch about x, orthographic, in f32, the turns from sin_poly),
+ * its kind's colour added to 1 or 3 x 3 pixels in body order, each plane's level capped at 255 picking
+ * a byte from the tables.
+ * @param {object} g W, H, n, the arrays (px, py, pz, m, kind), yaw, pitch, zoom, colours (12 f32),
+ *   tones (768 bytes).
+ * @returns {Uint32Array} the RGBA pixels.
+ */
+function galaxyRender(g) {
+  const f = Math.fround, HALFPI = f(Math.PI / 2);
+  /**
+   * cos x as the module computes it, sin_poly(x + pi/2).
+   * @param {number} x an f32 angle.
+   * @returns {number} its cosine, to the polynomial's precision.
+   */
+  const cosPoly = (x) => sinPoly(f(x + HALFPI));
+  const cy = cosPoly(g.yaw), sy = sinPoly(g.yaw), cp = cosPoly(g.pitch), sp = sinPoly(g.pitch);
+  const light = [new Float32Array(g.W * g.H), new Float32Array(g.W * g.H), new Float32Array(g.W * g.H)];
+  for (let i = 0; i < g.n; i++) {
+    if (!(g.m[i] > 0)) continue;
+    const x1 = f(f(cy * g.px[i]) + f(sy * g.pz[i])), z1 = f(f(cy * g.pz[i]) - f(sy * g.px[i]));
+    const X = Math.trunc(f(f(f(g.W) * 0.5) + f(g.zoom * x1)));
+    const Y = Math.trunc(f(f(f(g.H) * 0.5) - f(g.zoom * f(f(cp * g.py[i]) - f(sp * z1)))));
+    const r = g.kind[i] >= 2 ? 1 : 0;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (X + dx < 0 || X + dx >= g.W || Y + dy < 0 || Y + dy >= g.H) continue;
+        const p = (Y + dy) * g.W + X + dx;
+        for (let c = 0; c < 3; c++) light[c][p] = f(light[c][p] + g.colours[g.kind[i] * 3 + c]);
+      }
+    }
+  }
+  const out = new Uint32Array(g.W * g.H);
+  /**
+   * A plane's level as a table index: capped at 255, truncated (f32.min, then trunc_sat).
+   * @param {number} v the light.
+   * @returns {number} 0..255.
+   */
+  const level = (v) => Math.trunc(Math.min(v, 255));
+  for (let p = 0; p < out.length; p++) {
+    out[p] = (g.tones[level(light[0][p])] | g.tones[256 + level(light[1][p])] << 8 | g.tones[512 + level(light[2][p])] << 16 | 0xFF000000) >>> 0;
+  }
+  return out;
+}
+
+/**
+ * The galaxy kernel: the two disks it lays out, one step of every body against the f32 reference,
+ * the first frame against a reference render, the tone tables of both themes, and the pointer, the
+ * wheel, the black holes, the star counts and the encounters.
+ * @param {string} path galaxy.wasm.
+ */
+async function checkGalaxy(path) {
+  const m = await load(path);
+  const f = Math.fround, W = 960, H = 540;
+  const frame = m.demo_init(W, H);
+  check(frame > 0 && m.demo_init(962, 540) === 0, 'galaxy: demo_init takes 960 x 540, refuses a width that is not a multiple of 4');
+  m.demo_init(W, H);
+  // The layout of galaxy.wasm.s's BSS: bodies (11 arrays of 16,416 bytes), light (3 planes of
+  // 3,686,400), frame, tones (768), colours (96: the running set, then the paused one), state (128).
+  const bodies = frame - 11059200 - 180576, tones = frame + 3686400, colours = tones + 768, state = colours + 96;
+  /**
+   * A view of the module's memory (made anew: the views of a buffer stay valid only while it does).
+   * @returns {DataView} the view.
+   */
+  const view = () => new DataView(m.memory.buffer);
+  /**
+   * The body arrays the check reads, as views into the module's memory.
+   * @param {number} n how many bodies.
+   * @returns {Float32Array[]} px, py, pz, vx, vy, vz, mass.
+   */
+  const arrays = (n) => [0, 1, 2, 3, 4, 5, 6].map((k) => new Float32Array(m.memory.buffer, bodies + k * 16416, n));
+  /**
+   * The bodies' kinds (0 galaxy A, 1 galaxy B, 2 a core, 3 a black hole).
+   * @param {number} n how many bodies.
+   * @returns {Int32Array} the kinds.
+   */
+  const kinds = (n) => new Int32Array(m.memory.buffer, bodies + 10 * 16416, n);
+  const n = view().getInt32(state + 12, true);
+  check(view().getInt32(state + 8, true) === 2048 && n === 2056, 'galaxy: a page starts with 2,048 stars, 2,056 bodies');
+  // The disks: A's 1,228 stars from 0.08 to 1.1 of its core (and a little thickness), B's 820 from
+  // 0.06 to 0.8; equal star masses; the black-hole slots empty.
+  let [px, py, pz, vx, vy, vz, mass] = arrays(n);
+  const kind = kinds(n);
+  let disks = mass[0] === 1 && Math.abs(mass[1] - 0.6) < 1e-6 && kind[0] === 2 && kind[1] === 2;
+  for (let s = 2; s < 8; s++) disks = disks && mass[s] === 0 && kind[s] === 3;
+  for (let i = 8; i < n; i++) {
+    const a = kind[i] === 0, core = a ? 0 : 1, na = 1228;
+    const r = Math.hypot(px[i] - px[core], py[i] - py[core], pz[i] - pz[core]);
+    const [lo, hi] = a ? [0.08, 1.1] : [0.06, 0.8];
+    disks = disks && kind[i] === (i < 8 + na ? 0 : 1) && r > lo * 0.99 && r < hi * 1.07 &&
+      mass[i] === (a ? f(f(0.15) / na) : f(f(0.08) / (2048 - na)));
+  }
+  check(disks, 'galaxy: two disks, 1,228 stars from 0.08 to 1.1 around core A, 820 from 0.06 to 0.8 around core B, black-hole slots empty');
+
+  // One step of all 2,056 bodies, against the reference, bit for bit; and the first drawn frame.
+  const ref = arrays(n).map((a) => Float32Array.from(a));
+  check(m.demo_frame() === n * n, 'galaxy: demo_frame computes 2,056 x 2,056 pairs');
+  galaxyReference(n, ref);
+  [px, py, pz, vx, vy, vz, mass] = arrays(n);
+  let diff = 0;
+  for (let i = 0; i < n; i++) if (px[i] !== ref[0][i] || py[i] !== ref[1][i] || pz[i] !== ref[2][i] || vx[i] !== ref[3][i] || vy[i] !== ref[4][i] || vz[i] !== ref[5][i]) diff++;
+  check(diff === 0, `galaxy: one step of every body equals the f32 reference, bit for bit (${diff} of 2,056 differ)`);
+  const yaw = view().getFloat32(state + 32, true);
+  check(yaw === f(f(0.35) + f(0.002)), 'galaxy: the view turns 0.002 a frame on its own');
+  const g = { W, H, n, px, py, pz, m: mass, kind: kinds(n), yaw, pitch: view().getFloat32(state + 36, true), zoom: view().getFloat32(state + 40, true),
+    colours: new Float32Array(m.memory.buffer, colours, 12), tones: new Uint8Array(m.memory.buffer, tones, 768) };
+  const want = galaxyRender(g), got = new Uint32Array(m.memory.buffer, frame, W * H);
+  let pixels = 0, lit = 0;
+  for (let p = 0; p < want.length; p++) { if (want[p] !== got[p]) pixels++; if (got[p] !== got[0]) lit++; }
+  check(pixels === 0 && lit > 1000, `galaxy: the first frame equals a reference render, pixel for pixel (${pixels} differ, ${lit} lit)`);
+  // The tables: 255 i / (i + 40), rounded to nearest, on white or over #15191c.
+  const t = new Uint8Array(m.memory.buffer, tones, 768);
+  let light = true;
+  for (let i = 0; i < 256; i++) {
+    const c = nearestEven(f(f(i * 255) / f(i + 40)));
+    light = light && t[i] === 255 - c && t[256 + i] === 255 - c && t[512 + i] === 255 - c;
+  }
+  m.demo_theme(1);
+  let dark = true;
+  for (let i = 0; i < 256; i++) {
+    const c = nearestEven(f(f(i * 255) / f(i + 40)));
+    dark = dark && t[i] === 21 + c && t[256 + i] === 25 + c && t[512 + i] === 28 + c;
+  }
+  check(light && dark && got[0] !== 0, 'galaxy: the tone tables, 255 i / (i + 40) taken from white, or added to #15191c');
+
+  // A drag turns the view (0.01 a pixel) and stops its own turn; the wheel zooms 1.12 times.
+  m.demo_pointer(100, 100, 1);
+  m.demo_pointer(130, 90, 1);
+  m.demo_pointer(130, 90, 0);
+  const yaw2 = view().getFloat32(state + 32, true), pitch2 = view().getFloat32(state + 36, true);
+  check(yaw2 === f(yaw + f(f(130 - 100) * f(0.01))) && pitch2 === f(f(0.75) + f(f(90 - 100) * f(0.01))) && view().getInt32(state + 44, true) === 0,
+    'galaxy: a drag turns the view 0.01 a pixel and stops it turning on its own');
+  const zoom = view().getFloat32(state + 40, true);
+  m.demo_wheel(480, 270, -100);
+  check(view().getFloat32(state + 40, true) === f(zoom * f(1.12)), 'galaxy: the wheel towards you zooms in 1.12 times');
+  m.demo_wheel(480, 270, 100);
+  // The secondary button drops a black hole of mass 0.5 where it is pressed (in the view's plane).
+  m.demo_pointer(600, 200, 2);
+  m.demo_pointer(600, 200, 0);
+  [px, py, pz, , , , mass] = arrays(n);
+  const cy2 = sinPoly(f(view().getFloat32(state + 32, true) + f(Math.PI / 2))), sy2 = sinPoly(view().getFloat32(state + 32, true));
+  const cp2 = sinPoly(f(view().getFloat32(state + 36, true) + f(Math.PI / 2))), sp2 = sinPoly(view().getFloat32(state + 36, true));
+  const z = view().getFloat32(state + 40, true);
+  const hx = 480 + z * (cy2 * px[2] + sy2 * pz[2]), hy = 270 - z * (cp2 * py[2] - sp2 * (cy2 * pz[2] - sy2 * px[2]));
+  check(mass[2] === 0.5 && Math.abs(hx - 600) < 0.01 && Math.abs(hy - 200) < 0.01, `galaxy: the secondary button drops a black hole of mass 0.5 under the pointer (at ${hx.toFixed(2)}, ${hy.toFixed(2)})`);
+  // Pause, counts, encounters, and commands that are none of them. Paused, a frame adds 0.28 of
+  // each colour (1 - 0.72), so a still star's light settles at its own colour: the picture keeps
+  // its colours instead of turning white (at the full colour it settled at 3.6 times it).
+  /**
+   * The frame's near-white pixels: every channel above 200 (the dark theme is on).
+   * @returns {number} how many.
+   */
+  const nearWhite = () => {
+    const px = new Uint8Array(m.memory.buffer, frame, W * H * 4);
+    let w = 0;
+    for (let p = 0; p < px.length; p += 4) if (px[p] > 200 && px[p + 1] > 200 && px[p + 2] > 200) w++;
+    return w;
+  };
+  for (let k = 0; k < 120; k++) m.demo_frame();
+  const runningWhite = nearWhite();
+  m.demo_command(3);
+  check(m.demo_frame() === 0, 'galaxy: paused, demo_frame computes nothing');
+  for (let k = 0; k < 100; k++) m.demo_frame();
+  const pausedWhite = nearWhite(), set = new Float32Array(m.memory.buffer, colours, 24);
+  let scaled = true;
+  for (let k = 0; k < 12; k++) scaled = scaled && set[12 + k] === f(set[k] * hexFloat('0x1.1eb852p-2'));
+  check(scaled && pausedWhite <= runningWhite,
+    `galaxy: paused, a frame adds 0.28 of each colour, so the still picture keeps its colours (${pausedWhite} near-white pixels after 100 paused frames, ${runningWhite} running)`);
+  m.demo_command(3);
+  m.demo_command(1024);
+  check(view().getInt32(state + 12, true) === 1032 && m.demo_frame() === 1032 * 1032 && arrays(1032)[6][2] === 0, 'galaxy: 1,024 stars start over with 1,032 bodies, the black holes gone');
+  m.demo_command(4096);
+  check(view().getInt32(state + 12, true) === 4104, 'galaxy: 4,096 stars, 4,104 bodies');
+  for (const c of [60, 4100, 1026, 2, 0, -4]) m.demo_command(c);
+  check(view().getInt32(state + 8, true) === 4096, 'galaxy: commands that are no count (60, 4,100, 1,026, 2, 0, -4) leave it at 4,096');
+  m.demo_command(7);
+  [px, py, pz] = arrays(8);
+  check(view().getInt32(state + 28, true) === 7 && pz[0] === 0 && pz[1] === 0 && px[0] < 0 && px[1] > 0, 'galaxy: the head-on encounter puts both cores on one line');
+  m.demo_command(6);
+  check(view().getInt32(state + 28, true) === 6 && arrays(8)[2][1] > 1.5, 'galaxy: the flyby sets B 2.6 aside');
+}
+
+/**
+ * A hex float as llvm-mc reads it, since JavaScript has no such literal: 0x1.ff5b7p-1 is the f32 the
+ * kernel writes for 0.99^(1/8). The checks name the module's constants in its own form.
+ * @param {string} text the literal: an optional minus, 0x, hex digits, an optional point and more, p, an exponent.
+ * @returns {number} its value, exact (an f32 or a double holds it).
+ * @throws {Error} the text is not a hex float.
+ */
+function hexFloat(text) {
+  const parts = /^(-?)0x([0-9a-f]+)\.?([0-9a-f]*)p([+-]?\d+)$/i.exec(text);
+  if (!parts) throw new Error(`not a hex float: ${text}`);
+  const [, sign, whole, fraction, exponent] = parts;
+  const value = parseInt(whole + fraction, 16) / 16 ** fraction.length * 2 ** Number(exponent);
+  return sign ? -value : value;
+}
+
+/**
+ * One frame of the cloth's physics in single precision, as cloth.wasm.s's demo_frame computes it after
+ * the wind (whose rows and columns the module wrote, read back as given): 24 passes; before passes
+ * 0, 3, ... 21 a Verlet substep, then the four constraint sets (horizontal from even columns, from odd
+ * columns, vertical from even rows, from odd rows), and after passes 2, 5, ... 23 the ball and the
+ * floor. Every constraint, the dummy ones included (the last column's, through the padding point),
+ * goes through the same arithmetic, so even a zero's sign comes out as the module's.
+ * @param {object} c x, y, z, ox, oy, oz, w, hz, vt: Float32Arrays of 10,560 points, 132 a row.
+ * @param {Float32Array} rows the wind on each row (80), times a substep's dt^2.
+ * @param {Float32Array} cols its factor on each column (128).
+ * @param {number} g the gravity times a substep's dt^2 (f32).
+ * @param {number} radius the ball's collision radius (0: no ball).
+ */
+function clothFrame(c, rows, cols, g, radius) {
+  const f = Math.fround, DAMP = f(hexFloat('0x1.ff5b7p-1')), REST = f(hexFloat('0x1.020408p-6')), TEAR = f(hexFloat('0x1.83060cp-5')), TINY = f(hexFloat('0x1.12e0bep-30'));
+  /**
+   * One distance constraint between points a and b, alive at index al of the array al names.
+   * @param {number} a the left (or upper) point.
+   * @param {number} b the other.
+   * @param {Float32Array} alive hz or vt.
+   * @param {number} k the constraint's index there.
+   */
+  const solve = (a, b, alive, k) => {
+    const dx = f(c.x[b] - c.x[a]), dy = f(c.y[b] - c.y[a]), dz = f(c.z[b] - c.z[a]);
+    const len = f(Math.sqrt(f(f(f(dx * dx) + f(dy * dy)) + f(dz * dz))));
+    if (!(len <= TEAR)) alive[k] = 0;
+    const kk = f(alive[k] * f(f(len - REST) / f(len + TINY)));
+    const inv = f(1 / Math.max(f(c.w[a] + c.w[b]), 1));
+    const ca = f(f(kk * c.w[a]) * inv), cb = f(f(kk * c.w[b]) * inv);
+    c.x[a] = f(c.x[a] + f(dx * ca)); c.y[a] = f(c.y[a] + f(dy * ca)); c.z[a] = f(c.z[a] + f(dz * ca));
+    c.x[b] = f(c.x[b] - f(dx * cb)); c.y[b] = f(c.y[b] - f(dy * cb)); c.z[b] = f(c.z[b] - f(dz * cb));
+  };
+  for (let pass = 0; pass < 24; pass++) {
+    if (pass % 3 === 0) {
+      for (let r = 0; r < 80; r++) {
+        for (let j = 0; j < 128; j++) {
+          const i = r * 132 + j, x = c.x[i], y = c.y[i], z = c.z[i];
+          c.x[i] = f(x + f(f(f(x - c.ox[i]) * DAMP) * c.w[i]));
+          c.y[i] = f(y + f(f(f(f(y - c.oy[i]) * DAMP) + g) * c.w[i]));
+          c.z[i] = f(z + f(f(f(f(z - c.oz[i]) * DAMP) + f(rows[r] * cols[j])) * c.w[i]));
+          c.ox[i] = x; c.oy[i] = y; c.oz[i] = z;
+        }
+      }
+    }
+    for (const start of [0, 1]) for (let r = 0; r < 80; r++) for (let j = start; j < 128; j += 2) solve(r * 132 + j, r * 132 + j + 1, c.hz, r * 132 + j);
+    for (const first of [0, 1]) for (let r = first; r < 79; r += 2) for (let j = 0; j < 128; j++) solve(r * 132 + j, (r + 1) * 132 + j, c.vt, r * 132 + j);
+    if (pass % 3 === 2) {
+      const R = f(radius), R2 = f(R * R), FLOOR = f(-0.65);
+      for (let r = 0; r < 80; r++) {
+        for (let j = 0; j < 128; j++) {
+          const i = r * 132 + j, dx = c.x[i], dy = f(c.y[i] + f(0.15)), dz = c.z[i];
+          const d2 = f(f(f(f(dx * dx) + f(dy * dy)) + f(dz * dz)) + f(hexFloat('0x1.197998p-40')));
+          if (d2 < R2) {
+            const s = f(R / f(Math.sqrt(d2)));
+            c.x[i] = f(dx * s); c.y[i] = f(f(dy * s) + f(-0.15)); c.z[i] = f(dz * s);
+          }
+          if (c.y[i] < FLOOR) { c.y[i] = FLOOR; c.oy[i] = FLOOR; c.ox[i] = c.x[i]; c.oz[i] = c.z[i]; }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * The cloth kernel: the sheet it lays out, the wind, one frame of physics against the f32 reference
+ * hanging and on the ball (bit for bit, every coordinate and every constraint), pulling, cutting,
+ * tearing, the drawing, and the commands.
+ * @param {string} path cloth.wasm.
+ */
+async function checkCloth(path) {
+  const m = await load(path);
+  const f = Math.fround, W = 960, H = 540;
+  const frame = m.demo_init(W, H);
+  check(frame > 0 && m.demo_init(962, 540) === 0, 'cloth: demo_init takes 960 x 540, refuses a width that is not a multiple of 4');
+  m.demo_init(W, H);
+  // The layout of cloth.wasm.s's BSS: cloth (13 arrays of 42,240 bytes), zbuf, frame, rows (320),
+  // cols (512), state (128).
+  const cloth = frame - 3686400 - 549120, zbuf = frame - 3686400, rows = frame + 3686400, cols = rows + 320, state = cols + 512;
+  /**
+   * The cloth's arrays the checks read, as views into the module's memory.
+   * @returns {object} x, y, z, ox, oy, oz, w, hz, vt, sx, sy.
+   */
+  const arrays = () => Object.fromEntries(['x', 'y', 'z', 'ox', 'oy', 'oz', 'w', 'hz', 'vt', 'sx', 'sy'].map((k, n) => [k, new Float32Array(m.memory.buffer, cloth + n * 42240, 10560)]));
+  /**
+   * A view of the module's memory (made anew: the views of a buffer stay valid only while it does).
+   * @returns {DataView} the view.
+   */
+  const view = () => new DataView(m.memory.buffer);
+  /**
+   * Copies of the physics arrays, for the reference to step.
+   * @returns {object} x, y, z, ox, oy, oz, w, hz, vt as Float32Arrays.
+   */
+  const snapshot = () => { const a = arrays(); return Object.fromEntries(['x', 'y', 'z', 'ox', 'oy', 'oz', 'w', 'hz', 'vt'].map((k) => [k, Float32Array.from(a[k])])); };
+  /**
+   * How many of the physics arrays' values differ from the reference's, bit for bit.
+   * @param {object} ref the reference's arrays.
+   * @returns {number} the differences.
+   */
+  const differences = (ref) => {
+    const a = arrays();
+    let d = 0;
+    for (const k of ['x', 'y', 'z', 'ox', 'oy', 'oz', 'w', 'hz', 'vt']) for (let i = 0; i < 10560; i++) if (!Object.is(a[k][i], ref[k][i])) d++;
+    return d;
+  };
+  let c = arrays();
+  const s = f(2 / 127);
+  let sheet = true;
+  for (let r = 0; r < 80; r++) {
+    for (let j = 0; j < 132; j++) {
+      const i = r * 132 + j, real = j < 128;
+      sheet = sheet && (real
+        ? c.x[i] === f(f(j * s) + -1) && c.y[i] === f(f(0.65) - f(r * s)) && c.z[i] === 0 && c.w[i] === (r === 0 ? 0 : 1)
+          && c.hz[i] === (j < 127 ? 1 : 0) && c.vt[i] === (r < 79 ? 1 : 0)
+        : c.x[i] === 0 && c.w[i] === 0 && c.hz[i] === 0 && c.vt[i] === 0);
+    }
+  }
+  check(sheet, 'cloth: a sheet of 128 x 80 points 2/127 apart, pinned along the top, every constraint holding, the padding inert');
+
+  // One frame in a breeze, against the reference.
+  let ref = snapshot();
+  check(m.demo_frame() === 488448, 'cloth: demo_frame solves 24 passes of 20,352 constraints');
+  const rw = new Float32Array(m.memory.buffer, rows, 80), cw = new Float32Array(m.memory.buffer, cols, 128);
+  const t = f(f(1) * f(1 / 60)), gust = f(f(0.8) + f(f(0.2) * sinPoly(f(t * f(0.37)))));
+  let wind = true;
+  for (let r = 0; r < 80; r++) wind = wind && rw[r] === f(f(f(hexFloat('0x1.234568p-16')) * f(f(0.6) + f(f(0.4) * sinPoly(f(f(t * f(1.7)) + f(r * f(0.23))))))) * gust);
+  for (let j = 0; j < 128; j++) wind = wind && cw[j] === f(f(0.7) + f(f(0.3) * sinPoly(f(f(t * f(1.3)) + f(j * f(0.17))))));
+  check(wind, 'cloth: the breeze, row waves times column waves, as the formula gives');
+  clothFrame(ref, rw, cw, f(hexFloat('-0x1.64ce9ep-15')), 0);
+  let diff = differences(ref);
+  check(diff === 0, `cloth: one frame of the hanging sheet equals the f32 reference, bit for bit (${diff} values differ)`);
+  // The drawing: the background in the corners, the cloth's teal across its middle, depth written there.
+  let px = new Uint32Array(m.memory.buffer, frame, W * H), zb = new Float32Array(m.memory.buffer, zbuf, W * H);
+  const mid = 300 * W + 480, rgb = px[mid] & 0xFFFFFF;
+  check(px[0] === 0xFFFFFFFF && px[W * H - 1] === 0xFFFFFFFF && (rgb & 0xFF) < (rgb >> 8 & 0xFF) && zb[mid] < 10,
+    `cloth: drawn on white, the front teal (0x${rgb.toString(16)}) where the sheet is, its depth in the z-buffer`);
+
+  // A few seconds of storm, then pull the middle bottom point down and away: it follows the pointer.
+  m.demo_command(12);
+  for (let k = 0; k < 120; k++) m.demo_frame();
+  c = arrays();
+  const g = 79 * 132 + 64, gx = c.sx[g], gy = c.sy[g];
+  m.demo_pointer(gx, gy, 1);
+  check(view().getInt32(state + 28, true) === g && arrays().w[g] === 0, 'cloth: the main button grabs the nearest point (and holds it still while it is pulled)');
+  // Up and to the right: down, the floor (y = -0.65, under the hem) would stop it, as it should.
+  for (let k = 0; k < 30; k++) { m.demo_pointer(gx + k * 2, gy - k, 1); m.demo_frame(); }
+  c = arrays();
+  check(Math.abs(c.sx[g] - (gx + 58)) < 1 && Math.abs(c.sy[g] - (gy - 29)) < 1, `cloth: the grabbed point follows the pointer (at ${c.sx[g].toFixed(1)}, ${c.sy[g].toFixed(1)})`);
+  m.demo_pointer(gx + 58, gy - 29, 0);
+  check(view().getInt32(state + 28, true) === -1 && arrays().w[g] === 1, 'cloth: letting go gives the point its mass back');
+  // A cut across the middle with the secondary button tears what it passes.
+  /**
+   * The constraints that hold, both ways.
+   * @returns {number} their count.
+   */
+  const holding = () => { const a = arrays(); let n = 0; for (let i = 0; i < 10560; i++) { if (a.hz[i] > 0) n++; if (a.vt[i] > 0) n++; } return n; };
+  const before = holding();
+  c = arrays();
+  const cx = c.sx[40 * 132 + 64], cy = c.sy[40 * 132 + 64];
+  for (let k = -10; k <= 10; k++) { m.demo_pointer(cx + k * 6, cy, 2); m.demo_frame(); }
+  m.demo_pointer(cx, cy, 0);
+  const after = holding();
+  check(after < before - 40, `cloth: a cut with the secondary button tears the constraints it crosses (${before - after} torn)`);
+  // A hard pull tears the cloth by itself: a point dragged far away from the sheet.
+  m.demo_command(1);
+  m.demo_frame();
+  c = arrays();
+  m.demo_pointer(c.sx[79 * 132 + 10], c.sy[79 * 132 + 10], 1);
+  for (let k = 0; k < 20; k++) { m.demo_pointer(c.sx[79 * 132 + 10], 530, 1); m.demo_frame(); }
+  m.demo_pointer(0, 0, 0);
+  check(holding() < 20272, `cloth: pulled more than three times its length, the cloth tears by itself (${20272 - holding()} torn)`);
+
+  // On the ball: flat above it, nothing pinned; a frame against the reference once it touches (in
+  // still air: the storm above would blow the sheet off the ball before it lands).
+  m.demo_command(10);
+  m.demo_command(21);
+  c = arrays();
+  let flat = true;
+  for (let r = 0; r < 80; r++) for (let j = 0; j < 128; j++) { const i = r * 132 + j; flat = flat && c.y[i] === f(0.55) && c.w[i] === 1; }
+  check(flat && view().getFloat32(state + 120, true) === f(0.53), 'cloth: dropped on a ball, a flat sheet above it, nothing pinned (collision radius 0.53)');
+  for (let k = 0; k < 40; k++) m.demo_frame();
+  ref = snapshot();
+  m.demo_frame();
+  clothFrame(ref, new Float32Array(m.memory.buffer, rows, 80), new Float32Array(m.memory.buffer, cols, 128), f(hexFloat('-0x1.64ce9ep-15')), f(0.53));
+  diff = differences(ref);
+  c = arrays();
+  let resting = 0;
+  for (let r = 0; r < 80; r++) for (let j = 0; j < 128; j++) { const i = r * 132 + j; if (Math.hypot(c.x[i], c.y[i] + 0.15, c.z[i]) < 0.531) resting++; }
+  check(diff === 0 && resting > 1000, `cloth: a frame on the ball equals the f32 reference, bit for bit (${diff} differ; ${resting} points on the ball)`);
+  // The drawing shows the ball (its grey) below the cloth.
+  px = new Uint32Array(m.memory.buffer, frame, W * H);
+  let grey = 0;
+  for (let y = 300; y < 440; y++) for (let x = 400; x < 560; x++) { const p = px[y * W + x]; const r = p & 0xFF, gg = p >> 8 & 0xFF, b = p >> 16 & 0xFF; if (Math.abs(r - gg) < 12 && Math.abs(gg - b) < 12 && r < 200) grey++; }
+  check(grey > 500, `cloth: the ball is drawn, grey, where the cloth does not cover it (${grey} pixels)`);
+  // Gravity, wind and pause; commands that are none.
+  m.demo_command(30);
+  check(view().getFloat32(state + 60, true) === f(hexFloat('-0x1.d208a6p-18')), "cloth: the moon's gravity");
+  m.demo_command(32);
+  check(view().getFloat32(state + 60, true) === f(hexFloat('-0x1.6c16c2p-14')), 'cloth: heavy gravity');
+  m.demo_command(11);
+  check(view().getInt32(state + 20, true) === 1, 'cloth: a breeze');
+  m.demo_command(3);
+  check(m.demo_frame() === 0, 'cloth: paused, demo_frame solves nothing');
+  m.demo_command(3);
+  for (const cmd of [2, 13, 22, 33, 0, -1]) m.demo_command(cmd);
+  check(view().getInt32(state + 20, true) === 1 && view().getInt32(state + 24, true) === 1 && view().getFloat32(state + 60, true) === f(hexFloat('-0x1.6c16c2p-14')),
+    'cloth: commands that are none of these (2, 13, 22, 33, 0, -1) change nothing');
+  m.demo_command(20);
+  check(view().getInt32(state + 24, true) === 0 && view().getFloat32(state + 120, true) === 0 && arrays().w[5] === 0, 'cloth: hanging again, pinned along the top, no ball');
+}
+
+/** A fluid field's row, in f32: 480 cells, a wall at each end, two of padding (fluid.wasm.s). */
+const FLUID_ROW = 484;
+/** A fluid field's f32 count: 272 rows (270 of cells, a wall above and below). Cell (i, j) is j * 484 + i. */
+const FLUID_CELLS = 484 * 272;
+/** The eight fields, in fluid.wasm.s's order after its 2,048-byte guard, 526,592 bytes apart. */
+const FLUID_FIELDS = ['u', 'v', 'u2', 'v2', 'p', 'p2', 'div', 'curl'];
+
+/**
+ * fluid.wasm.s's rng_next, xorshift32, on the reference's state.
+ * @param {object} st the state; st.rng (unsigned 32-bit) advances.
+ * @returns {number} the next number, unsigned.
+ */
+function fluidRngNext(st) {
+  let x = st.rng;
+  x = (x ^ (x << 13)) >>> 0;
+  x = (x ^ (x >>> 17)) >>> 0;
+  x = (x ^ (x << 5)) >>> 0;
+  st.rng = x;
+  return x;
+}
+
+/**
+ * fluid.wasm.s's rand01: the next number's top 24 bits, times 2^-24 (exact in f32).
+ * @param {object} st the state; st.rng advances.
+ * @returns {number} an f32 in [0, 1).
+ */
+function fluidRand01(st) {
+  return Math.fround((fluidRngNext(st) >>> 8) * 2 ** -24);
+}
+
+/**
+ * fluid.wasm.s's splat in f32: over the cells (1..480, 1..270) within r of (gx, gy), w = (1 -
+ * (dx^2 + dy^2) / r^2)^2 where that is above 0; u += w (fx - u), v likewise, the dye += colour w.
+ * @param {object} F the reference fluid (u, v, dye: Float32Arrays), changed in place.
+ * @param {number} gx the centre's x on the grid (f32).
+ * @param {number} gy its y.
+ * @param {number} fx the velocity the cells are pulled toward, x (f32).
+ * @param {number} fy and y.
+ * @param {number} r the radius (f32).
+ * @param {number[]} col the dye, four f32 (r, g, b, 0).
+ */
+function fluidSplat(F, gx, gy, fx, fy, r, col) {
+  const f = Math.fround;
+  const ilo = Math.max(Math.floor(f(gx - r)), 1), ihi = Math.min(Math.ceil(f(gx + r)), 480);
+  const jlo = Math.max(Math.floor(f(gy - r)), 1), jhi = Math.min(Math.ceil(f(gy + r)), 270);
+  if (ilo > ihi || jlo > jhi) return;
+  const r2 = f(r * r);
+  for (let j = jlo; j <= jhi; j++) {
+    const dy = f(j - gy), dy2 = f(dy * dy);
+    for (let i = ilo; i <= ihi; i++) {
+      const dx = f(i - gx);
+      let w = f(1 - f(f(f(dx * dx) + dy2) / r2));
+      if (!(w > 0)) continue;
+      w = f(w * w);
+      const k = j * FLUID_ROW + i;
+      F.u[k] = f(F.u[k] + f(w * f(fx - F.u[k])));
+      F.v[k] = f(F.v[k] + f(w * f(fy - F.v[k])));
+      for (let c = 0; c < 4; c++) F.dye[4 * k + c] = f(F.dye[4 * k + c] + f(col[c] * w));
+    }
+  }
+}
+
+/**
+ * fluid.wasm.s's palette: the two buttons' dye for the frame st.frames (already counted), from the
+ * colours chosen: rainbow (a hue turning with t = frames x 0.02, the secondary the opposite one), two
+ * inks, or fire and ice (their middle channels flickering).
+ * @param {object} st the state; st.A and st.B (four f32 each) are set.
+ */
+function fluidPalette(st) {
+  const f = Math.fround, t = f(st.frames * f(0.02));
+  const P23 = hexFloat('0x1.0c1524p1'), P43 = hexFloat('0x1.0c1524p2'), PI = hexFloat('0x1.921fb6p1');
+  /**
+   * One rainbow colour: 191.25 (1 + sin(t + k 2pi / 3)) for k = 0, 1, 2.
+   * @param {number} u the hue's angle (f32).
+   * @returns {number[]} r, g, b, 0.
+   */
+  const hue = (u) => [f(191.25 + f(191.25 * sinPoly(u))), f(191.25 + f(191.25 * sinPoly(f(u + P23)))), f(191.25 + f(191.25 * sinPoly(f(u + P43)))), 0];
+  if (st.colours === 0) {
+    st.A = hue(t);
+    st.B = hue(f(t + PI));
+  } else if (st.colours === 1) {
+    st.A = [60, 285, 255, 0];
+    st.B = [345, 240, 90, 0];
+  } else if (st.colours === 2) {
+    st.A = [382.5, f(135 + f(105 * sinPoly(f(t * hexFloat('0x1.4cccccp0'))))), 30, 0];
+    st.B = [45, f(210 + f(90 * sinPoly(f(t * hexFloat('0x1.19999ap0'))))), 382.5, 0];
+  }
+}
+
+/**
+ * fluid.wasm.s's stroke: from where the last frame left the pointer to where it is (x / 2 + 0.75 on
+ * the grid), n = ceil(length / r) splats (1 to 8) along it, each pulling toward the stroke's velocity,
+ * with the secondary button's dye when that one is down.
+ * @param {object} F the reference fluid and its state F.st.
+ */
+function fluidStroke(F) {
+  const f = Math.fround, st = F.st, r = st.brush;
+  const x0 = f(f(st.px * 0.5) + 0.75), y0 = f(f(st.py * 0.5) + 0.75);
+  const fx = f(f(f(st.x * 0.5) + 0.75) - x0), fy = f(f(f(st.y * 0.5) + 0.75) - y0);
+  const n = Math.min(Math.max(Math.ceil(f(f(Math.sqrt(f(f(fx * fx) + f(fy * fy)))) / r)), 1), 8);
+  const col = st.buttons & 2 ? st.B : st.A;
+  for (let k = 1; k <= n; k++) {
+    const t = f(k / n);
+    fluidSplat(F, f(x0 + f(fx * t)), f(y0 + f(fy * t)), fx, fy, r, col);
+  }
+}
+
+/**
+ * fluid.wasm.s's stir: a burst from a random place, in a random direction at 12 cells a frame, a
+ * brush of 16, three times a frame's dye of a random one of the two colours; the random numbers in
+ * the module's order (direction, x, y, colour).
+ * @param {object} F the reference fluid and its state F.st (whose rng advances).
+ */
+function fluidStir(F) {
+  const f = Math.fround, st = F.st;
+  const dir = f(fluidRand01(st) * hexFloat('0x1.921fb6p2'));
+  const x = f(f(fluidRand01(st) * 320) + 80), y = f(f(fluidRand01(st) * 170) + 50);
+  const fx = f(12 * sinPoly(f(dir + hexFloat('0x1.921fb6p0')))), fy = f(12 * sinPoly(dir));
+  const col = (fluidRngNext(st) & 16 ? st.B : st.A).map((c) => f(c * 3));
+  fluidSplat(F, x, y, fx, fy, 16, col);
+}
+
+/**
+ * fluid.wasm.s's diffuse: the field copied to start (x0), then st.sweeps Jacobi sweeps of the
+ * implicit diffusion, back and forth through spare, x = (x0 + a ((left + right) + (above + below)))
+ * c, over the cells (the walls untouched).
+ * @param {Float32Array} field the velocity field, diffused in place.
+ * @param {Float32Array} start the field that keeps x0.
+ * @param {Float32Array} spare the field the sweeps pass through.
+ * @param {object} st the state: a, c = 1 / (1 + 4a) and sweeps.
+ */
+function fluidDiffuse(field, start, spare, st) {
+  const f = Math.fround;
+  start.set(field);
+  /**
+   * One sweep, from src's neighbours into dst.
+   * @param {Float32Array} src the field read.
+   * @param {Float32Array} dst the field written.
+   */
+  const sweep = (src, dst) => {
+    for (let j = 1; j <= 270; j++) {
+      for (let i = 1; i <= 480; i++) {
+        const k = j * FLUID_ROW + i;
+        dst[k] = f(f(start[k] + f(st.a * f(f(src[k - 1] + src[k + 1]) + f(src[k - FLUID_ROW] + src[k + FLUID_ROW])))) * st.c);
+      }
+    }
+  };
+  for (let n = 0; n < st.sweeps / 2; n++) {
+    sweep(field, spare);
+    sweep(spare, field);
+  }
+}
+
+/**
+ * fluid.wasm.s's edges: a field's walls from the cells beside them (columns 0 and 481 on every row of
+ * cells, then rows 0 and 271 whole, columns 0..481).
+ * @param {Float32Array} a the field, changed in place.
+ */
+function fluidEdges(a) {
+  for (let j = 1; j <= 270; j++) {
+    a[j * FLUID_ROW] = a[j * FLUID_ROW + 1];
+    a[j * FLUID_ROW + 481] = a[j * FLUID_ROW + 480];
+  }
+  a.copyWithin(0, FLUID_ROW, FLUID_ROW + 482);
+  a.copyWithin(271 * FLUID_ROW, 270 * FLUID_ROW, 270 * FLUID_ROW + 482);
+}
+
+/**
+ * One frame of fluid.wasm.s's demo_frame on the reference, operation by operation in f32: unless
+ * paused, the frame counted, the palette, the stroke (or, left alone, a burst every 30 frames after
+ * 120), the viscosity, the curl and its push, the divergence, the pressure (kept at 0.8, then 30
+ * sweeps with the walls copied), its gradient, and the carrying (traced back, sampled down then
+ * across, kept at 0.999 and 0.995); then the stroke's next start.
+ * @param {object} F the reference fluid (FLUID_FIELDS, dye, dye2) and its state F.st, changed in place.
+ * @returns {number} the cell updates demo_frame returns.
+ */
+function fluidFrame(F) {
+  const f = Math.fround, st = F.st, R = FLUID_ROW;
+  let work = 0;
+  if (!st.paused) {
+    st.frames++;
+    fluidPalette(st);
+    if (st.buttons & 3) {
+      fluidStroke(F);
+      st.idle = 0;
+    } else {
+      st.idle++;
+      if (st.idle >= 120 && (st.idle - 120) % 30 === 0) fluidStir(F);
+    }
+    if (st.sweeps) {
+      fluidDiffuse(F.u, F.u2, F.div, st);
+      fluidDiffuse(F.v, F.v2, F.curl, st);
+    }
+    const { u, v, p, p2, div, curl } = F;
+    for (let j = 1; j <= 270; j++) {
+      for (let i = 1; i <= 480; i++) {
+        const k = j * R + i;
+        curl[k] = f(f(f(v[k + 1] - v[k - 1]) - f(u[k + R] - u[k - R])) * 0.5);
+      }
+    }
+    if (st.e !== 0) {
+      const eps = hexFloat('0x1.4f8b58p-17');
+      for (let j = 1; j <= 270; j++) {
+        for (let i = 1; i <= 480; i++) {
+          const k = j * R + i;
+          const nx = f(f(Math.abs(curl[k + 1]) - Math.abs(curl[k - 1])) * 0.5);
+          const ny = f(f(Math.abs(curl[k + R]) - Math.abs(curl[k - R])) * 0.5);
+          const len = f(f(Math.sqrt(f(f(nx * nx) + f(ny * ny)))) + eps);
+          u[k] = f(u[k] + f(f(f(ny / len) * curl[k]) * st.e));
+          v[k] = f(v[k] - f(f(f(nx / len) * curl[k]) * st.e));
+        }
+      }
+    }
+    for (let j = 1; j <= 270; j++) {
+      for (let i = 1; i <= 480; i++) {
+        const k = j * R + i;
+        div[k] = f(f(f(u[k + 1] - u[k - 1]) + f(v[k + R] - v[k - R])) * 0.5);
+      }
+    }
+    for (let k = 0; k < FLUID_CELLS; k++) p[k] = f(p[k] * f(0.8));
+    for (let n = 0; n < 30; n++) {
+      const src = n % 2 ? p2 : p, dst = n % 2 ? p : p2;
+      for (let j = 1; j <= 270; j++) {
+        for (let i = 1; i <= 480; i++) {
+          const k = j * R + i;
+          dst[k] = f(f(f(f(src[k - 1] + src[k + 1]) + f(src[k - R] + src[k + R])) - div[k]) * 0.25);
+        }
+      }
+      fluidEdges(dst);
+    }
+    for (let j = 1; j <= 270; j++) {
+      for (let i = 1; i <= 480; i++) {
+        const k = j * R + i;
+        u[k] = f(u[k] - f(f(p[k + 1] - p[k - 1]) * 0.5));
+        v[k] = f(v[k] - f(f(p[k + R] - p[k - R]) * 0.5));
+      }
+    }
+    const k999 = hexFloat('0x1.ff7ceep-1'), k995 = hexFloat('0x1.fd70a4p-1'), d = F.dye, d2 = F.dye2;
+    for (let j = 1; j <= 270; j++) {
+      for (let i = 1; i <= 480; i++) {
+        const k = j * R + i;
+        const x = Math.min(Math.max(f(i - u[k]), 1), 480), i0 = Math.trunc(x), fx = f(x - i0);
+        const y = Math.min(Math.max(f(j - v[k]), 1), 270), j0 = Math.trunc(y), fy = f(y - j0);
+        const s = j0 * R + i0;
+        /**
+         * One field's sample, blended down by fy, then across by fx.
+         * @param {Float32Array} a the field.
+         * @param {number} at the sample's top-left index (times the values a cell holds).
+         * @param {number} step the values a cell holds (1, or 4 for the dye).
+         * @returns {number} the blended value.
+         */
+        const sample = (a, at, step) => {
+          const left = f(a[at] + f(fy * f(a[at + R * step] - a[at])));
+          const right = f(a[at + step] + f(fy * f(a[at + (R + 1) * step] - a[at + step])));
+          return f(left + f(fx * f(right - left)));
+        };
+        F.u2[k] = f(sample(u, s, 1) * k999);
+        F.v2[k] = f(sample(v, s, 1) * k999);
+        for (let c = 0; c < 4; c++) d2[4 * k + c] = f(sample(d, 4 * s + c, 4) * k995);
+      }
+    }
+    u.set(F.u2);
+    v.set(F.v2);
+    d.set(d2);
+    work = (34 + (st.e !== 0 ? 1 : 0) + 2 * st.sweeps) * 129600;
+  }
+  st.px = st.x;
+  st.py = st.y;
+  return work;
+}
+
+/**
+ * fluid.wasm.s's drawing of the reference's dye: every cell mapped for the theme, (v - K m) min(1,
+ * 255 / m) + B with m its strongest channel (K = 1 and B white on paper, K = 0 and B #15191c on the
+ * dark), column 481 and row 271 repeating the edge cells; then frame row 2k is grid row k + 1 and row
+ * 2k + 1 halfway to the next, pixel 2c cell c + 1 and pixel 2c + 1 halfway to the next, each channel
+ * truncated and clamped to 0..255.
+ * @param {object} F the reference fluid (dye) and its state (K, Bg, L: the module's, read back).
+ * @returns {Uint32Array} the 960 x 540 RGBA words.
+ */
+function fluidPixels(F) {
+  const f = Math.fround, st = F.st, R = FLUID_ROW, map = new Float32Array(FLUID_CELLS * 4), d = F.dye;
+  for (let j = 1; j <= 270; j++) {
+    for (let i = 1; i <= 480; i++) {
+      const k = 4 * (j * R + i);
+      const m = Math.max(d[k], d[k + 1], d[k + 2], d[k + 3]), s = Math.min(1, f(st.L[0] / m));
+      for (let c = 0; c < 4; c++) map[k + c] = f(f(f(d[k + c] - f(st.K[c] * m)) * s) + st.Bg[c]);
+    }
+    map.copyWithin(4 * (j * R + 481), 4 * (j * R + 480), 4 * (j * R + 481));
+  }
+  map.copyWithin(4 * (271 * R + 1), 4 * (270 * R + 1), 4 * (270 * R + 482));
+  const px = new Uint32Array(960 * 540), half = new Float32Array(R * 4);
+  /**
+   * One channel's byte: truncated toward 0, clamped to 0..255 (the two saturating narrowings).
+   * @param {number} x the f32 channel.
+   * @returns {number} the byte.
+   */
+  const byte = (x) => Math.min(255, Math.max(0, Math.trunc(x)));
+  /**
+   * One frame row from a row of colours.
+   * @param {Float32Array} a the colours.
+   * @param {number} at the index of the row's cell 1 (its r).
+   * @param {number} y the frame row.
+   */
+  const row = (a, at, y) => {
+    for (let c = 0; c < 480; c++) {
+      const q = at + 4 * c;
+      let even = 0, odd = 0;
+      for (let ch = 0; ch < 4; ch++) {
+        even |= byte(a[q + ch]) << (8 * ch);
+        odd |= byte(f(f(a[q + ch] + a[q + 4 + ch]) * 0.5)) << (8 * ch);
+      }
+      px[y * 960 + 2 * c] = even >>> 0;
+      px[y * 960 + 2 * c + 1] = odd >>> 0;
+    }
+  };
+  for (let k = 0; k < 270; k++) {
+    const at = 4 * ((k + 1) * R + 1);
+    row(map, at, 2 * k);
+    for (let q = 0; q < 4 * 481; q++) half[4 + q] = f(f(map[at + q] + map[at + 4 * R + q]) * 0.5);
+    row(half, 4, 2 * k + 1);
+  }
+  return px;
+}
+
+/**
+ * The fluid kernel: the frame it takes, its setup, frames against the f32 reference bit for bit
+ * (every field, the dye, the carried dye: a burst, strokes with either button, each viscosity, no
+ * curl and wild curl, each set of colours) and their drawing pixel for pixel on paper and on the
+ * dark; the brush, pause, clear, the stir's timing, and the commands.
+ * @param {string} path fluid.wasm.
+ */
+async function checkFluid(path) {
+  const m = await load(path);
+  const f = Math.fround, W = 960, H = 540;
+  check(m.demo_init(962, 540) === 0 && m.demo_init(960, 541) === 0 && m.demo_init(480, 270) === 0 && m.demo_init(1280, 720) === 0,
+    'fluid: demo_init refuses every frame but 960 x 540 (962 x 540, 960 x 541, 480 x 270, 1280 x 720)');
+  const frame = m.demo_init(W, H);
+  check(frame > 0, 'fluid: demo_init takes 960 x 540');
+  // The layout of fluid.wasm.s's BSS: fields (4,214,784), dye (4,212,736), mapped (2,106,368),
+  // blend (7,744), frame (2,073,600), state (144).
+  const blend = frame - 7744, mapped = blend - 2106368, dye = mapped - 4212736, fields = dye - 4214784, state = frame + 2073600;
+  /**
+   * A view of the module's memory (made anew: the views of a buffer stay valid only while it does).
+   * @returns {DataView} the view.
+   */
+  const view = () => new DataView(m.memory.buffer);
+  /**
+   * The module's state, as the reference keeps it.
+   * @returns {object} every field of fluid.wasm.s's state block, by name.
+   */
+  const readState = () => {
+    const d = view();
+    /**
+     * Four f32 of the state.
+     * @param {number} at their offset.
+     * @returns {number[]} the four.
+     */
+    const v4 = (at) => [0, 4, 8, 12].map((q) => d.getFloat32(state + at + q, true));
+    return {
+      frames: d.getInt32(state, true), paused: d.getInt32(state + 4, true), e: d.getFloat32(state + 8, true), brush: d.getFloat32(state + 12, true),
+      x: d.getFloat32(state + 16, true), y: d.getFloat32(state + 20, true), buttons: d.getInt32(state + 24, true),
+      px: d.getFloat32(state + 28, true), py: d.getFloat32(state + 32, true), idle: d.getInt32(state + 36, true), rng: d.getUint32(state + 40, true),
+      a: d.getFloat32(state + 44, true), sweeps: d.getInt32(state + 48, true), c: d.getFloat32(state + 52, true), colours: d.getInt32(state + 56, true),
+      K: v4(64), Bg: v4(80), L: v4(96), A: v4(112), B: v4(128),
+    };
+  };
+  /**
+   * Copies of the module's fields, dye and state, for the reference to step.
+   * @returns {object} FLUID_FIELDS, dye and dye2 as Float32Arrays; st, the state.
+   */
+  const snapshot = () => {
+    const buf = m.memory.buffer, F = { st: readState() };
+    FLUID_FIELDS.forEach((k, n) => { F[k] = new Float32Array(buf.slice(fields + 2048 + n * 526592, fields + 2048 + (n + 1) * 526592)); });
+    F.dye = new Float32Array(buf.slice(dye, dye + 2106368));
+    F.dye2 = new Float32Array(buf.slice(dye + 2106368, dye + 4212736));
+    return F;
+  };
+  /**
+   * How many values of the module's eight fields, dye and carried dye differ from the reference's,
+   * bit for bit (walls and padding included).
+   * @param {object} F the reference.
+   * @returns {number} the differences.
+   */
+  const differences = (F) => {
+    const words = new Uint32Array(m.memory.buffer, fields + 2048, 8 * FLUID_CELLS);
+    let d = 0;
+    FLUID_FIELDS.forEach((k, n) => { const a = new Uint32Array(F[k].buffer); for (let i = 0; i < FLUID_CELLS; i++) if (a[i] !== words[n * FLUID_CELLS + i]) d++; });
+    const dw = new Uint32Array(m.memory.buffer, dye, 8 * FLUID_CELLS), a = new Uint32Array(F.dye.buffer), b = new Uint32Array(F.dye2.buffer);
+    for (let i = 0; i < 4 * FLUID_CELLS; i++) {
+      if (a[i] !== dw[i]) d++;
+      if (b[i] !== dw[4 * FLUID_CELLS + i]) d++;
+    }
+    return d;
+  };
+  /**
+   * How many of the module's pixels differ from the reference's drawing of F.
+   * @param {object} F the reference.
+   * @returns {number} the differences.
+   */
+  const pixelDifferences = (F) => {
+    const ref = fluidPixels(F), px = new Uint32Array(m.memory.buffer, frame, W * H);
+    let d = 0;
+    for (let i = 0; i < W * H; i++) if (ref[i] !== px[i]) d++;
+    return d;
+  };
+  /**
+   * One frame of the module and of the reference from the same state.
+   * @returns {object} work (the module's), refWork, diff (values that differ), F (the reference after).
+   */
+  const step = () => {
+    const F = snapshot(), work = m.demo_frame(), refWork = fluidFrame(F);
+    return { work, refWork, diff: differences(F), F };
+  };
+
+  let st = readState();
+  check(st.e === 0.25 && st.brush === 14 && st.idle === 119 && st.rng === 0x2545F491 && st.sweeps === 0 && st.c === 1 && st.colours === 0 && st.paused === 0,
+    'fluid: set up swirly (0.25), water, the rainbow, a brush of 14 cells, one frame short of stirring itself');
+  check(new Uint32Array(m.memory.buffer, frame, W * H).every((p) => p === 0xFFFFFFFF), 'fluid: the empty fluid drawn on white');
+
+  // The first frame: the first burst, everything after it, and the drawing on paper.
+  let r = step();
+  check(r.work === 4536000 && r.refWork === r.work, `fluid: demo_frame updates 129,600 cells 35 times (${r.work})`);
+  check(r.diff === 0, `fluid: a frame with a burst equals the f32 reference, bit for bit: the eight fields, the dye, the carried dye (${r.diff} values differ)`);
+  st = readState();
+  check(st.rng === r.F.st.rng && st.idle === 120 && st.frames === 1 && st.A.every((x, k) => x === r.F.st.A[k]) && st.B.every((x, k) => x === r.F.st.B[k]),
+    'fluid: the burst drew the reference\'s random numbers, the rainbow its two colours');
+  let dyed = 0;
+  for (let i = 0; i < 4 * FLUID_CELLS; i++) if (r.F.dye[i] > 1) dyed++;
+  let pd = pixelDifferences(r.F);
+  check(dyed > 1000 && pd === 0, `fluid: the burst's dye drawn on paper equals the reference, pixel for pixel (${dyed} dye values above 1, ${pd} pixels differ)`);
+  m.demo_theme(1);
+  r = step();
+  pd = pixelDifferences(r.F);
+  st = readState();
+  check(r.diff === 0 && pd === 0 && st.K.every((x) => x === 0) && st.L.every((x) => x === 255) && st.Bg.join() === '21,25,28,255',
+    `fluid: and on the dark, heavy dye scaled back to keep its hue there too (${r.diff} values, ${pd} pixels differ)`);
+  m.demo_theme(0);
+
+  // Strokes: the main button down at (300, 200), then along, the last move long enough for several
+  // splats; then the secondary button's.
+  for (let k = 0; k < 30; k++) m.demo_frame();
+  m.demo_pointer(250, 150, 0);
+  m.demo_frame();
+  m.demo_pointer(300, 200, 1);
+  st = readState();
+  check(st.px === 300 && st.py === 200 && st.buttons === 1, 'fluid: a button going down starts the stroke where the pointer is, not where the last frame left it');
+  let diff = 0;
+  for (const [x, y, b] of [[340, 214, 1], [420, 250, 1], [600, 330, 1], [600, 330, 0], [640, 120, 2], [700, 160, 2]]) {
+    m.demo_pointer(x, y, b);
+    r = step();
+    diff += r.diff;
+  }
+  pd = pixelDifferences(r.F);
+  st = readState();
+  check(diff === 0 && pd === 0 && st.idle === 0, `fluid: strokes with the main button (one splat a frame, then several along a long move) and the secondary equal the reference (${diff} values, ${pd} pixels differ)`);
+  m.demo_pointer(700, 160, 0);
+
+  // The brush: the wheel towards you makes it 1.15 times larger, away 1.15 times smaller, within 4..48.
+  m.demo_wheel(480, 270, -1);
+  const larger = readState().brush;
+  m.demo_wheel(480, 270, 1);
+  const back = readState().brush;
+  for (let k = 0; k < 40; k++) m.demo_wheel(480, 270, -1);
+  const most = readState().brush;
+  for (let k = 0; k < 60; k++) m.demo_wheel(480, 270, 1);
+  const least = readState().brush;
+  check(larger === f(14 * f(1.15)) && back === f(larger * hexFloat('0x1.bd37a6p-1')) && most === 48 && least === 4,
+    `fluid: the wheel sizes the brush (14 to ${larger}, back to ${back}), from 4 to 48 cells`);
+  m.demo_wheel(480, 270, -1);
+
+  // The viscosity: syrup and honey, each a frame against the reference; then water again.
+  m.demo_command(31);
+  st = readState();
+  check(st.a === 0.5 && st.sweeps === 4 && st.c === f(1 / 3), 'fluid: syrup, a = 0.5 in 4 sweeps');
+  r = step();
+  check(r.diff === 0 && r.work === 129600 * 43 && r.refWork === r.work, `fluid: a frame of syrup equals the reference, 8 more passes (${r.diff} values differ)`);
+  m.demo_command(32);
+  st = readState();
+  check(st.a === 3 && st.sweeps === 16 && st.c === f(1 / 13), 'fluid: honey, a = 3 in 16 sweeps');
+  r = step();
+  check(r.diff === 0 && r.work === 129600 * 67, `fluid: a frame of honey equals the reference, 32 more passes (${r.diff} values differ)`);
+  m.demo_command(30);
+  st = readState();
+  check(st.a === 0 && st.sweeps === 0 && st.c === 1, 'fluid: water again, no sweeps');
+
+  // The curl: none (no push, one pass fewer), then wild.
+  m.demo_command(10);
+  r = step();
+  check(readState().e === 0 && r.diff === 0 && r.work === 129600 * 34, `fluid: no curl, no push, equals the reference (${r.diff} values differ)`);
+  m.demo_command(12);
+  r = step();
+  check(readState().e === f(0.6) && r.diff === 0 && r.work === 4536000, `fluid: wild curl (0.6) equals the reference (${r.diff} values differ)`);
+  m.demo_command(11);
+
+  // The colours, each with a burst so the dye shows them.
+  for (const [cmd, name] of [[21, 'two inks'], [22, 'fire and ice']]) {
+    m.demo_command(cmd);
+    while (readState().idle < 119) m.demo_frame();
+    while ((readState().idle - 119) % 30 !== 0) m.demo_frame();
+    r = step();
+    pd = pixelDifferences(r.F);
+    check(r.diff === 0 && pd === 0 && readState().colours === cmd - 20, `fluid: ${name}, a burst of it, equals the reference (${r.diff} values, ${pd} pixels differ)`);
+  }
+  st = readState();
+  check(st.A.join() === [382.5, r.F.st.A[1], 30, 0].join() && st.B[0] === 45 && st.B[2] === 382.5, 'fluid: fire and ice, their middle channels flickering');
+  m.demo_command(20);
+
+  // Pause: nothing moves, nothing counts; resume.
+  m.demo_command(3);
+  r = step();
+  check(r.work === 0 && r.diff === 0 && readState().frames === r.F.st.frames, 'fluid: paused, demo_frame updates nothing and the fluid stays as it was');
+  m.demo_command(3);
+
+  // Commands that are none change nothing.
+  const before = new Uint8Array(m.memory.buffer.slice(state, state + 144));
+  for (const cmd of [0, 2, 4, 9, 13, 19, 23, 29, 33, -1]) m.demo_command(cmd);
+  const after = new Uint8Array(m.memory.buffer.slice(state, state + 144));
+  check(before.every((x, k) => x === after[k]), 'fluid: commands that are none of these (0, 2, 4, 9, 13, 19, 23, 29, 33, -1) change nothing');
+
+  // Clear: all still; left alone, it stirs itself after 120 frames, and again every 30.
+  m.demo_command(1);
+  /**
+   * Whether any of the module's dye is not 0.
+   * @returns {boolean} some dye.
+   */
+  const anyDye = () => new Uint32Array(m.memory.buffer, dye, 4 * FLUID_CELLS).some((x) => x !== 0);
+  const cleared = !new Uint32Array(m.memory.buffer, fields, 4214784 / 4).some((x) => x !== 0) && !anyDye() && readState().idle === 0;
+  let quiet = true;
+  for (let k = 1; k < 120; k++) { m.demo_frame(); quiet = quiet && !anyDye(); }
+  m.demo_frame();
+  check(cleared && quiet && anyDye(), 'fluid: clear empties every field and the dye; left alone, nothing moves for 119 frames, then it stirs itself');
+}
+
+const [life, swarm, ray, galaxy, cloth, fluid] = process.argv.slice(2);
 if (life && life !== '-') await checkLife(life);
 if (swarm && swarm !== '-') await checkSwarm(swarm);
 if (ray && ray !== '-') await checkRay(ray);
+if (galaxy && galaxy !== '-') await checkGalaxy(galaxy);
+if (cloth && cloth !== '-') await checkCloth(cloth);
+if (fluid && fluid !== '-') await checkFluid(fluid);
 console.log(failures ? `${failures} failed` : 'all passed');
 process.exit(failures ? 1 : 0);

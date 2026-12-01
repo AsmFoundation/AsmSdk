@@ -19,10 +19,15 @@
   - --allow-file-access-from-files is required, or Chrome refuses the @font-face files from a file:// page.
   - 2400x1260 (1200x630 at 2x): the 1.91:1 frame X and LinkedIn draw.
   - X lays the shared page's title over the bottom-left corner: the badge sits top-left.
-  - frames/ holds one capture of each live demo's canvas (2x, its border cropped), taken in a throw-away
-    headless Chrome on 2026-11-26: Life zoomed in to 8 pixels a cell, the ray-marched scene once sharpened,
-    the swarm pushed outward with the button held. Any frame of the demo will do; recapture after a demo
-    changes how it looks.
+  - frames/ holds one frame of each demo. Life's, the ray-marched scene's and the swarm's are captures of
+    the live canvas (2x, its border cropped), taken in a throw-away headless Chrome on 2026-11-26: Life
+    zoomed in to 8 pixels a cell, the ray-marched scene once sharpened, the swarm pushed outward with the
+    button held. The galaxy's, the cloth's and the fluid's are the modules' own 960 x 540 frames on the dark
+    theme, written under Node on 2026-11-27 (a scratch runner that calls the demo interface and saves the
+    frame): the two galaxies approaching, zoomed in four wheel steps (frame 360); the cloth in the breeze
+    with a slit cut across its middle (frame 200); the fluid after two strokes and its bursts (frame 420,
+    JPEG: the smooth dye is several times smaller so). Any frame of the demo will do; recapture after a
+    demo changes how it looks.
   - An unknown ?d= renders "?" and no frame, so a typo shows in the render.
 -->
 <html lang="en"><head><meta charset="utf-8">
@@ -56,7 +61,10 @@
   var demos = {
     life: { title: "Life, 16 million cells", frame: "frames/life.png" },
     ray: { title: "A ray-marched scene", frame: "frames/ray.png" },
-    swarm: { title: "Particle swarm", frame: "frames/swarm.jpg" }
+    swarm: { title: "Particle swarm", frame: "frames/swarm.jpg" },
+    galaxy: { title: "Galaxy collision", frame: "frames/galaxy.png" },
+    cloth: { title: "Cloth you can tear", frame: "frames/cloth.png" },
+    fluid: { title: "Fluid you stir", frame: "frames/fluid.jpg" }
   };
   var d = new URLSearchParams(location.search).get("d") || "";
   if (Object.prototype.hasOwnProperty.call(demos, d)) {

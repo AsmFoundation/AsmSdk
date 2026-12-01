@@ -505,14 +505,19 @@ public sealed class ExampleTests(SdkUnderTest sdk)
         Assert.Contains("usage: node main.mjs hash <file>", usage.StdErr, StringComparison.Ordinal);
     }
 
-    // ---- The Wasm Demos (docs/demos): three kernels in hand-written WebAssembly ----
+    // ---- The Wasm Demos (docs/demos): six kernels in hand-written WebAssembly ----
 
-    /// <summary>The three demo kernels, by project (samples/WasmDemos/&lt;name&gt;) and module name.</summary>
-    private static readonly (string Project, string Module)[] WasmDemos = [("Life", "life"), ("Swarm", "swarm"), ("Ray", "ray")];
+    /// <summary>
+    /// The six demo kernels, by project (samples/WasmDemos/&lt;name&gt;) and module name, in the
+    /// order check.mjs takes its arguments (life, swarm, ray, galaxy, cloth, fluid): the test
+    /// passes them positionally, so a reordering here hands a module to another kernel's checks.
+    /// </summary>
+    private static readonly (string Project, string Module)[] WasmDemos =
+        [("Life", "life"), ("Swarm", "swarm"), ("Ray", "ray"), ("Galaxy", "galaxy"), ("Cloth", "cloth"), ("Fluid", "fluid")];
 
     /// <summary>A demo kernel's module as the samples' build wrote it.</summary>
-    /// <param name="project">The project's folder and name (Life, Swarm, Ray).</param>
-    /// <param name="module">The module's name (life, swarm, ray).</param>
+    /// <param name="project">The project's folder and name (Life, Swarm, Ray, Galaxy, Cloth, Fluid).</param>
+    /// <param name="module">The module's name (life, swarm, ray, galaxy, cloth, fluid).</param>
     /// <returns>The full path of the .wasm file.</returns>
     private static string WasmDemoModule(string project, string module) =>
         Repo.Sample("WasmDemos", project, "bin", "Release", "freestanding", "browser-wasm", module + ".wasm");
@@ -525,8 +530,14 @@ public sealed class ExampleTests(SdkUnderTest sdk)
     /// 120,000 particles, pulled and pushed, and for the page's other counts (240,000 and
     /// 500,000, the swarm kept and the newcomers on the ring), and its hand-written sine follows
     /// Math.sin; the ray marcher's finished picture equals a reference renderer that repeats its
-    /// every f32 operation, bit for bit, also after a turn, a zoom and in the dark colours. Every
-    /// machine: the modules are built by the bundled tools, and Node runs them.
+    /// every f32 operation, bit for bit, also after a turn, a zoom and in the dark colours; the
+    /// galaxy's step of every body and its first frame's light equal single-precision references
+    /// bit for bit, with its encounters, star counts, view and black holes; a frame of the cloth,
+    /// hanging and on the ball, equals its reference bit for bit, and it is pulled, cut and tears
+    /// by itself; the fluid's frames equal a reference of every pass (strokes, bursts, each
+    /// viscosity and curl, each set of colours) bit for bit in every field and the dye, and its
+    /// drawing pixel for pixel on both themes. Every machine: the modules are built by the
+    /// bundled tools, and Node runs them (the fluid's references take a few seconds).
     /// </summary>
     [Fact]
     public void Wasm_demo_kernels_pass_their_checks()

@@ -556,6 +556,31 @@ body[data-layout="landing"] { overflow-x: clip; }
 .wasm-demo-controls button:hover, .wasm-demo-controls select:hover { border-color: var(--asm-face); }
 .wasm-demo-controls button:focus-visible, .wasm-demo-controls select:focus-visible { outline: 2px solid var(--asm-face); outline-offset: 2px; }
 .wasm-demo-choice { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; font: 600 0.86rem "Archivo", system-ui, sans-serif; color: var(--asm-heading); }
+/* The gestures the frame answers to (the owner's pick of 2026-11-27, "Gesture row in the strip"): a
+   full-width last row of the strip, each gesture a drawn mouse, the gesture in bold and what it does.
+   The mouse is two CSS masks, so a page writes only <span class="wasm-demo-gesture"
+   data-mouse="left|right|wheel|move">: ::before draws its outline in the text colour (it follows the
+   theme), ::after lays the part the gesture uses over it in the accent colour. */
+.wasm-demo-gestures {
+  flex-basis: 100%; order: 2; display: flex; flex-wrap: wrap; gap: 0.35rem 1.4rem; padding-top: 0.5rem;
+  border-top: 1px dashed var(--asm-paper-line); font-size: 0.84rem; color: var(--asm-heading);
+}
+.wasm-demo-gesture { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.wasm-demo-gesture b { font-weight: 650; }
+.wasm-demo-gesture::before, .wasm-demo-gesture::after {
+  content: ""; flex: none; width: 15px; height: 17px;
+  -webkit-mask: var(--asm-mouse) center / contain no-repeat; mask: var(--asm-mouse) center / contain no-repeat;
+}
+.wasm-demo-gesture::before {
+  background: currentColor;
+  --asm-mouse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -3 24 26'%3E%3Crect x='1' y='1' width='14' height='20' rx='7' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='M1 9H15M8 1V9' fill='none' stroke='black' stroke-width='1.1' stroke-opacity='.55'/%3E%3C/svg%3E");
+}
+/* Absolutely placed over ::before (the row's first item), so it takes no room of its own. */
+.wasm-demo-gesture::after { position: absolute; left: 0; top: 50%; translate: 0 -50%; background: var(--asm-face); }
+.wasm-demo-gesture[data-mouse="left"]::after { --asm-mouse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -3 24 26'%3E%3Cpath d='M8 1.6V9H1.6V8A6.4 6.4 0 0 1 8 1.6Z'/%3E%3C/svg%3E"); }
+.wasm-demo-gesture[data-mouse="right"]::after { --asm-mouse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -3 24 26'%3E%3Cpath d='M8 1.6V9H14.4V8A6.4 6.4 0 0 0 8 1.6Z'/%3E%3C/svg%3E"); }
+.wasm-demo-gesture[data-mouse="wheel"]::after { --asm-mouse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -3 24 26'%3E%3Crect x='6.5' y='3' width='3' height='5' rx='1.5'/%3E%3C/svg%3E"); }
+.wasm-demo-gesture[data-mouse="move"]::after { --asm-mouse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -3 24 26'%3E%3Cpath d='M-3 11h2M17 11h2M8 -2v1.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .wasm-demo-help { margin: 0.5rem 0 0; font-size: 0.9rem; color: var(--bs-secondary-color); }
 
 @media (prefers-reduced-motion: reduce) {

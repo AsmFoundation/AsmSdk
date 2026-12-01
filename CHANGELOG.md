@@ -126,6 +126,37 @@ Each SDK release names the one it was tested with.
     kind of hop carries, the publish forms, frameworks, app kinds and NuGet features, and the
     four open limits (OB-3 to OB-6) with their workarounds. CI installs the .NET 8 runtime too,
     for the net8.0 rows.
+- **Wasm Demos: three more, the owner's picks of 2026-11-27** (after "Wasm demo is not good
+  enough" and a search of other WebAssembly projects for ideas): a galaxy collision, a cloth you
+  can tear and a fluid you stir. Each is a hand-written `browser-wasm` module in
+  `samples/WasmDemos` with a page of its own, on one core like the others (the owner's "One core
+  everywhere").
+  - **Galaxy collision** (`galaxy.wasm`, 4.9 KB): two spiral galaxies, every pair of their 2,056
+    bodies pulling on each other, one body against four per `f32x4` instruction, drawn as fading
+    light. Stars (1,024, 2,048 or 4,096), the encounter (a merger, a flyby, head-on), a drag to
+    turn the view, the wheel to zoom, a right-click to drop a black hole. Paused, a frame adds
+    0.28 of each colour (1 - 0.72), so the still picture keeps its colours (at the full colour, a
+    still star's light settled at 3.6 times it, near white). Under Node on an i9-13900K, about
+    1.3 billion pairs a second and 5 ms a frame at 2,048 stars.
+  - **Cloth you can tear** (`cloth.wasm`, 7.6 KB): 128 by 80 points held by 20,352 springs that
+    tear past three times their length, solved in four sets that share no point, four springs
+    per instruction, in 8 Verlet substeps a frame. The wind, gravity (the moon's, the earth's,
+    heavy) and a ball to drop it on; a drag pulls it, a right-drag cuts it; the module rasterizes
+    it itself (perspective, a z-buffer, Gouraud shading). About 5 ms a frame, most of it drawing.
+  - **Fluid you stir** (`fluid.wasm`, 7.0 KB): Jos Stam's stable fluids on 480 by 270 cells,
+    drawn at 960 by 540. Strokes push the fluid and pour dye, viscosity is implicit diffusion
+    (water, syrup, honey), vorticity confinement feeds the eddies, 30 Jacobi sweeps of the
+    pressure go four cells per instruction, and advection carries the velocity and the dye (red,
+    green and blue in one `f32x4`). Colours (rainbow, two inks, fire and ice), the brush's size
+    on the wheel, bursts of dye when it is left alone. Heavy dye is scaled back to a strongest
+    channel of 255 on either theme, so it keeps its hue (added unscaled on the dark, it clipped to
+    white blobs). About 5.3 ms a frame.
+  - **Checked:** `check.mjs` holds each against a single-precision reference bit for bit: the
+    galaxy's step and first frame (17 checks), the cloth's frames hanging and on the ball (20),
+    and the fluid's every field, dye and pixel through strokes, bursts, each viscosity, curl and
+    set of colours (25). 113 checks in all. ExampleTests runs them and compares the three new
+    modules with the docs' copies byte for byte; each page has its own link card.
+
 - **Samples: Crc32C from C++, Python, Rust, Go and Zig** (`samples/callers`, the Examples
   page "Crc32C from C++, Python, Rust, Go and Zig"). Each is one small program that calls the
   Crc32C library and prints the same four checks (0xe3069283, a continued checksum, 1 MiB against
@@ -141,6 +172,19 @@ Each SDK release names the one it was tested with.
     0.17.1, checked against its SHA-256). Other machines run the callers whose tools they have.
   - Checked by hand on Windows 11 x64: C++ with MSVC 2022, Rust, and the Python wheel
     (`py3-none-win_amd64`).
+
+- **`Crc32C.Bench --cores`: the C# loop and the library on one core and on several at once**
+  (`samples/Crc32C.Bench/Cores.cs`, the Examples page "Testing and measuring from C#").
+  - **How it times:** N threads, each pinned to a logical CPU of its own (`--cpus`, on Windows
+    and Linux), checksum their own copies of the input in paired rounds, and each checks its
+    checksum before and after its window. On Windows the mode turns power throttling off for its
+    process.
+  - **Measured on 2026-11-26** (`samples/Crc32C.Bench/results/2026-11-26-i9-13900K-cores`):
+    both sides grow 4.00x from one core to four, so the library's lead holds (3.49x at 1 MiB),
+    and the C# loop's at 64 B holds too (1.6x).
+  - **Its BenchmarkDotNet cross-check:** BenchmarkDotNet's in-process run timed the 64 B and
+    256 B calls into the library on unoptimized Tier-0 glue code (24.2 ns at 64 B; 9.92 ns with
+    tiered compilation off). The Examples page now says so.
 
 - **Documentation: link previews.** A link to the documentation now shows a card on X, Slack,
   Discord, LinkedIn, WhatsApp and the rest: each Wasm Demo page its own frame (Life zoomed in,
@@ -487,6 +531,14 @@ Each SDK release names the one it was tested with.
   then we throw an exception", with an AnyCPU app in an Alpine container as the example. That
   example works: the freestanding `linux-x64` build serves musl (tested in
   `mcr.microsoft.com/dotnet/runtime:10.0-alpine`).
+- **Wasm Demos: the mouse's gestures in a row under each demo** (the owner's pick of 2026-11-27,
+  "Gesture row in the strip", after "the controls are not showing properly, mouse interactions
+  like scroll to zoom, click left or right"). The gestures worked, checked with real mouse
+  events in Chrome, but only a line of text named them. Now each demo's strip ends in a row of
+  its gestures, each beside a small mouse with the button or the wheel it takes lit: Life's
+  scroll to zoom, drag to move and right-drag to draw; the ray-marched scene's drag to turn and
+  scroll for nearer or farther; the swarm's move and hold to push. The help lines under the
+  demos are shorter.
 - **Wasm Demos: each demo's controls in a strip joined to its frame, and a particle count for
   the swarm** (the owner's picks of 2026-11-26). The frame's border continues round a strip under
   it, with the controls on the left and the live figures on the right. In a narrow window the

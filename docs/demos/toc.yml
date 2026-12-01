@@ -1,4 +1,4 @@
-# The Wasm Demos section: three demos, each a WebAssembly module written by hand in assembly and
+# The Wasm Demos section: six demos, each a WebAssembly module written by hand in assembly and
 # built with AsmSdk (samples/WasmDemos), running in the page.
 - name: Overview
   href: index.md
@@ -8,3 +8,9 @@
   href: ray.md
 - name: Particle swarm
   href: swarm.md
+- name: Galaxy collision
+  href: galaxy.md
+- name: Cloth you can tear
+  href: cloth.md
+- name: Fluid you stir
+  href: fluid.md

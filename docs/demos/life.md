@@ -12,8 +12,13 @@ instruction updates 128 cells at once.
       <button type="button" data-command="2">Clear</button>
       <button type="button" data-command="3">Pause</button>
     </span>
+    <div class="wasm-demo-gestures">
+      <span class="wasm-demo-gesture" data-mouse="wheel"><b>Scroll</b> zoom in and out</span>
+      <span class="wasm-demo-gesture" data-mouse="left"><b>Drag</b> move around</span>
+      <span class="wasm-demo-gesture" data-mouse="right"><b>Right-drag</b> draw cells</span>
+    </div>
   </div>
-  <p class="wasm-demo-help">Drag to move around the board. Use the wheel to zoom from 8 pixels per cell out to 8 cells per pixel; zoomed out, each pixel is shaded by its share of live cells. Draw cells with the right button, for example on a cleared board.</p>
+  <p class="wasm-demo-help">The zoom runs from 8 pixels per cell out to 8 cells per pixel; zoomed out, each pixel is shaded by its share of live cells. Draw on a cleared board to watch your own patterns grow.</p>
 </div>
 <script type="module" src="demo.js"></script>
 

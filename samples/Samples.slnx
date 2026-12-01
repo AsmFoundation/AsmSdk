@@ -27,5 +27,8 @@
     <Project Path="WasmDemos/Life/Life.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="WasmDemos/Ray/Ray.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="WasmDemos/Swarm/Swarm.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="WasmDemos/Galaxy/Galaxy.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="WasmDemos/Cloth/Cloth.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="WasmDemos/Fluid/Fluid.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
   </Folder>
 </Solution>

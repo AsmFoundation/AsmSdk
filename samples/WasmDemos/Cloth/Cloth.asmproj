@@ -1,0 +1,23 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Cloth: the kernel of the "Cloth you can tear" Wasm Demo (docs/demos/cloth.md). A sheet of
+    128 x 80 points in the wind, hanging or dropped on a ball: 8 Verlet substeps a frame, each
+    followed by 3 passes of distance constraints solved four per f32x4 instruction in sets that
+    share no point (tearing past three times their length) and the collisions with the ball and
+    the floor; drawn by the module itself (perspective, a z-buffer, Gouraud-shaded triangles) into
+    an RGBA frame the page copies to its canvas. Everything the demo does is in cloth.wasm.s; the
+    page only starts the module and hands it the pointer (docs/demos/demo.js).
+      bin/<Configuration>/freestanding/browser-wasm/cloth.wasm
+    The module the docs serve, docs/demos/cloth.wasm, is this build's output, copied by hand;
+    ExampleTests checks that the two are byte for byte the same, and that the physics equals a
+    single-precision reference bit for bit.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>cloth</AssemblyName>
+    <!-- The demo interface (demo_init, demo_theme, demo_pointer, demo_wheel, demo_command,
+         demo_frame) and the memory: the kernel's helpers stay inside the module. -->
+    <ExportsFile>../demo.map</ExportsFile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>
