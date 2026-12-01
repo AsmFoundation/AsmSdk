@@ -24,16 +24,19 @@
 // wheel brings it nearer or farther.
 //
 // Exports (demo.map): demo_init (the width must be a multiple of 32: four rays
-// per instruction at 1 per 8 pixels), demo_theme, demo_pointer, demo_wheel,
-// demo_command (1: back to the first view) and demo_frame, which returns the
-// rays it traced (0 once the last pass is done) for the page's figures.
+// per instruction at 1 per 8 pixels), demo_resize (the same scene at another
+// size: full screen at the screen's own pixels), demo_state, demo_theme,
+// demo_pointer, demo_wheel, demo_command (1: back to the first view) and
+// demo_frame, which returns the rays it traced (0 once the last pass is done)
+// for the page's figures.
+//
+// The frame is not in the BSS: it lives past every static byte, from the
+// memory's size at the first demo_init, and layout() grows the memory only when
+// a size needs more (a full screen up to 3840 x 2160, 33 MB; the page's 960 x
+// 540 needs 2 MB).
 // =============================================================================
 
 BSS
-.p2align 4
-frame:                  // RGBA, row by row, up to 1280 x 720
-    .skip 3686400
-ENDDATA frame
 .p2align 4
 colours:                // f32 RGB triples (0..255): spheres 0, 1, 2 at +0, +12, +24; the
     .skip 96            // floor's two greys at +36 and +48; the sky, low and high, at +60
@@ -42,7 +45,15 @@ ENDDATA colours         // and +72; the light's strength at +84
 state:                  // +0 width, +4 height, +8 the pass (0..3; 4: done), +12 its next block
     .skip 128           // row, +16 the camera's angle, +20 its distance, +24 its position,
 ENDDATA state           // +36 forward, +48 right (x and z; its y is 0), +56 up (all f32 x, y,
-                        // z), +68 the pointer's last x, +72 its buttons
+                        // z), +68 the pointer's last x, +72 its buttons, +76 the heap (where
+                        // the frame lives: the memory's end at the first demo_init), +80 the
+                        // frame's address, +84 the page's width (demo_init's)
+
+// FRAME: the frame's address (layout() sets it), for the drawing.
+.macro FRAME
+    ADDRESS state
+    i32.load 80
+.endm
 
 // ---- Constants and the scene ------------------------------------------------
 // llvm-mc's WebAssembly parser takes a decimal f32 only when it is short and
@@ -251,7 +262,7 @@ ENDDATA state           // +36 forward, +48 right (x and z; its y is 0), +56 up 
         local.get 11
         i32.ge_u
         br_if 1
-        ADDRESS frame
+        FRAME
         local.get 12
         local.get 8
         i32.add
@@ -993,31 +1004,83 @@ LOCAL_FUNCTION trace4, (i32, i32, i32) -> ()
 ENDFUNCTION trace4
 
 // -----------------------------------------------------------------------------
-// demo_init(width, height) -> the frame's address, or 0 when the width is not a
-// multiple of 32 or the frame is empty or larger than 1280 x 720. The camera
-// starts at angle 0.6, 6.5 units from the middle sphere; light colours.
+// fits(width, height) -> 1 for a size the module draws: a width that is a
+// multiple of 32 from 32 to 3840, a height from 1 to 2160.
 // -----------------------------------------------------------------------------
-FUNCTION demo_init, (i32, i32) -> (i32)
+LOCAL_FUNCTION fits, (i32, i32) -> (i32)
     local.get 0
     i32.const 32
-    i32.lt_s
-    local.get 1
-    i32.const 1
-    i32.lt_s
-    i32.or
+    i32.ge_s
+    local.get 0
+    i32.const 3840
+    i32.le_s
+    i32.and
     local.get 0
     i32.const 31
     i32.and
-    i32.or
+    i32.eqz
+    i32.and
+    local.get 1
+    i32.const 1
+    i32.ge_s
+    i32.and
+    local.get 1
+    i32.const 2160
+    i32.le_s
+    i32.and
+ENDFUNCTION fits
+
+// -----------------------------------------------------------------------------
+// layout(width, height) -> 1 when the frame fits in memory, 0 when the memory
+// cannot grow to it (nothing is changed then). The frame lives from the heap
+// (+76): the memory's size at the first call, past every static byte. The
+// memory grows, whole 64 KiB pages, only when this size needs more than it has
+// (it never shrinks). Sets the width, the height and the frame's address, and
+// clears the frame. Locals: 2 the frame's bytes, 3 its end.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION layout, (i32, i32) -> (i32)
+    .local i32, i32
+    ADDRESS state
+    i32.load 76
+    i32.eqz
+    if                          // the first call: the heap starts where the memory ends
+        ADDRESS state
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.store 76
+    end_if
     local.get 0
     local.get 1
     i32.mul
-    i32.const 921600
+    i32.const 2
+    i32.shl
+    local.tee 2
+    ADDRESS state
+    i32.load 76
+    i32.add
+    local.tee 3
+    memory.size 0
+    i32.const 16
+    i32.shl
     i32.gt_u
-    i32.or
-    if
-        i32.const 0
-        return
+    if                          // grow by the pages it lacks; -1 is a refusal
+        local.get 3
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.sub
+        i32.const 65535
+        i32.add
+        i32.const 16
+        i32.shr_u
+        memory.grow 0
+        i32.const -1
+        i32.eq
+        if
+            i32.const 0
+            return
+        end_if
     end_if
     ADDRESS state
     local.get 0
@@ -1025,6 +1088,43 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     ADDRESS state
     local.get 1
     i32.store 4
+    ADDRESS state
+    ADDRESS state
+    i32.load 76
+    i32.store 80
+    FRAME
+    i32.const 0
+    local.get 2
+    memory.fill 0
+    i32.const 1
+ENDFUNCTION layout
+
+// -----------------------------------------------------------------------------
+// demo_init(width, height) -> the frame's address, or 0 when the module does
+// not draw that size (fits) or the memory cannot hold it. The camera starts at
+// angle 0.6, 6.5 units from the middle sphere; light colours. The width is the
+// page's from now on: a drag turns the camera 0.01 radian per pixel of it.
+// -----------------------------------------------------------------------------
+FUNCTION demo_init, (i32, i32) -> (i32)
+    local.get 0
+    local.get 1
+    CALL fits
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    local.get 0
+    local.get 1
+    CALL layout
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    ADDRESS state
+    local.get 0
+    i32.store 84
     ADDRESS state
     f32.const 0x1.333334p-1         // 0.6
     f32.store 16
@@ -1038,8 +1138,40 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     i32.const 0
     CALL set_colours
     CALL restart
-    ADDRESS frame
+    FRAME
 ENDFUNCTION demo_init
+
+// -----------------------------------------------------------------------------
+// demo_resize(width, height) -> the frame's address at the new size (full
+// screen at the screen's own pixels, or back to the page's), or 0 when the
+// module does not draw that size or the memory cannot hold it (the old size
+// stays). The camera and the colours stay; the passes start over.
+// -----------------------------------------------------------------------------
+FUNCTION demo_resize, (i32, i32) -> (i32)
+    local.get 0
+    local.get 1
+    CALL fits
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    local.get 0
+    local.get 1
+    CALL layout
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    CALL restart
+    FRAME
+ENDFUNCTION demo_resize
+
+// demo_state() -> the state block's address (check.mjs reads it).
+FUNCTION demo_state, () -> (i32)
+    ADDRESS state
+ENDFUNCTION demo_state
 
 // demo_theme(dark): the colours, light (0) or dark (1); the picture starts over.
 FUNCTION demo_theme, (i32) -> ()
@@ -1050,7 +1182,9 @@ ENDFUNCTION demo_theme
 
 // -----------------------------------------------------------------------------
 // demo_pointer(x, y, buttons): dragging with the main button turns the camera
-// around the scene, 0.01 radian per pixel.
+// around the scene, 0.01 radian per pixel of the page's width: times the page's
+// width over the frame's, so a drag across a full-screen frame turns it as far
+// as one across the page's (the factor is exactly 1 at the page's size).
 // -----------------------------------------------------------------------------
 FUNCTION demo_pointer, (f32, f32, i32) -> ()
     local.get 2
@@ -1068,6 +1202,14 @@ FUNCTION demo_pointer, (f32, f32, i32) -> ()
         f32.load 68
         f32.sub
         f32.const 0x1.47ae14p-7     // 0.01
+        f32.mul
+        ADDRESS state
+        i32.load 84
+        f32.convert_i32_s
+        ADDRESS state
+        i32.load 0
+        f32.convert_i32_s
+        f32.div                     // the page's width over the frame's
         f32.mul
         f32.add
         f32.store 16

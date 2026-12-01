@@ -203,12 +203,12 @@ AsmSdk built these modules from
 
 | Demo | What it does | Module |
 |---|---|---|
-| [Life, 67 million cells](life.md) | Conway's Life on an 8192 by 8192 board, 128 cells per instruction | `life.wasm`, 3.3 KB |
-| [Ray-marched scene](ray.md) | spheres and soft shadows, four rays per instruction, refining as you watch | `ray.wasm`, 4.9 KB |
-| [Particle swarm](swarm.md) | half a million particles following your pointer (120,000 to 500,000), pulled as hard as the wheel says, four per instruction | `swarm.wasm`, 3.0 KB |
-| [Galaxy collision](galaxy.md) | two spiral galaxies, every star pulling on every other, one body against four per instruction | `galaxy.wasm`, 4.9 KB |
-| [Cloth you can tear](cloth.md) | 128 by 80 points held by 20,352 springs, four springs per instruction, drawn by a rasterizer in the module | `cloth.wasm`, 7.6 KB |
-| [Fluid you stir](fluid.md) | Stam's stable fluids on 480 by 270 cells with dye you pour and a fan you place, four cells per instruction | `fluid.wasm`, 8.8 KB |
+| [Life, 67 million cells](life.md) | Conway's Life on an 8192 by 8192 board, 128 cells per instruction | `life.wasm`, 3.8 KB |
+| [Ray-marched scene](ray.md) | spheres and soft shadows, four rays per instruction, refining as you watch | `ray.wasm`, 5.3 KB |
+| [Particle swarm](swarm.md) | half a million particles following your pointer (120,000 to 500,000), pulled as hard as the wheel says, four per instruction | `swarm.wasm`, 3.7 KB |
+| [Galaxy collision](galaxy.md) | two spiral galaxies, every star pulling on every other, one body against four per instruction | `galaxy.wasm`, 5.6 KB |
+| [Cloth you can tear](cloth.md) | 128 by 80 points held by 20,352 springs, four springs per instruction, drawn by a rasterizer in the module | `cloth.wasm`, 8.3 KB |
+| [Fluid you stir](fluid.md) | Stam's stable fluids on 480 by 270 cells with dye you pour and a fan you place, four cells per instruction | `fluid.wasm`, 10.1 KB |
 
 ## Only WebAssembly
 
@@ -218,22 +218,29 @@ polynomials, because WebAssembly has no instruction for them. The page's script,
 [`demo.js`](https://github.com/AsmFoundation/AsmSdk/blob/main/docs/demos/demo.js), does only what
 a browser allows nothing else to do. It starts the module, passes it the pointer, the wheel, the
 buttons and the theme, and copies its frame to the canvas. Round the frame it adds the page's own
-parts: the hint over the frame until you first use the mouse or the wheel on it, the Full screen
-button, and the tabs above. A demo starts the first time it is shown, and stops stepping while
-its tab is hidden.
+parts: a drawing of the mouse controls over the frame until you first use the demo, the Full screen
+buttons, and the tabs above. In full screen the module draws at your screen's own resolution (as
+many device pixels as the frame covers, up to 3840 by 2160), not the page's frame scaled up. A demo
+starts the first time it is shown, and stops stepping while its tab is hidden.
 
 All six modules share one interface, so the same script starts any of them:
 
 | Export | What it does |
 |---|---|
 | `demo_init(width, height)` | sets the demo up and returns the address of its RGBA frame in the module's memory |
+| `demo_resize(width, height)` | the same demo at another size, its simulation kept: full screen at your screen's own resolution, or back to the page's; returns the frame's new address (the memory grows when a size needs more) |
+| `demo_state()` | the address of the module's state, which the checks read |
 | `demo_theme(dark)` | chooses the light or dark colours (this site follows your system, or its theme switch) |
 | `demo_pointer(x, y, buttons)`, `demo_wheel(x, y, delta)` | the pointer and the wheel, in frame pixels |
 | `demo_command(command)` | the buttons and choices under the demo: a button's number, or a choice's value (the swarm's particle count and the galaxy's stars are the count itself); the mouse and the wheel come in through `demo_pointer` and `demo_wheel` |
 | `demo_frame()` | one step and one drawn frame; returns the work done, for the figures |
 
 The figures under each demo come from your browser. The script times `demo_frame` alone, on the
-page's single thread, which is one core.
+page's single thread, which is one core; in full screen they also give the size the frame was drawn
+at. More pixels cost more: on one core at 2.5 GHz, every demo still draws a 1920 by 1080 frame in
+under 16.7 ms, 60 frames a second (the cloth in about 14 ms). At 3840 by 2160 the swarm takes about
+20 ms, the fluid 19, the galaxy and Life 26 to 27 and the cloth 48, and the ray-marched picture
+completes in about 2.4 seconds.
 
 ## How they are checked
 
@@ -261,6 +268,12 @@ each module under Node and compares it with a reference written in JavaScript:
   drawing: a burst, strokes with either button, each viscosity, no curl and wild curl, each set of
   colours, and the fan blowing, on the light theme and the dark. The fan's knob, its moves and its
   power, the brush, pause, clear and the fluid stirring itself are checked too.
+- **Full screen:** each module is also checked after `demo_resize(1920, 1080)`, against the same
+  references at that size: the ray-marched picture, Life's view of its board, the swarm's physics
+  (still the page's) and its density, the galaxy's frame, the cloth's projection and drawing, and
+  the fluid's interpolated drawing with its fan, every pixel. The swarm and the fluid are checked
+  at 2560 by 1440 as well, where the scale is not a whole number, and every module comes back to
+  the page's frame unchanged.
 
 AsmSdk's tests run the checks on every build. They also check that the modules this site serves
 are the same, byte for byte, as a fresh build of the samples.

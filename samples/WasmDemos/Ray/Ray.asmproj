@@ -14,7 +14,7 @@
   <PropertyGroup>
     <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
     <AssemblyName>ray</AssemblyName>
-    <!-- The demo interface, shared by the three kernels: ../demo.map. -->
+    <!-- The demo interface, shared by the six kernels: ../demo.map. -->
     <ExportsFile>../demo.map</ExportsFile>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

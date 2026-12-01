@@ -27,10 +27,17 @@
 // (docs/demos/demo.js) only starts the module, forwards the pointer and copies
 // the frame to its canvas.
 //
-// Exports (demo.map): demo_init, demo_theme, demo_pointer, demo_wheel,
-// demo_command (1: a new random board, 2: clear it, 3: pause or resume) and
-// demo_frame, which returns the cells it stepped (67,108,864, or 0 when
-// paused) for the page's cells-per-second figure.
+// Exports (demo.map): demo_init, demo_resize (another frame size, the board,
+// the zoom and the view's centre kept: a full screen shows more of the board),
+// demo_state, demo_theme, demo_pointer, demo_wheel, demo_command (1: a new
+// random board, 2: clear it, 3: pause or resume) and demo_frame, which returns
+// the cells it stepped (67,108,864, or 0 when paused) for the page's
+// cells-per-second figure.
+//
+// The frame is not in the BSS: it lives past every static byte, from the
+// memory's size at the first demo_init, and layout() grows the memory only when
+// a size needs more (a full screen up to 3840 x 2160, 33 MB; the page's 960 x
+// 540 needs 2 MB).
 // =============================================================================
 
 BSS
@@ -43,10 +50,6 @@ board_b:
     .skip 8388608
 ENDDATA board_b
 .p2align 4
-frame:                  // RGBA, row by row: the largest frame demo_init accepts is 1280 x 720
-    .skip 3686400
-ENDDATA frame
-.p2align 4
 palette:                // 0..64: the share of live cells, background to ink; 65: the trail
     .skip 272
 ENDDATA palette
@@ -54,7 +57,15 @@ ENDDATA palette
 state:                  // +0 the current board, +4 width, +8 height, +12 zoom (pixels per cell
     .skip 64            // = 2^zoom, -3..3), +16 x and +20 y of the view's centre (cells, f32),
 ENDDATA state           // +24 x and +28 y of the pointer last seen (f32), +32 its buttons,
-                        // +36 paused, +40 the random generator's state, +44 dark
+                        // +36 paused, +40 the random generator's state, +44 dark, +48 the
+                        // heap (where the frame lives: the memory's end at the first
+                        // demo_init), +52 the frame's address
+
+// FRAME: the frame's address (layout() sets it), for the drawing.
+.macro FRAME
+    ADDRESS state
+    i32.load 52
+.endm
 
 // LIFE_ROW_SUMS: sums the row at the address in local 6, for the 128-cell column
 // at byte offset local 2 (local 3: the column to its west, local 4: to its east).
@@ -516,7 +527,7 @@ LOCAL_FUNCTION render, () -> ()
     f32.floor
     i32.trunc_sat_f32_s
     local.set 4
-    ADDRESS frame
+    FRAME
     local.set 9
 
     local.get 2
@@ -852,27 +863,77 @@ LOCAL_FUNCTION paint, (f32, f32) -> ()
 ENDFUNCTION paint
 
 // -----------------------------------------------------------------------------
-// demo_init(width, height) -> the frame's address, or 0 when the frame would be
-// larger than 1280 x 720 (or empty). Starts a random board, the view on its
-// centre at one pixel per cell, and the light palette.
+// fits(width, height) -> 1 for a size the module draws: 1 to 3840 by 1 to 2160.
 // -----------------------------------------------------------------------------
-FUNCTION demo_init, (i32, i32) -> (i32)
+LOCAL_FUNCTION fits, (i32, i32) -> (i32)
     local.get 0
     i32.const 1
-    i32.lt_s
+    i32.ge_s
+    local.get 0
+    i32.const 3840
+    i32.le_s
+    i32.and
     local.get 1
     i32.const 1
-    i32.lt_s
-    i32.or
+    i32.ge_s
+    i32.and
+    local.get 1
+    i32.const 2160
+    i32.le_s
+    i32.and
+ENDFUNCTION fits
+
+// -----------------------------------------------------------------------------
+// layout(width, height) -> 1 when the frame fits in memory, 0 when the memory
+// cannot grow to it (nothing is changed then). The frame lives from the heap
+// (+48): the memory's size at the first call, past every static byte. The
+// memory grows, whole 64 KiB pages, only when this size needs more than it has
+// (it never shrinks). Sets the width (+4), the height (+8) and the frame's
+// address (+52), and clears the frame. Locals: 2 the frame's bytes, 3 its end.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION layout, (i32, i32) -> (i32)
+    .local i32, i32
+    ADDRESS state
+    i32.load 48
+    i32.eqz
+    if                          // the first call: the heap starts where the memory ends
+        ADDRESS state
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.store 48
+    end_if
     local.get 0
     local.get 1
     i32.mul
-    i32.const 921600        // 1280 x 720 pixels
+    i32.const 2
+    i32.shl
+    local.tee 2
+    ADDRESS state
+    i32.load 48
+    i32.add
+    local.tee 3
+    memory.size 0
+    i32.const 16
+    i32.shl
     i32.gt_u
-    i32.or
-    if
-        i32.const 0
-        return
+    if                          // grow by the pages it lacks; -1 is a refusal
+        local.get 3
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.sub
+        i32.const 65535
+        i32.add
+        i32.const 16
+        i32.shr_u
+        memory.grow 0
+        i32.const -1
+        i32.eq
+        if
+            i32.const 0
+            return
+        end_if
     end_if
     ADDRESS state
     local.get 0
@@ -880,6 +941,39 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     ADDRESS state
     local.get 1
     i32.store 8
+    ADDRESS state
+    ADDRESS state
+    i32.load 48
+    i32.store 52
+    FRAME
+    i32.const 0
+    local.get 2
+    memory.fill 0
+    i32.const 1
+ENDFUNCTION layout
+
+// -----------------------------------------------------------------------------
+// demo_init(width, height) -> the frame's address, or 0 when the module does
+// not draw that size (fits) or the memory cannot hold it. Starts a random
+// board, the view on its centre at one pixel per cell, and the light palette.
+// -----------------------------------------------------------------------------
+FUNCTION demo_init, (i32, i32) -> (i32)
+    local.get 0
+    local.get 1
+    CALL fits
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    local.get 0
+    local.get 1
+    CALL layout
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
     ADDRESS state
     i32.const 0
     i32.store 12            // zoom 0: one pixel per cell
@@ -909,8 +1003,41 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     memory.fill 0
     i32.const 0
     CALL build_palette
-    ADDRESS frame
+    FRAME
 ENDFUNCTION demo_init
+
+// -----------------------------------------------------------------------------
+// demo_resize(width, height) -> the frame's address at the new size (full
+// screen at the screen's own pixels, or back to the page's), or 0 when the
+// module does not draw that size or the memory cannot hold it (the old size
+// stays). The board, the zoom and the view's centre stay, so a larger frame
+// shows more of the board around the same centre, each cell as many pixels as
+// before; the next demo_frame draws it.
+// -----------------------------------------------------------------------------
+FUNCTION demo_resize, (i32, i32) -> (i32)
+    local.get 0
+    local.get 1
+    CALL fits
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    local.get 0
+    local.get 1
+    CALL layout
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    FRAME
+ENDFUNCTION demo_resize
+
+// demo_state() -> the state block's address (check.mjs reads it).
+FUNCTION demo_state, () -> (i32)
+    ADDRESS state
+ENDFUNCTION demo_state
 
 // demo_theme(dark): the palette, light (0) or dark (1).
 FUNCTION demo_theme, (i32) -> ()

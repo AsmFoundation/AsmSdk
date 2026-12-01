@@ -6,6 +6,7 @@
 // buttons and the theme, and copies the frame the module drew into the canvas. Every module
 // exports the same interface (demo.map):
 //   demo_init(width, height) -> frame address   demo_theme(dark)
+//   demo_resize(width, height) -> frame address demo_state() -> state address (for check.mjs)
 //   demo_pointer(x, y, buttons)                  demo_wheel(x, y, delta)
 //   demo_command(command)                        demo_frame() -> work done
 // Each demo is a <div class="wasm-demo" data-module="life.wasm" data-unit="cells">, holding a
@@ -26,7 +27,9 @@
 //   - Full screen, twice: a button on the frame's corner and one in the strip. The demo, frame and
 //     strip, fills the screen; Esc (the browser's own key) or either button leaves. Where the
 //     browser has no Fullscreen API or refuses it (an iPhone, a frame without allowfullscreen,
-//     a headless browser), the demo fills the window instead, and Esc leaves that too;
+//     a headless browser), the demo fills the window instead, and Esc leaves that too. Either
+//     way the module then draws at the screen's own size (demo_resize: the canvas's displayed
+//     size in device pixels, up to 3840 x 2160), not the page's frame scaled up;
 //   - tabs (.wasm-demo-tabs, the overview's six demos): a tab shows its panel and hides the others;
 //   - each demo starts the first time it is shown (a hidden tab's waits), and steps only while it
 //     is shown, so six demos on one page cost what the one on screen costs.
@@ -284,8 +287,11 @@ async function start(root) {
     numbers.textContent = `The demo could not start: ${error.message}`;
     return;
   }
-  const w = canvas.width, h = canvas.height;
-  const frame = m.demo_init(w, h);
+  // The page's size (the canvas's own, 960 x 540) is the module's from demo_init on; full screen
+  // draws at another (resize below), so the frame's size and address change.
+  const pageW = canvas.width, pageH = canvas.height;
+  let w = pageW, h = pageH;
+  let frame = m.demo_init(w, h);
   if (frame === 0) {
     numbers.textContent = `The demo refused a ${w} x ${h} frame.`;
     return;
@@ -296,7 +302,9 @@ async function start(root) {
 
   const context = canvas.getContext('2d');
   /**
-   * Maps a pointer or wheel event to frame pixels: the canvas is scaled by CSS to the page's width.
+   * Maps a pointer or wheel event to frame pixels: the canvas is scaled by CSS to the page's width,
+   * and in full screen the frame has the screen's own size (each module brings these back to its
+   * own units).
    * @param {MouseEvent} event the event.
    * @returns {number[]} x and y in the frame.
    */
@@ -304,6 +312,83 @@ async function start(root) {
     const box = canvas.getBoundingClientRect();
     return [(event.clientX - box.left) * w / box.width, (event.clientY - box.top) * h / box.height];
   };
+
+  // Full screen draws at the screen's own size (the owner's request of 2026-12-01, "Full screen
+  // should increase the render size to full screen and not just upscale"): while the demo fills
+  // the screen (the browser's full screen or demo.js's stand-in), the module draws as many device
+  // pixels as main.css gives the frame there (down to a multiple of 32), and the stage and the
+  // strip take exactly that size, so one frame pixel is one screen pixel; on the page, it draws
+  // the page's 960 x 540 again. A ResizeObserver on the demo and the window's resize event see
+  // every change: entering, leaving, a window resized or moved to another screen while full.
+  /**
+   * Whether the demo fills the screen or the window.
+   * @returns {boolean} true while full.
+   */
+  const isFull = () => (document.fullscreenElement || document.webkitFullscreenElement) === root
+    || root.classList.contains('wasm-demo-full');
+  /**
+   * Draws the demo at a new size: the module's demo_resize (its simulation kept, its memory grown
+   * when the size needs more), then the canvas's own size. Nothing changes when the module refuses
+   * the size (more memory than it can grow to): the frame is then scaled, as before.
+   * @param {number} width the new width: a multiple of 32 (every module takes it), up to 3840.
+   * @param {number} height the new height, up to 2160.
+   */
+  const resize = (width, height) => {
+    if (width === w && height === h) return;
+    const address = m.demo_resize(width, height);
+    if (address === 0) return;
+    frame = address;
+    w = width;
+    h = height;
+    canvas.width = w;
+    canvas.height = h;
+  };
+  const stage = canvas.parentElement, bar = root.querySelector('.wasm-demo-bar');
+  /**
+   * The frame's size in full screen, in device pixels: as wide as main.css lets the frame be there
+   * (min(the demo's inner width, (100vh - 9rem) x 16 / 9): the same rule, read in CSS pixels), times
+   * the device pixel ratio, down to a multiple of 32 (the ray marcher's blocks; the others take 4),
+   * at most 3840; 16:9 as the frame is shown.
+   * @returns {number[]} the width and the height.
+   */
+  const fullSize = () => {
+    const style = getComputedStyle(root);
+    const inner = root.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const css = Math.min(inner, (window.innerHeight - 9 * rem) * 16 / 9);
+    const width = Math.max(32, Math.min(3840, Math.floor(css * (window.devicePixelRatio || 1) / 32) * 32));
+    return [width, width * 9 / 16];
+  };
+  /**
+   * Sizes the frame for where the demo is. Full: the screen's own pixels (fullSize), and the stage
+   * and the strip exactly the frame's size in CSS pixels, so the browser shows each frame pixel on
+   * one screen pixel rather than scaling it. On the page: the page's size, the stylesheet's widths.
+   */
+  const fit = () => {
+    if (isFull()) {
+      const [width, height] = fullSize();
+      resize(width, height);
+      const cssWidth = `${w / (window.devicePixelRatio || 1)}px`;
+      stage.style.width = cssWidth;
+      if (bar) bar.style.width = cssWidth;
+    } else {
+      stage.style.width = '';
+      if (bar) bar.style.width = '';
+      resize(pageW, pageH);
+    }
+  };
+  let fitting = false;
+  /** Fits the frame once the current frame is done: a window being dragged reports every step. */
+  const refit = () => {
+    if (fitting) return;
+    fitting = true;
+    requestAnimationFrame(() => {
+      fitting = false;
+      fit();
+    });
+  };
+  new ResizeObserver(refit).observe(root);
+  window.addEventListener('resize', refit);
   for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
     canvas.addEventListener(type, (event) => {
       // A press on the frame has already dismissed the hint (the demo's capture listener above).
@@ -349,12 +434,15 @@ async function start(root) {
       busy += performance.now() - before;
       work += done;
       frames++;
-      // The memory never grows, but a view must be made from the current buffer each time.
+      // The memory grows when full screen needs more, which detaches the old buffer: a view is made
+      // from the current one each frame.
       context.putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer, frame, w * h * 4), w, h), 0, 0);
       const now = performance.now();
       if (now - shownAt > 500) {
         if (work > 0) {
-          last = `One core: ${words(work / busy * 1000)} ${unit} a second, ${(busy / frames).toFixed(1)} ms a frame.`;
+          // Away from the page's size (full screen), the figures say the size they were drawn at.
+          const size = w === pageW && h === pageH ? '' : ` at ${w} x ${h}`;
+          last = `One core: ${words(work / busy * 1000)} ${unit} a second, ${(busy / frames).toFixed(1)} ms a frame${size}.`;
           numbers.textContent = last;
         } else if (last) {
           numbers.textContent = `${last} ${root.dataset.idle || 'Paused.'}`;

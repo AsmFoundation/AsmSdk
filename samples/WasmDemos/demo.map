@@ -4,9 +4,19 @@
  * any of them. wasm-ld exports exactly these names, and the memory, which it always exports; every
  * other function of a kernel stays inside its module.
  *
- *   demo_init(width, height) -> frame   allocate nothing: check the size (each kernel says which
- *                                       it takes; the page's canvas is 960 x 540), set the demo
- *                                       up, return the address of its RGBA frame (0 if refused)
+ *   demo_init(width, height) -> frame   check the size (each kernel says which it takes; the
+ *                                       page's canvas is 960 x 540), lay out the frame (and the
+ *                                       kernel's other buffers of one value a pixel) past every
+ *                                       static byte, growing the memory when it needs more, set
+ *                                       the demo up, return the address of its RGBA frame (0 if
+ *                                       refused)
+ *   demo_resize(width, height) -> frame the same demo at another size, its simulation kept: full
+ *                                       screen at the screen's own pixels (up to 3840 x 2160),
+ *                                       or back to the page's; the frame's new address (0 if
+ *                                       refused: the old size stays). The page makes a new view
+ *                                       of the memory after it, as the memory may have grown
+ *   demo_state() -> address             the state block's address, for check.mjs and other
+ *                                       tools that read a kernel's memory
  *   demo_theme(dark)                    0 for the light palette, 1 for the dark one
  *   demo_pointer(x, y, buttons)         the pointer, in frame pixels, and its buttons (bit 0
  *                                       the main one, bit 1 the secondary one)
@@ -21,6 +31,8 @@
 WASM_DEMOS_1.0 {
   global:
     demo_init;
+    demo_resize;
+    demo_state;
     demo_theme;
     demo_pointer;
     demo_wheel;

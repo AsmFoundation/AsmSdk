@@ -535,7 +535,10 @@ public sealed class ExampleTests(SdkUnderTest sdk)
     /// pulled, cut and tears by itself; the fluid's frames equal a reference of every pass
     /// (strokes, bursts, the fan, each viscosity and curl, each set of colours) bit for bit in
     /// every field and the dye, and its drawing pixel for pixel on both themes, the fan's turns,
-    /// moves and power included. Every machine: the modules are built by the bundled tools, and
+    /// moves and power included. Each kernel is also checked after demo_resize at a full-screen
+    /// size (1920 x 1080, and 2560 x 1440 for the swarm and the fluid), against the same references
+    /// at that size, and back at the page's 960 x 540. Every machine: the modules are built by the
+    /// bundled tools, and
     /// Node runs them (Life's and the fluid's references take several seconds).
     /// </summary>
     [Fact]

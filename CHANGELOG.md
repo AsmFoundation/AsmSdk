@@ -33,6 +33,18 @@ Each SDK release names the one it was tested with.
     with the frame and its strip; Esc or either button leaves ("Exit full screen (Esc)"). Where
     the browser has no Fullscreen API or refuses it (an iPhone, a frame without
     `allowfullscreen`), the demo fills the window instead, and Esc leaves that too.
+  - **Full screen at the screen's own resolution** (the owner: "Full screen should increase the
+    render size to full screen and not just upscale"): every module has `demo_resize(width,
+    height)`, the same demo at another size with its simulation kept, and `demo_state()`. In full
+    screen `demo.js` asks for as many device pixels as the frame covers (down to a multiple of 32,
+    up to 3840 by 2160) and sizes the frame to them, one frame pixel on one screen pixel. The
+    frames (and the swarm's density, the galaxy's light, the cloth's z-buffer) left the modules'
+    BSS: they live past every static byte, in memory a module grows only when a size needs more.
+    Life shows more of its board; the ray marcher, the galaxy and the cloth the same view in more
+    pixels; the swarm the same swarm in finer points (its physics stays in the page's frame); the
+    fluid its grid interpolated at every pixel, the fan drawn at the screen's size. The page's 960
+    by 540 draws the same pixels as before, bit for bit. `check.mjs` checks every module at 1920
+    by 1080 too (and at 2560 by 1440 where a scale is not whole): 172 checks.
   - **A demo starts the first time it is shown** and steps only while it is shown, so six on one
     page cost what the visible one costs.
   - **The fluid's fan:** the Fan button puts out a fan the module draws (a housing, four curved
@@ -46,26 +58,26 @@ Each SDK release names the one it was tested with.
     one demo whose wheel did nothing. Scrolling over it now sets the pull, 1.15 times harder a
     notch up and softer a notch down, from 15 to 240 (60 at the start); the main button pushes at
     1.5 times the pull. `check.mjs` steps it pulled and pushed against the reference (6 more
-    checks; 134 in all for the six demos).
+    checks).
 
 - **Wasm Demos: three more, the owner's picks of 2026-11-27** (after "Wasm demo is not good
   enough" and a search of other WebAssembly projects for ideas): a galaxy collision, a cloth you
   can tear and a fluid you stir. Each is a hand-written `browser-wasm` module in
   `samples/WasmDemos` with a page of its own, on one core like the others (the owner's "One core
   everywhere").
-  - **Galaxy collision** (`galaxy.wasm`, 4.9 KB): two spiral galaxies, every pair of their 2,056
+  - **Galaxy collision** (`galaxy.wasm`, 5.6 KB): two spiral galaxies, every pair of their 2,056
     bodies pulling on each other, one body against four per `f32x4` instruction, drawn as fading
     light. Stars (1,024, 2,048 or 4,096), the encounter (a merger, a flyby, head-on), a drag to
     turn the view, the wheel to zoom, a right-click to drop a black hole. Paused, a frame adds
     0.28 of each colour (1 - 0.72), so the still picture keeps its colours (at the full colour, a
     still star's light settled at 3.6 times it, near white). Under Node on an i9-13900K, about
     1.3 billion pairs a second and 5 ms a frame at 2,048 stars.
-  - **Cloth you can tear** (`cloth.wasm`, 7.6 KB): 128 by 80 points held by 20,352 springs that
+  - **Cloth you can tear** (`cloth.wasm`, 8.3 KB): 128 by 80 points held by 20,352 springs that
     tear past three times their length, solved in four sets that share no point, four springs
     per instruction, in 8 Verlet substeps a frame. The wind, gravity (the moon's, the earth's,
     heavy) and a ball to drop it on; a drag pulls it, a right-drag cuts it; the module rasterizes
     it itself (perspective, a z-buffer, Gouraud shading). About 5 ms a frame, most of it drawing.
-  - **Fluid you stir** (`fluid.wasm`, 7.0 KB): Jos Stam's stable fluids on 480 by 270 cells,
+  - **Fluid you stir** (`fluid.wasm`, 10.1 KB): Jos Stam's stable fluids on 480 by 270 cells,
     drawn at 960 by 540. Strokes push the fluid and pour dye, viscosity is implicit diffusion
     (water, syrup, honey), vorticity confinement feeds the eddies, 30 Jacobi sweeps of the
     pressure go four cells per instruction, and advection carries the velocity and the dye (red,
@@ -303,7 +315,7 @@ Each SDK release names the one it was tested with.
     6.3 ms at 500,000, of which colouring the frame is 1.5 ms at any count.
   - **Checked:** `check.mjs` steps 240,000 and 500,000 particles against the reference, bit for
     bit. It also checks the kept swarm and the newcomers on the ring, the density each frame
-    adds, the way back to 120,000, and six commands that are no count. `swarm.wasm` is 2.8 KB
+    adds, the way back to 120,000, and six commands that are no count. `swarm.wasm` is 3.7 KB
     (it was 2.5).
 
 ## [0.4.0] — 2026-11-26

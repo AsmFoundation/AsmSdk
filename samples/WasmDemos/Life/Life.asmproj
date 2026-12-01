@@ -13,8 +13,8 @@
   <PropertyGroup>
     <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
     <AssemblyName>life</AssemblyName>
-    <!-- The demo interface (demo_init, demo_theme, demo_pointer, demo_wheel, demo_command,
-         demo_frame) and the memory: the kernel's helpers stay inside the module. -->
+    <!-- The demo interface (demo_init, demo_resize, demo_state, demo_theme, demo_pointer,
+         demo_wheel, demo_command, demo_frame) and the memory: the kernel's helpers stay inside the module. -->
     <ExportsFile>../demo.map</ExportsFile>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

@@ -1,6 +1,7 @@
 # Fluid you stir
 
-Jos Stam's stable fluids on a grid of 480 by 270 cells, drawn at 960 by 540. You stir it, pour dye
+Jos Stam's stable fluids on a grid of 480 by 270 cells, drawn at 960 by 540, or at your screen's
+own size in full screen. You stir it, pour dye
 into it, choose how thick it is, and put a fan in it that you move, turn and power. Each
 WebAssembly instruction of the stencil passes updates four cells.
 
@@ -73,8 +74,10 @@ The stencil passes (the curl, the divergence, the sweeps and the gradient) updat
 `f32x4` instruction. Advection traces four cells at once too, then gathers each cell's samples:
 u and v together with two 64-bit loads per row of the sample, and the dye's red, green and blue as
 one `f32x4`. The module draws the frame at twice the grid, with even pixels on cells and odd ones
-halfway between two. On either theme, dye whose strongest channel passes 255 is scaled back to it,
-so heavy dye keeps its hue instead of turning white.
+halfway between two. In full screen it draws at your screen's own size instead: each pixel is the
+grid at its own point, its two rows blended first and then its two columns, from a table of every
+column's cell made once a size. On either theme, dye whose strongest channel passes 255 is scaled
+back to it, so heavy dye keeps its hue instead of turning white.
 
 This is one pressure sweep for four cells:
 

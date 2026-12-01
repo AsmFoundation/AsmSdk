@@ -46,14 +46,6 @@ ENDDATA bodies          // offsets rely on: pos x +0, y +16416, z +32832; vel x 
                         // y +65664, z +82080; mass +98496; acc x +114912, y +131328,
                         // z +147744; kind (i32: 0 galaxy A, 1 galaxy B, 2 core, 3 hole) +164160
 .p2align 4
-light:                  // three planes of f32 light, red +0, green +3686400, blue +7372800,
-    .skip 11059200      // each one per pixel up to 1280 x 720
-ENDDATA light
-.p2align 4
-frame:                  // RGBA, row by row, up to 1280 x 720
-    .skip 3686400
-ENDDATA frame
-.p2align 4
 tones:                  // three tables of 256 bytes (red, green, blue): a light level 0..255 to
     .skip 768           // the channel's byte for the theme
 ENDDATA tones
@@ -66,9 +58,25 @@ ENDDATA colours         // (1 - 0.72), what a frame adds while paused: a still s
 .p2align 4
 state:                  // +0 width, +4 height, +8 stars, +12 bodies (8 + stars), +16 paused,
     .skip 128           // +20 dark, +24 the random state, +28 the encounter (5, 6, 7), +32 yaw,
-ENDDATA state           // +36 pitch, +40 zoom (f32 pixels a unit), +44 turning on its own (i32),
-                        // +48 the pointer's last x, +52 its last y (f32), +56 its last buttons,
-                        // +60 the next black hole's slot (0..5), +64 the background pixel
+ENDDATA state           // +36 pitch, +40 zoom (f32 pixels a unit of the page's frame: drawn
+                        // times s), +44 turning on its own (i32), +48 the pointer's last x,
+                        // +52 its last y (f32), +56 its last buttons, +60 the next black
+                        // hole's slot (0..5), +64 the background pixel, +68 the heap (where
+                        // the frame and the light live: the memory's end at the first
+                        // demo_init), +72 the frame's address, +76 the red light plane's
+                        // (green and blue follow, a plane of width x height x 4 bytes apart),
+                        // +80 the page's width (demo_init's), +84 s (f32: the frame's width
+                        // over the page's), +88 s^2 (f32: what a body's light is drawn times)
+
+// FRAME, LIGHT: the frame's and the red light plane's addresses (layout() sets them).
+.macro FRAME
+    ADDRESS state
+    i32.load 72
+.endm
+.macro LIGHT
+    ADDRESS state
+    i32.load 76
+.endm
 
 // SPLAT value: an f32x4 of four copies of a constant.
 .macro SPLAT value
@@ -596,9 +604,15 @@ LOCAL_FUNCTION setup, () -> ()
     ADDRESS state
     i32.const 0
     i32.store 60
-    ADDRESS light
+    LIGHT
     i32.const 0
-    i32.const 11059200
+    ADDRESS state
+    i32.load 0
+    ADDRESS state
+    i32.load 4
+    i32.mul
+    i32.const 12                // three planes of 4 bytes a pixel
+    i32.mul
     memory.fill 0
 ENDFUNCTION setup
 
@@ -944,20 +958,34 @@ ENDFUNCTION build_tones
 // Locals: 0 an address, 1 the end, 2 the body's address, 3 the bodies' end,
 // 4 x, 5 y (pixels), 6 the splat's radius, 7 dy, 8 dx, 9 a pixel offset,
 // 10 the colour's address, 11 width, 12 height; f32 13 cos yaw, 14 sin yaw,
-// 15 cos pitch, 16 sin pitch, 17 x1, 18 z1, 19 zoom; v128 20 the fade.
+// 15 cos pitch, 16 sin pitch, 17 x1, 18 z1, 19 zoom (times s); v128 20 the
+// fade; i32 21 a plane's bytes (green is red + it, blue red + twice it), 22 a
+// green or blue pixel's address, 23 the red plane's address; f32 24 what a
+// body's light is drawn times (s^2).
 // -----------------------------------------------------------------------------
 LOCAL_FUNCTION render, () -> ()
-    .local i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, f32, f32, f32, f32, f32, f32, f32, v128
+    .local i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, f32, f32, f32, f32, f32, f32, f32, v128, i32, i32, i32, f32
     ADDRESS state
     i32.load 0
     local.set 11
     ADDRESS state
     i32.load 4
     local.set 12
+    local.get 11
+    local.get 12
+    i32.mul
+    i32.const 2
+    i32.shl
+    local.set 21
+    LIGHT
+    local.set 23
+    ADDRESS state
+    f32.load 88
+    local.set 24
     // The fade, four pixels per instruction in each plane.
     SPLAT 0x1.70a3d8p-1          // 0.72
     local.set 20
-    ADDRESS light
+    local.get 23
     local.tee 0
     local.get 11
     local.get 12
@@ -974,17 +1002,23 @@ LOCAL_FUNCTION render, () -> ()
         f32x4.mul
         v128.store 0
         local.get 0
-        local.get 0
-        v128.load 3686400
+        local.get 21
+        i32.add
+        local.tee 22            // the green plane's four pixels
+        local.get 22
+        v128.load 0
         local.get 20
         f32x4.mul
-        v128.store 3686400
-        local.get 0
-        local.get 0
-        v128.load 7372800
+        v128.store 0
+        local.get 22
+        local.get 21
+        i32.add
+        local.tee 22            // the blue plane's
+        local.get 22
+        v128.load 0
         local.get 20
         f32x4.mul
-        v128.store 7372800
+        v128.store 0
         local.get 0
         i32.const 16
         i32.add
@@ -1012,6 +1046,9 @@ LOCAL_FUNCTION render, () -> ()
     local.set 16
     ADDRESS state
     f32.load 40
+    ADDRESS state
+    f32.load 84
+    f32.mul                     // the page's zoom times s: the same view on any frame
     local.set 19
     // Each body: x1 = cy x + sy z, z1 = cy z - sy x, y2 = cp y - sp z1.
     ADDRESS bodies
@@ -1124,29 +1161,41 @@ LOCAL_FUNCTION render, () -> ()
                         i32.add
                         i32.const 2
                         i32.shl
-                        ADDRESS light
+                        local.get 23
                         i32.add
                         local.tee 9
                         local.get 9
                         f32.load 0
                         local.get 10
                         f32.load 0
+                        local.get 24
+                        f32.mul         // the light times s^2 (1 at the page's size)
                         f32.add
                         f32.store 0
                         local.get 9
-                        local.get 9
-                        f32.load 3686400
+                        local.get 21
+                        i32.add
+                        local.tee 22    // the green plane's pixel
+                        local.get 22
+                        f32.load 0
                         local.get 10
                         f32.load 4
+                        local.get 24
+                        f32.mul
                         f32.add
-                        f32.store 3686400
-                        local.get 9
-                        local.get 9
-                        f32.load 7372800
+                        f32.store 0
+                        local.get 22
+                        local.get 21
+                        i32.add
+                        local.tee 22    // the blue plane's
+                        local.get 22
+                        f32.load 0
                         local.get 10
                         f32.load 8
+                        local.get 24
+                        f32.mul
                         f32.add
-                        f32.store 7372800
+                        f32.store 0
                     end_if
                     local.get 8
                     i32.const 1
@@ -1179,18 +1228,24 @@ LOCAL_FUNCTION render, () -> ()
     // bytes the background gets for levels below 1).
     SPLAT 1.0
     local.set 20
-    ADDRESS light
+    local.get 23
     local.set 0
-    ADDRESS frame
+    FRAME
     local.set 2
     loop
         local.get 0
         v128.load 0
         local.get 0
-        v128.load 3686400
+        local.get 21
+        i32.add
+        v128.load 0             // green
         f32x4.max
         local.get 0
-        v128.load 7372800
+        local.get 21
+        i32.const 1
+        i32.shl
+        i32.add
+        v128.load 0             // blue
         f32x4.max
         local.get 20
         f32x4.lt
@@ -1222,7 +1277,9 @@ LOCAL_FUNCTION render, () -> ()
                 local.get 0
                 local.get 9
                 i32.add
-                f32.load 3686400
+                local.get 21
+                i32.add
+                f32.load 0              // green
                 f32.const 255.0
                 f32.min
                 i32.trunc_sat_f32_u
@@ -1235,7 +1292,11 @@ LOCAL_FUNCTION render, () -> ()
                 local.get 0
                 local.get 9
                 i32.add
-                f32.load 7372800
+                local.get 21
+                i32.const 1
+                i32.shl
+                i32.add
+                f32.load 0              // blue
                 f32.const 255.0
                 f32.min
                 i32.trunc_sat_f32_u
@@ -1304,6 +1365,9 @@ LOCAL_FUNCTION drop_hole, (f32, f32) -> ()
     f32.sub
     ADDRESS state
     f32.load 40
+    ADDRESS state
+    f32.load 84
+    f32.mul
     f32.div
     local.set 3
     ADDRESS state
@@ -1315,6 +1379,9 @@ LOCAL_FUNCTION drop_hole, (f32, f32) -> ()
     f32.sub
     ADDRESS state
     f32.load 40
+    ADDRESS state
+    f32.load 84
+    f32.mul
     f32.div
     local.set 4
     local.get 9
@@ -1376,34 +1443,160 @@ LOCAL_FUNCTION drop_hole, (f32, f32) -> ()
 ENDFUNCTION drop_hole
 
 // -----------------------------------------------------------------------------
-// demo_init(width, height) -> the frame's address, or 0 when the frame would be
-// larger than 1280 x 720, empty, or not a multiple of 4 pixels wide (the fade
-// goes four pixels at a time). 2,048 stars (the page's Stars choice, sent once
+// fits(width, height) -> 1 for a size the module draws: a width that is a
+// multiple of 4 (the fade goes four pixels at a time) from 4 to 3840, a height
+// from 1 to 2160.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION fits, (i32, i32) -> (i32)
+    local.get 0
+    i32.const 4
+    i32.ge_s
+    local.get 0
+    i32.const 3840
+    i32.le_s
+    i32.and
+    local.get 0
+    i32.const 3
+    i32.and
+    i32.eqz
+    i32.and
+    local.get 1
+    i32.const 1
+    i32.ge_s
+    i32.and
+    local.get 1
+    i32.const 2160
+    i32.le_s
+    i32.and
+ENDFUNCTION fits
+
+// -----------------------------------------------------------------------------
+// layout(width, height) -> 1 when the frame and the three light planes fit in
+// memory, 0 when the memory cannot grow to them (nothing is changed then). They
+// live from the heap (+68): the memory's size at the first call, past every
+// static byte; the frame, then red, green and blue, each width x height x 4
+// bytes. The memory grows, whole 64 KiB pages, only when this size needs more
+// than it has (it never shrinks). Sets the width, the height and the two
+// addresses, and clears all four. Locals: 2 one buffer's bytes, 3 their end.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION layout, (i32, i32) -> (i32)
+    .local i32, i32
+    ADDRESS state
+    i32.load 68
+    i32.eqz
+    if                          // the first call: the heap starts where the memory ends
+        ADDRESS state
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.store 68
+    end_if
+    local.get 0
+    local.get 1
+    i32.mul
+    i32.const 2
+    i32.shl
+    local.tee 2
+    i32.const 2
+    i32.shl                     // four buffers
+    ADDRESS state
+    i32.load 68
+    i32.add
+    local.tee 3
+    memory.size 0
+    i32.const 16
+    i32.shl
+    i32.gt_u
+    if                          // grow by the pages it lacks; -1 is a refusal
+        local.get 3
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.sub
+        i32.const 65535
+        i32.add
+        i32.const 16
+        i32.shr_u
+        memory.grow 0
+        i32.const -1
+        i32.eq
+        if
+            i32.const 0
+            return
+        end_if
+    end_if
+    ADDRESS state
+    local.get 0
+    i32.store 0
+    ADDRESS state
+    local.get 1
+    i32.store 4
+    ADDRESS state
+    ADDRESS state
+    i32.load 68
+    i32.store 72
+    ADDRESS state
+    ADDRESS state
+    i32.load 68
+    local.get 2
+    i32.add
+    i32.store 76
+    FRAME
+    i32.const 0
+    local.get 2
+    i32.const 2
+    i32.shl
+    memory.fill 0
+    i32.const 1
+ENDFUNCTION layout
+
+// scales(): s, the frame's width over the page's (+84), and s^2 (+88). Exactly
+// 1 at the page's size.
+LOCAL_FUNCTION scales, () -> ()
+    ADDRESS state
+    ADDRESS state
+    i32.load 0
+    f32.convert_i32_s
+    ADDRESS state
+    i32.load 80
+    f32.convert_i32_s
+    f32.div
+    f32.store 84
+    ADDRESS state
+    ADDRESS state
+    f32.load 84
+    ADDRESS state
+    f32.load 84
+    f32.mul
+    f32.store 88
+ENDFUNCTION scales
+
+// -----------------------------------------------------------------------------
+// demo_init(width, height) -> the frame's address, or 0 when the module does
+// not draw that size (fits) or the memory cannot hold it. 2,048 stars (the page's Stars choice, sent once
 // at its start, then makes them 3,072), the merger, the light theme; the zoom
 // is 112 pixels a unit at 960 pixels wide, in proportion to the width.
 // -----------------------------------------------------------------------------
 FUNCTION demo_init, (i32, i32) -> (i32)
     local.get 0
-    i32.const 4
-    i32.lt_s
     local.get 1
-    i32.const 1
-    i32.lt_s
-    i32.or
-    local.get 0
-    i32.const 3
-    i32.and
-    i32.or
-    local.get 0
-    local.get 1
-    i32.mul
-    i32.const 921600
-    i32.gt_u
-    i32.or
+    CALL fits
+    i32.eqz
     if
         i32.const 0
         return
     end_if
+    local.get 0
+    local.get 1
+    CALL layout
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    ADDRESS state
+    local.get 0
+    i32.store 80                // the page's width
     ADDRESS state
     local.get 0
     i32.store 0
@@ -1446,8 +1639,42 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     i32.store 20
     i32.const 0
     CALL build_tones
-    ADDRESS frame
+    CALL scales                 // the page's size: 1 and 1
+    FRAME
 ENDFUNCTION demo_init
+
+// -----------------------------------------------------------------------------
+// demo_resize(width, height) -> the frame's address at the new size (full
+// screen at the screen's own pixels, or back to the page's), or 0 when the
+// module does not draw that size or the memory cannot hold it (the old size
+// stays). The bodies, the view and the zoom stay (the zoom is drawn times s);
+// the light starts dark at the new size (the trails rebuild in a few frames).
+// -----------------------------------------------------------------------------
+FUNCTION demo_resize, (i32, i32) -> (i32)
+    local.get 0
+    local.get 1
+    CALL fits
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    local.get 0
+    local.get 1
+    CALL layout
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    CALL scales
+    FRAME
+ENDFUNCTION demo_resize
+
+// demo_state() -> the state block's address (check.mjs reads it).
+FUNCTION demo_state, () -> (i32)
+    ADDRESS state
+ENDFUNCTION demo_state
 
 // demo_theme(dark): the tables and colours, light (0) or dark (1).
 FUNCTION demo_theme, (i32) -> ()
@@ -1480,6 +1707,9 @@ FUNCTION demo_pointer, (f32, f32, i32) -> ()
         f32.sub
         f32.const 0x1.47ae14p-7      // 0.01
         f32.mul
+        ADDRESS state
+        f32.load 84
+        f32.div                      // a pixel of the page's frame (s: 1 there)
         f32.add
         f32.store 32
         ADDRESS state
@@ -1491,6 +1721,9 @@ FUNCTION demo_pointer, (f32, f32, i32) -> ()
         f32.sub
         f32.const 0x1.47ae14p-7
         f32.mul
+        ADDRESS state
+        f32.load 84
+        f32.div
         f32.add
         f32.const 1.5
         f32.min
