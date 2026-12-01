@@ -50,8 +50,8 @@ languages' tools.
 
 [`tests/AsmSdk.Tests`](https://github.com/AsmFoundation/AsmSdk/tree/main/tests/AsmSdk.Tests),
 an xunit v3 project, packs the SDK and the toolchain into a local feed, then builds the
-samples against it, with a fresh `NUGET_PACKAGES`. Each of its tests (482 at 0.4.0) checks one
-expectation:
+samples against it, with a fresh `NUGET_PACKAGES`. Each of its tests (708 at 0.5.0, besides 5
+that pin known bugs) checks one expectation:
 
 - **the eight native RIDs** (`CrossPlatformTests`): one project's object format, exports and
   qualified sources per RID; the C library of each OS; programs that export what their

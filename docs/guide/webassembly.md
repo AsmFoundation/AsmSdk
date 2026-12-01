@@ -26,7 +26,7 @@ wasm RIDs and `Crc32C.Browser` calls it from a .NET WebAssembly app
 ## A first library
 
 ```xml
-<Project Sdk="AsmFoundation.Sdk/0.4.0">
+<Project Sdk="AsmFoundation.Sdk/0.5.0">
   <PropertyGroup>
     <RuntimeIdentifiers>browser-wasm;wasi-wasm</RuntimeIdentifiers>
   </PropertyGroup>

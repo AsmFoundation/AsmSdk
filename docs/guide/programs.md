@@ -62,11 +62,6 @@ Through Docker, the program's folder is mounted at `/app` and is the working dir
 WSL, the working directory is the current one, as WSL maps it. On a Linux machine, Docker runs
 another CPU's build only with QEMU registered in `binfmt_misc`; Docker Desktop has it.
 
-> [!NOTE]
-> **Not released yet:** passing variables and a launch profile's arguments to wasmtime, WSL and
-> Docker is on the main branch only. With AsmFoundation.Sdk 0.4.0, a program run through any of
-> the three gets no `-e` or launch profile variable, and no profile's `commandLineArgs`.
-
 **Launch profiles and environment variables.** `dotnet run` reads `Properties/launchSettings.json`
 (or `<project>.run.json`) for an asm program as for a .NET one: `-lp <name>`, `--no-launch-profile`,
 a profile's `commandLineArgs` and `environmentVariables`, and `-e NAME=VALUE`, which wins over a
@@ -305,9 +300,9 @@ alone.
 | `ASM0051` | a program to pack keeps libraries in a subfolder, which NuGet would flatten | keep them next to the program (`AppFolder`, the default) |
 | `ASM0052` | the tool settings file cannot be written | check the `obj/` folder |
 | `ASM0053` | `PackAsTool` on a project that is not a program, or that has several target frameworks | `OutputType=Exe` and one `TargetFramework` |
-| `ASM0056` (not released yet) | `dotnet pack -r <rid>` of a tool with `-p:PackageId=<id>` on the command line: that RID's package must be `<id>.<rid>`, and a global property cannot be renamed | set `<PackageId>` in the project, or pack without `-r` (the top-level pack names every RID package itself) |
+| `ASM0056` | `dotnet pack -r <rid>` of a tool with `-p:PackageId=<id>` on the command line: that RID's package must be `<id>.<rid>`, and a global property cannot be renamed | set `<PackageId>` in the project, or pack without `-r` (the top-level pack names every RID package itself) |
 | `ASM0090` | `dotnet run` of a library, static library or object files project | run a program (`OutputType=Exe`) |
 | `ASM0091` | no build this machine can run, with what was tried | build a RID it runs, install wasmtime for a `wasi-wasm` build, install WSL, or start Docker |
 | `ASM0092` | nothing built yet (`dotnet run --no-build`) | build first |
 | `ASM0093` | an `AsmRunIn` other than `Auto`, `Host`, `Wasi`, `Wsl` or `Docker` | one of those |
-| `ASM0094` (warning, not released yet) | the launcher that hands a launch profile's arguments to wasmtime, WSL or Docker could not be written in `obj/`; the program runs without them | check that the `obj/` folder is writable |
+| `ASM0094` (warning) | the launcher that hands a launch profile's arguments to wasmtime, WSL or Docker could not be written in `obj/`; the program runs without them | check that the `obj/` folder is writable |

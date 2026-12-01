@@ -258,7 +258,7 @@ triggers (`reloc-rel-dword` and `reloc-abs-qword`).
 - **`TreatWarningsAsErrors=true`** adds `-w+error`.
 - **.NET's own warning lists take NASM's warning names,** as they take a compiler's codes in a
   `.csproj`. The name of each warning is its code in the build's output
-  (`orphan.asm(9): warning label-orphan: …`; on the released 0.4.0, in brackets after the text
+  (`orphan.asm(9): warning label-orphan: …`; before 0.5.0, in brackets after the text
   instead):
 
   | Property | `label-orphan` in it becomes | Effect |
@@ -271,7 +271,7 @@ triggers (`reloc-rel-dword` and `reloc-abs-qword`).
   case, with hyphens) are passed on, so one list can hold .NET's and NuGet's codes too:
   `<NoWarn>$(NoWarn);NU5128;label-orphan</NoWarn>`.
 - **llvm-mc's warnings have codes of the SDK's** (GNU-syntax `.s` sources: ARM64,
-  WebAssembly; not released yet). llvm-mc names none and has no per-warning switches, so the
+  WebAssembly). llvm-mc names none and has no per-warning switches, so the
   SDK names each warning llvm-mc is known to give, and gives every other warning, and every
   llvm-mc error, the code `llvm-mc`:
 
@@ -288,12 +288,12 @@ triggers (`reloc-rel-dword` and `reloc-abs-qword`).
   The same properties take these codes, with the effect they have on NASM's names: `NoWarn`
   turns a warning off (it wins), `WarningsAsErrors` makes it an error, `WarningsNotAsErrors`
   keeps it a warning, and `TreatWarningsAsErrors` makes every other one an error (as it does
-  NASM's; before, llvm-mc's warnings stayed warnings under it). The SDK applies them to what
+  NASM's; before 0.5.0, llvm-mc's warnings stayed warnings under it). The SDK applies them to what
   llvm-mc reports: a source whose warning became an error loses the object llvm-mc wrote anyway,
   so the next build assembles it again, and a change to any of them assembles the `.s` sources
-  again. On the released 0.4.0, MSBuild gave each llvm-mc warning a code it made up anew in
+  again. Before 0.5.0, MSBuild gave each llvm-mc warning a code it made up anew in
   every build (`G` and eight hex digits), so no switch could name one.
-- **The command line's warning switches take the same names** (not released yet), because they
+- **The command line's warning switches take the same names**, because they
   are the codes: `dotnet build -nowarn:label-orphan`, `-warnaserror:label-orphan`, and
   `-warnaserror -warnnotaserror:label-orphan` to make every warning an error but that one;
   `-nowarn:mc-fill-size-truncated` for llvm-mc's. They act on what NASM and llvm-mc reported;

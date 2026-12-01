@@ -193,7 +193,7 @@ int sum = Hello.Add.HelloAdd(40, 2);   // the library "hello", its source add.as
     wrappers use `Utf8StringMarshaller`. Where its code names them anyway, the build fails
     with `ASM0151` at the name, beside C#'s own `CS0103` or `CS0400`: it names the library,
     where it comes from and the framework, and says to target .NET 7 or later or to declare the
-    import with `[DllImport]` (not released yet; before, only C#'s error). Only names that
+    import with `[DllImport]` (before 0.5.0, only C#'s error). Only names that
     bind to nothing count: a project that declares the import itself, even in a namespace and
     class named as the bindings would be, builds as before. The SDK adds the analyzer that says
     it only where a word search of the project's C# files finds the bindings' namespace.
@@ -364,7 +364,7 @@ No code is needed in the app. Measured with .NET 10 on Windows and Linux:
   machine's RID, and on musl for the `linux-<arch>` build too. Turn it off with
   `<AsmGenerateNativeLibraryLoader>false</AsmGenerateNativeLibraryLoader>`; a VB or F#
   project, or a .NET one before 5, never gets it.
-- **When no build fits** (not released yet): an app carries every build its library has, and
+- **When no build fits:** an app carries every build its library has, and
   takes the one that fits the machine it runs on; when none does, the first call fails with a
   `DllNotFoundException` that says so: *"The asm library add has no build that fits this
   process (linux-musl-x64 or linux-x64; .NET reports linux-musl-x64). The app carries builds
@@ -380,7 +380,7 @@ No code is needed in the app. Measured with .NET 10 on Windows and Linux:
 ### .NET Framework
 
 A .NET Framework 4.6.2 or later app (C#, SDK-style project) references an asm library like
-any other (not released yet):
+any other:
 
 - **For one RID** (`<RuntimeIdentifier>win-x64</RuntimeIdentifier>` or `win-arm64`): the
   library goes next to the app, where Windows finds it.
@@ -392,8 +392,8 @@ any other (not released yet):
   AsmSdk builds nothing for: the build stops with `ASM0040`. (.NET itself names a .NET Framework
   program's RID only on Windows and only for x64 and x86, measured with SDKs 10.0.404 and
   11.0.100; AsmSdk follows the `PlatformTarget` for its libraries alone, and leaves .NET's
-  build RID-less.) Not released yet; before, an ARM64 program, and any program built on Linux
-  or macOS, took the AnyCPU way below. A .NET Framework library gets no RID from its
+  build RID-less.) Before 0.5.0, an ARM64 program, and any program built on Linux or macOS,
+  took the AnyCPU way below. A .NET Framework library gets no RID from its
   `PlatformTarget`, as from .NET: it takes the AnyCPU way.
 - **AnyCPU** (`<PlatformTarget>AnyCPU</PlatformTarget>`): every build goes to
   `runtimes/<rid>/native/`, and the generated loader loads the `win-x64` or `win-arm64` build
@@ -453,9 +453,9 @@ Acme.Calc.1.0.0.nupkg
 
   In a single-file publish the files stay beside the bundle. To place them elsewhere, set
   `BinariesCopyPath` on the wrapper's reference.
-- **Through the asm package** (not released yet): a wrapper that takes the asm *package*
-  privately carries every RID's library the same way, at the path each has in the asm package,
-  and depends on nothing:
+- **Through the asm package** (one packed by 0.5.0 or later): a wrapper that takes the asm
+  *package* privately carries every RID's library the same way, at the path each has in the asm
+  package, and depends on nothing:
 
   ```xml
   <PackageReference Include="Calc" Version="1.0.0" PrivateAssets="all" />
@@ -464,8 +464,9 @@ Acme.Calc.1.0.0.nupkg
   The asm package's own targets put the files in (a wrapper that only takes packages never
   imports AsmFoundation.Sdk's), once, also for a wrapper of several target frameworks. The
   wrapper's package then carries no `buildTransitive` targets: its users have NuGet's layout,
-  and `BinariesCopyPath` on their reference to it does not move the files. Before, such a
-  wrapper's package held no library at all, and its users failed with `DllNotFoundException`.
+  and `BinariesCopyPath` on their reference to it does not move the files. Before 0.5.0, and
+  with an asm package packed by 0.4.0, such a wrapper's package held no library at all, and its
+  users failed with `DllNotFoundException`.
 
 ## Publishing a .NET app
 
@@ -677,7 +678,7 @@ puts it under the package's `include/`:
 
 ```c
 /*
- * hello.h: the C declarations of hello, written by AsmFoundation.Sdk 0.4.0
+ * hello.h: the C declarations of hello, written by AsmFoundation.Sdk 0.5.0
  * from its PROTO and STRUCT lines (hello.api.json). Do not edit: the next build writes it again.
  */
 #ifndef HELLO_H

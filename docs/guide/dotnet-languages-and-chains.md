@@ -31,12 +31,14 @@ private reference (below). There a C# project finds its library and an F# or VB 
   its package carries every RID's library under `runtimes/<rid>/native/` and a `buildTransitive`
   targets file, and depends on nothing. Two wrappers that embed one library give the app one
   copy: its `deps.json` lists the files under one of them, and a publish keeps one file.
-- **A wrapper that embeds the asm package** (`PrivateAssets="all"` on its `PackageReference`,
-  not released yet): its package carries every RID's library under `runtimes/<rid>/native/`,
-  at the paths they have in the asm package, and depends on nothing, so its users run. The asm
-  package's own targets put them in, since such a wrapper never imports AsmFoundation.Sdk's. A
-  wrapper for several frameworks packs them once. Its package carries no targets: its users have
-  NuGet's layout, and `BinariesCopyPath` on their reference to it does not move the files.
+- **A wrapper that embeds the asm package** (`PrivateAssets="all"` on its `PackageReference`):
+  its package carries every RID's library under `runtimes/<rid>/native/`, at the paths they
+  have in the asm package, and depends on nothing, so its users run. The asm package's own
+  targets put them in, since such a wrapper never imports AsmFoundation.Sdk's, so the asm
+  package must be packed by 0.5.0 or later: one packed by 0.4.0 has no such targets, and its
+  wrapper's package holds no library. A wrapper for several frameworks packs them once. Its
+  package carries no targets: its users have NuGet's layout, and `BinariesCopyPath` on their
+  reference to it does not move the files.
 - **Three levels and more** work in every combination of languages and hops that was tried:
   eleven pairwise rows over the three levels' languages, package or project at each hop, and
   the wrapper's shape, each built and run.
@@ -83,11 +85,11 @@ NativeAOT (beside the executable), trimmed and ReadyToRun.
 - **A `netstandard2.0` wrapper** gets no generated bindings: they need .NET 7 (their string
   wrappers use `Utf8StringMarshaller`), and a package ships them as `contentFiles/cs/net7.0`,
   which NuGet gives no netstandard2.0 project, whatever its `LangVersion`. Code that names them
-  anyway fails with `ASM0151` at the name, which says so and what to do (not released yet;
-  before, only C#'s own `CS0103` or `CS0400`). The same holds for .NET Framework and .NET 6, by
-  package or by project. Declare the import with `[DllImport]` there; it works on every
-  framework the wrapper serves, also in a namespace and class named as the bindings would be.
-  NuGet writes such a package's dependency group as `.NETStandard2.0`.
+  anyway fails with `ASM0151` at the name, which says so and what to do (before 0.5.0, and from
+  an asm package packed before it, only C#'s own `CS0103` or `CS0400`). The same holds for .NET
+  Framework and .NET 6, by package or by project. Declare the import with `[DllImport]` there;
+  it works on every framework the wrapper serves, also in a namespace and class named as the
+  bindings would be. NuGet writes such a package's dependency group as `.NETStandard2.0`.
 
 ## Kinds of app
 
@@ -138,7 +140,7 @@ Each has a failing test that asserts the right behavior; CI leaves them out, and
   instead (packed once), or add `NU5118` to `WarningsNotAsErrors` (the package is right: NuGet
   keeps one copy).
 
-Fixed since they were filed (not released yet): OB-3, a wrapper that took the asm *package*
+Fixed in 0.5.0, after they were filed: OB-3, a wrapper that took the asm *package*
 with `PrivateAssets="all"` and packed no library (above, "A wrapper that embeds the asm
 package"), and OB-6, a `netstandard2.0` wrapper that failed with C#'s bare `CS0103` (now
 `ASM0151`, under Target frameworks).

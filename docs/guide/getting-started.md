@@ -46,7 +46,7 @@ under emulation on Windows on Arm and on Apple silicon (Rosetta 2).
 Create `global.json` next to where your solution will be:
 
 ```json
-{ "msbuild-sdks": { "AsmFoundation.Sdk": "0.4.0" } }
+{ "msbuild-sdks": { "AsmFoundation.Sdk": "0.5.0" } }
 ```
 
 MSBuild resolves `<Project Sdk="AsmFoundation.Sdk">` through this entry, from nuget.org.
@@ -54,7 +54,7 @@ MSBuild resolves `<Project Sdk="AsmFoundation.Sdk">` through this entry, from nu
 A project can also name the version itself, on its first line, and then needs no `global.json`:
 
 ```xml
-<Project Sdk="AsmFoundation.Sdk/0.4.0">
+<Project Sdk="AsmFoundation.Sdk/0.5.0">
 ```
 
 That version wins over `global.json`'s. It suits a project that stands alone, or is copied

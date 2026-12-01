@@ -82,7 +82,7 @@ already diagnostics.
   `Type="13B669BE-BB05-4DDF-9536-439F39A36129"` (see [Projects](projects.md)), which
   `dotnet sln add` writes itself. A solution with x64 and ARM64 platforms builds every RID of
   an asm project whichever platform is chosen; the outputs go to `bin/<Platform>/`, as a
-  `.csproj`'s do (not released yet; before, every RID of the other architecture stopped with
+  `.csproj`'s do (before 0.5.0, every RID of the other architecture stopped with
   NETSDK1032). The Configuration Manager's per-project mappings (a solution configuration that
   builds the asm project as Release, a C# project kept at Any CPU under the x64 platform) reach
   an `.asmproj` as they reach a `.csproj`, and a reference builds with the mapped pair too.

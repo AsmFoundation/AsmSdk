@@ -195,7 +195,7 @@ the lowest and highest of each, and BenchmarkDotNet's own reports.
 
 ## One core and four
 
-**Not released yet: `--cores`.** BenchmarkDotNet times one call on one thread. The benchmark's
+BenchmarkDotNet times one call on one thread. The benchmark's
 `--cores` mode times the C# loop and the library on one core and on several at once:
 
 - **On N cores,** N threads each checksum their own copy of the input, and a cell's figure is

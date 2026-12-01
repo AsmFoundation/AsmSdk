@@ -63,7 +63,7 @@ programs: on Windows, run them in WSL or in a container.
 folders together) next to a `global.json` that names the SDK:
 
 ```json
-{ "msbuild-sdks": { "AsmFoundation.Sdk": "0.4.0" } }
+{ "msbuild-sdks": { "AsmFoundation.Sdk": "0.5.0" } }
 ```
 
 They need nothing else from the AsmSdk repository: restore gets the SDK and its toolchain from

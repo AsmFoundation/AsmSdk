@@ -29,7 +29,7 @@ path on this CPU             3, hardware, 3-way (CRC32 + carry-less multiply)
 
 ```c
 /*
- * crc32c.h: the C declarations of crc32c, written by AsmFoundation.Sdk 0.4.0
+ * crc32c.h: the C declarations of crc32c, written by AsmFoundation.Sdk 0.5.0
  * from its PROTO and STRUCT lines (crc32c.api.json). Do not edit: the next build writes it again.
  */
 #ifndef CRC32C_H

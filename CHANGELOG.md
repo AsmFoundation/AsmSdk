@@ -8,7 +8,33 @@ packages. The format follows
 The toolchain packages carry their own version (`toolchain/versions.json`).
 Each SDK release names the one it was tested with.
 
-## [Unreleased]
+## [0.5.0] — 2026-12-01
+
+.NET projects take asm code the way they take any package. C#, F# and Visual Basic apps and
+libraries reference asm libraries by project or by package, through wrapper packages three
+levels deep, and an app at the top publishes in each of .NET's forms. F# projects get the
+generated bindings in F#, with the C# names; a wrapper that embeds an asm package carries its
+libraries; a solution's x64 or ARM64 platform builds every RID. Each `dotnet` command is tested
+with asm projects (a new guide page lists them and where the .NET CLI draws its lines): MSBuild's
+static graph with `-isolate` builds across .NET and asm projects, `dotnet run` hands `-e`
+variables and a launch profile's arguments to programs it starts through wasmtime, WSL or
+Docker, and NASM's and llvm-mc's warnings carry codes that `NoWarn` and the command line's
+`-nowarn:` and `-warnaserror:` name. The tests mirror the .NET SDK's own kinds, and known bugs
+are tests too. The .NET 10 SDKs, every band, and .NET 11 are supported. Toolchain 0.2.1 comes
+with it: the tools of 0.2.0 under a new package version, which carries the package icon, so the
+first restore downloads them once more.
+
+Migration from 0.4.0. Most projects build unchanged; these change:
+
+| 0.4.0 | 0.5.0 |
+|---|---|
+| `TreatWarningsAsErrors` leaves llvm-mc's warnings warnings | they are errors too, each with its code (`mc-fill-size-truncated`, …, `llvm-mc`): list the code in `WarningsNotAsErrors` or `NoWarn`, or fix the source |
+| NASM's warnings have no MSBuild code (the name is in brackets after the text), and llvm-mc's get a code MSBuild makes up anew in every build | the name is the code: `warning label-orphan: …`, `warning mc-fill-size-truncated: …`. A script that reads the build's output finds the code there |
+| a target of your own calls `GetAsmRuntimeIdentifiers` | call `GetAsmConsumerInfo`: its `RuntimeIdentifiers` metadata is the same list (no alias) |
+| an `AssemblyName` set in `Directory.Build.targets` renames the API file, the C header and the import library, but not the binary | it renames no output, as in .NET: set `AssemblyName` in the project or in `Directory.Build.props` |
+| `dotnet build -r <rid>` with `GeneratePackageOnBuild=true` packs | a RID's build writes no package, as `dotnet build -f` writes none in .NET: build without `-r`, or run `dotnet pack` |
+| `--include-symbols` with `SymbolPackageFormat=snupkg` writes an empty `.snupkg` | no `.snupkg` (an asm package has no portable PDBs), and the pack says why: push the `.nupkg` alone, or use the legacy `.symbols.nupkg` |
+| a .NET library that takes an asm package with `PrivateAssets="all"` packs no library of it, and a C# project below .NET 7 that names the package's bindings gets only `CS0103` | pack the asm package again with 0.5.0: its own targets then put its libraries into that library's package, and give such a project `ASM0151` |
 
 ### Added
 
@@ -195,9 +221,8 @@ Each SDK release names the one it was tested with.
 - **A package icon.** AsmFoundation.Sdk, AsmFoundation.Templates and the AsmFoundation.Toolchain
   packages carry the AsmFoundation A (`src/icon.png`, 256 px) as their `PackageIcon`, so
   nuget.org, Visual Studio's and Rider's package managers and a nuget.org link's preview show it
-  instead of NuGet's default box. Not released yet: the SDK and the templates get it with their
-  next version; the toolchain packages only with a new `packageVersion` in
-  `toolchain/versions.json`, since a release that keeps 0.2.0 skips them as duplicates.
+  instead of NuGet's default box. The toolchain packages carry it from 0.2.1 (Changed, below),
+  since a release that keeps a toolchain version skips its packages as duplicates.
 - **Environment variables reach a program `dotnet run` starts through wasmtime, WSL or Docker.**
   None of the three passes its own environment on, so `-e` and launch profile variables never
   reached the program. An asm program now declares the `RuntimeEnvironmentVariableSupport`
@@ -323,7 +348,7 @@ Each SDK release names the one it was tested with.
   Before this round, 13 ASM codes were never raised by the suite. Of those, the tests now
   assert 12. The new tests found three bugs (Fixed, below): a late `AssemblyName`, a trimmed
   app's `deps.json`, and `GeneratePackageOnBuild`. CI runs the two in-process projects before
-  the end-to-end suite (committed, not pushed: CI time is on hold).
+  the end-to-end suite.
 
   A second round (2026-11-27) took on the gaps the owner picked from the integration
   assessment. It tested container publish (the image runs, with Docker), F# and Visual Basic
@@ -512,6 +537,11 @@ Each SDK release names the one it was tested with.
 
 ### Changed
 
+- **Toolchain 0.2.1** (the owner's choice of 2026-12-01, for the package icon). The five
+  `AsmFoundation.Toolchain` packages hold the same NASM 3.02 and LLVM 23.1.5 tools as 0.2.0,
+  from the same pins in `toolchain/versions.json`, under a new version whose packages carry the
+  icon. It is 0.5.0's default `AsmToolchainVersion`, so the first restore with 0.5.0 downloads the
+  build machine's package once more (41 MB for win-x64).
 - **`TreatWarningsAsErrors` makes llvm-mc's warnings errors**, as it makes NASM's (`-w+error`);
   before, they stayed warnings under it. `WarningsNotAsErrors` keeps one a warning, and `NoWarn`
   turns it off, as for NASM. The source of a warning made an error loses its object, which
@@ -1641,5 +1671,8 @@ The first release.
     libraries.
   - It verifies the incremental builds.
 
+[0.5.0]: https://github.com/AsmFoundation/AsmSdk/releases/tag/v0.5.0
+[0.4.0]: https://github.com/AsmFoundation/AsmSdk/releases/tag/v0.4.0
+[0.3.0]: https://github.com/AsmFoundation/AsmSdk/releases/tag/v0.3.0
 [0.2.0]: https://github.com/AsmFoundation/AsmSdk/releases/tag/v0.2.0
 [0.1.0]: https://github.com/AsmFoundation/AsmSdk/releases/tag/v0.1.0

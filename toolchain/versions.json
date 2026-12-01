@@ -1,5 +1,5 @@
 {
-  "packageVersion": "0.2.0",
+  "packageVersion": "0.2.1",
   "nasm": {
     "version": "3.02",
     "sources": {

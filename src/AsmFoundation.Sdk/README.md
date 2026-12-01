@@ -10,12 +10,12 @@ An `.asmproj` sits in a solution next to `.csproj` projects and builds with
   Linux and macOS, on x64 and ARM64**, and for **WebAssembly** (`browser-wasm`, `wasi-wasm`):
   ten runtime identifiers, from any build machine. x64 code is NASM (`.asm`), ARM64 code GNU
   syntax (`.s`), WebAssembly code LLVM's WebAssembly assembly (`.wasm.s`).
-- A **C# project that references it** gets the binary of the platform it is built or run for,
-  chosen by .NET's own runtime identifier rules, and **C# bindings** the SDK writes from the
-  library's `PROTO` and `STRUCT` lines, with nothing declared by hand. C gets a header from
-  the same lines.
+- A **C#, F# or Visual Basic project that references it** gets the binary of the platform it is
+  built or run for, chosen by .NET's own runtime identifier rules. C# and F# get **bindings**
+  the SDK writes from the library's `PROTO` and `STRUCT` lines, with nothing declared by hand.
+  C gets a header from the same lines.
 - Asm libraries are shared as **NuGet packages**, pinned by version like any
-  .NET dependency. A package carries its C# bindings and its C header too.
+  .NET dependency. A package carries its C# and F# bindings and its C header too.
 - **ProjectReference** and **PackageReference** work as they do in a `.csproj`.
 - `dotnet pack` writes one native package, for every RID, that both asm and .NET projects
   can consume. `dotnet run` starts a program, `dotnet publish` writes it with its libraries,
@@ -35,7 +35,7 @@ the C library stand-ins itself: no sysroot or platform SDK.
 `global.json`:
 
 ```json
-{ "msbuild-sdks": { "AsmFoundation.Sdk": "0.4.0" } }
+{ "msbuild-sdks": { "AsmFoundation.Sdk": "0.5.0" } }
 ```
 
 `Hello/Hello.asmproj`:
@@ -107,14 +107,14 @@ next to a shared one.
 | `LinkerArg` items, `ExportsFile` | | extra linker arguments, and the exports (a version script, read on every OS; NativeAOT's names) |
 | `NativeLibrary` items | | extra link inputs |
 | `AsmLibcSymbol` items | | C library functions missing from the SDK's lists |
-| `TreatWarningsAsErrors` | `false` | NASM `-w+error` |
-| `NoWarn`, `WarningsAsErrors`, `WarningsNotAsErrors` | | NASM's warning names (`label-orphan`): `-w-<name>`, `-w+error=<name>`, `-w-error=<name>` |
+| `TreatWarningsAsErrors` | `false` | NASM `-w+error`; llvm-mc's warnings become errors too |
+| `NoWarn`, `WarningsAsErrors`, `WarningsNotAsErrors` | | NASM's warning names (`label-orphan`): `-w-<name>`, `-w+error=<name>`, `-w-error=<name>`; and the codes the SDK gives llvm-mc's warnings (`mc-fill-size-truncated`, `llvm-mc`). Each name is its warning's MSBuild code, so the command line's `-nowarn:` and `-warnaserror:` take it too |
 | `AsmGenerateCHeader` | `true` | `<AssemblyName>.h` from the `PROTO` and `STRUCT` lines; a project's own `include/<AssemblyName>.h` wins |
 | `AsmToolchain` | `Bundled` | `System` uses `nasm`, `llvm-mc`, a linker and `ar` from PATH |
 
-A C# project that references an asm library sets `AsmGenerateBindings` to `false` to write its
-own imports instead of the generated bindings, and shapes them with `AsmBindings` items and
-`AsmBindings*` properties, or with `[AsmLibrary]` in its code.
+A C# or F# project that references an asm library sets `AsmGenerateBindings` to `false` to
+write its own imports instead of the generated bindings, and shapes them with `AsmBindings`
+items and `AsmBindings*` properties, or (C#) with `[AsmLibrary]` in its code.
 
 ## Sharing libraries
 
@@ -142,11 +142,11 @@ own imports instead of the generated bindings, and shapes them with `AsmBindings
   | `runtimes/<rid>/native/` | the shared library (`nativeassets/<framework>/` when the project targets both) |
   | `build/<framework>/<id>.props` | the generated props, per target framework |
   | `build/<framework>/<id>.targets`, `buildTransitive/<framework>/<id>.targets` | for the package's .NET users: `BinariesCopyPath` with a shared library, and the bindings' targets with `PROTO` or `STRUCT` lines |
-  | `contentFiles/cs/net7.0/AsmBindings/`, `build/bindings/` | the C# bindings: the baseline NuGet compiles into each C# consumer, the API file and the bindings generator |
+  | `contentFiles/cs/net7.0/AsmBindings/`, `contentFiles/fs/net7.0/AsmBindings/`, `build/bindings/` | the bindings: the C# and F# baselines each C# or F# consumer compiles, the API file and the bindings generator |
 
   A consuming `.asmproj` gets the package's include files and the library of its RID and
-  nearest target framework from `build/<framework>/<id>.props`. A consuming `.csproj` gets the
-  `runtimes/` libraries and the bindings, and a .NET WebAssembly app links the archive. A
-  `freestanding` project cannot use a `libc`-only package (`NU1202`).
+  nearest target framework from `build/<framework>/<id>.props`. A consuming .NET project gets
+  the `runtimes/` libraries, C# and F# the bindings too, and a .NET WebAssembly app links the
+  archive. A `freestanding` project cannot use a `libc`-only package (`NU1202`).
 
 Source, documentation and samples: <https://github.com/AsmFoundation/AsmSdk>.

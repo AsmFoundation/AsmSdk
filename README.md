@@ -12,10 +12,10 @@ sits next to `.csproj`.
 - It builds assembly into shared libraries, static libraries and programs for **Windows,
   Linux and macOS, on x64 and ARM64**, and for **WebAssembly** (browser and WASI), with
   `dotnet build`: ten runtime identifiers, from any build machine.
-- A C# project that references an `.asmproj` gets the binary of the platform it is built or
-  run for, chosen by .NET's own runtime identifier rules, and calls it through C# bindings
-  the SDK writes from the library's `PROTO` and `STRUCT` lines, with nothing declared by hand.
-  C gets a header from the same lines.
+- A C#, F# or Visual Basic project that references an `.asmproj` gets the binary of the
+  platform it is built or run for, chosen by .NET's own runtime identifier rules. C# and F#
+  call it through bindings the SDK writes from the library's `PROTO` and `STRUCT` lines, with
+  nothing declared by hand. C gets a header from the same lines.
 - It shares asm libraries as versioned NuGet packages.
 - Nothing needs to be installed: restore downloads a bundled toolchain (NASM 3.02, plus LLVM
   23.1.5's `llvm-mc`, `lld` and `llvm-ar`) for the build machine, and the SDK writes the C
@@ -68,7 +68,7 @@ takes for granted to them:
 1. `global.json` next to your solution:
 
    ```json
-   { "msbuild-sdks": { "AsmFoundation.Sdk": "0.4.0" } }
+   { "msbuild-sdks": { "AsmFoundation.Sdk": "0.5.0" } }
    ```
 
 2. `Hello/Hello.asmproj` (as above), with `.asm` files (NASM, the x64 code) and `.s` files
@@ -91,7 +91,7 @@ In a `.slnx` solution, give the project the generic MSBuild project type:
 ```
 
 A project can name the SDK version itself instead of `global.json`:
-`<Project Sdk="AsmFoundation.Sdk/0.4.0">`.
+`<Project Sdk="AsmFoundation.Sdk/0.5.0">`.
 
 The [getting started guide](https://asmfoundation.github.io/AsmSdk/guide/getting-started.html)
 builds a library, a program and a C# caller for eight platforms.
@@ -104,18 +104,19 @@ are. `asmlib`, `asmexe`, `asmstatic` and `asmwasm` create one project each, and 
 the build machine's platform, with `ASM0013` when a pack or a portable publish would ship that
 one alone. `ImplicitUsings` puts `asmsdk.inc`, `default rel` and the Linux `.note.GNU-stack` in
 front of every source, and `dotnet sln add` writes the project type itself. `NoWarn`,
-`WarningsAsErrors` and `WarningsNotAsErrors` take NASM's warning names, and Release builds are
-byte-identical in any folder.
+`WarningsAsErrors` and `WarningsNotAsErrors` take NASM's warning names and the codes the SDK
+gives llvm-mc's warnings, as the command line's `-nowarn:` and `-warnaserror:` do, and Release
+builds are byte-identical in any folder.
 
-**Generated C# bindings.** A `PROTO` line beside a `FUNCTION`
+**Generated C# and F# bindings.** A `PROTO` line beside a `FUNCTION`
 (`PROTO int32_t hello_add(int32_t a, int32_t b)`), and `STRUCT` lines for the structs it takes,
 give every C# project that references the library, as a project or as its package, a namespace
 named after it: `Hello.Add.HelloAdd(40, 2)`, with nothing declared and no AsmFoundation.Sdk
-needed for a package. The project file shapes it (`<AsmBindings Include="hello" Namespace="..."
-/>`, instance or virtual classes), and `[AsmLibrary]` in code reshapes it and binds copies in
-the app's own classes. The same lines give C `hello.h`, with checks of every struct's layout,
-next to the library and in its package. See
-[Generated bindings](docs/guide/interop.md#generated-bindings).
+needed for a package. An F# project gets the same names in F#. The project file shapes them
+(`<AsmBindings Include="hello" Namespace="..." />`, instance or virtual classes), and
+`[AsmLibrary]` in C# code reshapes them and binds copies in the app's own classes. The same
+lines give C `hello.h`, with checks of every struct's layout, next to the library and in its
+package. See [Generated bindings](docs/guide/interop.md#generated-bindings).
 
 ## What it builds
 
@@ -182,7 +183,7 @@ tools can read the whole site as Markdown: start at
 | `native/<rid>/<tfm>/` | the static library, a Windows DLL's import library, and a WebAssembly library's module and archive |
 | `runtimes/<rid>/native/` | the shared library (`nativeassets/<framework>/` when the project targets both frameworks) |
 | `build/<framework>/` and `buildTransitive/<framework>/` | the generated props, per target framework |
-| `contentFiles/cs/net7.0/AsmBindings/`, `build/bindings/` | the C# bindings: the baseline NuGet compiles into each C# consumer, and the API file and generator for `[AsmLibrary]` |
+| `contentFiles/cs/net7.0/AsmBindings/`, `contentFiles/fs/net7.0/AsmBindings/`, `build/bindings/` | the bindings: the C# and F# baselines each C# or F# consumer compiles, and the API file and generator for `[AsmLibrary]` |
 
 `<tfm>` is `freestanding` or `libc`, and `<framework>` the NuGet framework behind it
 (`netstandard1.0` or `netstandard2.0`).
@@ -230,8 +231,8 @@ glibc).
 - **Bindings:** the SDK reads a library's `PROTO` and `STRUCT` lines into its API file
   (`<name>.api.json`), checked against the functions on every RID, and writes the C header
   from it. A referencing C# project gets the C# bindings as source the SDK writes, or from the
-  bindings generator when its code names `[AsmLibrary]`; a package carries both, so its
-  consumers need no AsmFoundation.Sdk.
+  bindings generator when its code names `[AsmLibrary]`, and an F# project the F# baseline; a
+  package carries them all, so its consumers need no AsmFoundation.Sdk.
 - **Restore:** a `PackageDownload` fetches `AsmFoundation.Toolchain.<host-rid>`.
 - **The toolchain packages** are built by
   [`toolchain/fetch.cs`](toolchain/fetch.cs) from pins in

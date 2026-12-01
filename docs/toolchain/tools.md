@@ -14,7 +14,7 @@ and how to run them yourself.
 ```
 
 For example, after a restore on Windows:
-`%USERPROFILE%\.nuget\packages\asmfoundation.toolchain.win-x64\0.2.0\tools\nasm.exe`.
+`%USERPROFILE%\.nuget\packages\asmfoundation.toolchain.win-x64\0.2.1\tools\nasm.exe`.
 
 `dotnet build -v:n` prints every command exactly as run. Copy one and run it from the
 project folder to experiment.

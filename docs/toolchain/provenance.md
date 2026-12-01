@@ -23,7 +23,8 @@ a .NET 10 file-based app, reads its pins from
 
 ## The pins
 
-Toolchain package version 0.2.0 (0.1.0 used the same downloads, minus the two ARM64 ones):
+Toolchain package versions 0.2.0 and 0.2.1, which hold the same tools (0.1.0 used the same
+downloads, minus the two ARM64 ones):
 
 | Download | SHA-256 |
 |---|---|
