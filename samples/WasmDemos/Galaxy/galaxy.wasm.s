@@ -1378,8 +1378,9 @@ ENDFUNCTION drop_hole
 // -----------------------------------------------------------------------------
 // demo_init(width, height) -> the frame's address, or 0 when the frame would be
 // larger than 1280 x 720, empty, or not a multiple of 4 pixels wide (the fade
-// goes four pixels at a time). 2,048 stars, the merger, the light theme; the
-// zoom is 112 pixels a unit at 960 pixels wide, in proportion to the width.
+// goes four pixels at a time). 2,048 stars (the page's Stars choice, sent once
+// at its start, then makes them 3,072), the merger, the light theme; the zoom
+// is 112 pixels a unit at 960 pixels wide, in proportion to the width.
 // -----------------------------------------------------------------------------
 FUNCTION demo_init, (i32, i32) -> (i32)
     local.get 0

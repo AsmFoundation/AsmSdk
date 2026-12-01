@@ -1,18 +1,29 @@
 // demo.js - the Wasm Demos' only script: it starts each demo module on the page and does nothing
-// else. Everything a demo does (its simulation, its drawing, its colours, what the pointer means)
-// is in the module, hand-written WebAssembly built by AsmSdk (samples/WasmDemos); a browser can
-// only start WebAssembly from JavaScript and only let JavaScript touch a canvas, so this script
-// loads the module, hands it the pointer, the wheel, the buttons and the theme, and copies the
-// frame the module drew into the canvas. Every module exports the same interface (demo.map):
+// else that a module could. Everything a demo does (its simulation, its drawing, its colours, what
+// the pointer means) is in the module, hand-written WebAssembly built by AsmSdk
+// (samples/WasmDemos); a browser can only start WebAssembly from JavaScript and only let
+// JavaScript touch a canvas, so this script loads the module, hands it the pointer, the wheel, the
+// buttons and the theme, and copies the frame the module drew into the canvas. Every module
+// exports the same interface (demo.map):
 //   demo_init(width, height) -> frame address   demo_theme(dark)
 //   demo_pointer(x, y, buttons)                  demo_wheel(x, y, delta)
 //   demo_command(command)                        demo_frame() -> work done
 // Each demo is a <div class="wasm-demo" data-module="life.wasm" data-unit="cells">, holding a
 // canvas (its size is the frame's), controls with data-command (a button sends its data-command
 // when pressed; a <select data-command> sends the chosen option's value, as the swarm's particle
-// count does), and a .wasm-demo-numbers element for the live figures: the work per second the
-// module reports, timed around demo_frame alone, on the page's one thread (one core), as
-// AsmFoundation states every speed figure.
+// count does), a .wasm-demo-numbers element for the live figures (the work per second the module
+// reports, timed around demo_frame alone, on the page's one thread, one core, as AsmFoundation
+// states every speed figure), and a row of .wasm-demo-gesture items: the mouse and wheel gestures,
+// each with a data-hint sentence.
+//
+// The page's own chrome round the module, also here (the owner's requests of 2026-12-01):
+//   - a first-use hint over the frame, built from the gesture row: each gesture's mouse with the
+//     part it uses flashing, and its hint; it fades at the first press or wheel turn on the frame;
+//   - a Full screen button in every strip: the demo, frame and strip, fills the screen (Esc, the
+//     browser's own key, leaves it);
+//   - tabs (.wasm-demo-tabs, the overview's six demos): a tab shows its panel and hides the others;
+//   - each demo starts the first time it is shown (a hidden tab's waits), and steps only while it
+//     is shown, so six demos on one page cost what the one on screen costs.
 
 /**
  * Formats a rate in words: 13.3 billion, 92 million, 840,000.
@@ -35,6 +46,17 @@ function isDark() {
 }
 
 /**
+ * Whether an element is shown: not display:none itself or through an ancestor (a hidden tab's
+ * panel). getClientRects is empty exactly then; unlike offsetParent it is not empty for a fixed or
+ * full-screen element.
+ * @param {Element} element the element.
+ * @returns {boolean} true when it has a box on the page.
+ */
+function shown(element) {
+  return element.getClientRects().length > 0;
+}
+
+/**
  * Loads a module: streaming when the server sends application/wasm, else from the bytes (some
  * local servers send another type, which instantiateStreaming refuses).
  * @param {string} url the .wasm file, relative to the page.
@@ -52,8 +74,86 @@ async function load(url) {
 }
 
 /**
+ * Wraps the canvas in a stage and lays the first-use hint over it: one line per gesture of the
+ * demo's row (the same mouse drawing, data-mouse, with the part it uses flashing, and the
+ * gesture's data-hint). Gestures without a hint are left out; a row without any adds no hint. The
+ * hint is a copy of the row, so it is hidden from screen readers (aria-hidden), and it lets the
+ * pointer through to the canvas, whose first press or wheel turn dismisses it for good.
+ * @param {HTMLElement} root the demo's .wasm-demo element.
+ * @param {HTMLCanvasElement} canvas its canvas.
+ * @returns {function(): void} the dismissal (nothing once dismissed, or when there is no hint).
+ */
+function addHint(root, canvas) {
+  const stage = document.createElement('div');
+  stage.className = 'wasm-demo-stage';
+  canvas.replaceWith(stage);
+  stage.append(canvas);
+  const gestures = [...root.querySelectorAll('.wasm-demo-gesture[data-hint]')];
+  if (gestures.length === 0) return () => {};
+  const hint = document.createElement('div');
+  hint.className = 'wasm-demo-hint';
+  hint.setAttribute('aria-hidden', 'true');
+  for (const gesture of gestures) {
+    const line = document.createElement('span');
+    line.className = 'wasm-demo-gesture';
+    line.dataset.mouse = gesture.dataset.mouse;
+    line.textContent = gesture.dataset.hint;
+    hint.append(line);
+  }
+  stage.append(hint);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    hint.classList.add('wasm-demo-hint-gone');
+    // The fade is CSS's; the element goes once it ends (or at once when motion is reduced).
+    setTimeout(() => hint.remove(), 400);
+  };
+}
+
+/**
+ * Adds the Full screen button to the demo's controls: the whole demo (frame and strip) fills the
+ * screen, and the button then leaves full screen, as Esc does (the browser's own key). Safari
+ * before 16.4 knows only the webkit-prefixed calls; a browser with neither gets no button.
+ * @param {HTMLElement} root the demo's .wasm-demo element.
+ */
+function addFullScreen(root) {
+  const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+  const controls = root.querySelector('.wasm-demo-controls');
+  if (!enter || !controls) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'wasm-demo-fullscreen';
+  button.textContent = 'Full screen';
+  button.setAttribute('aria-pressed', 'false');
+  /**
+   * The element shown full screen now, prefixed or not.
+   * @returns {Element|null} it, or null.
+   */
+  const current = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  button.addEventListener('click', () => {
+    const result = current() === root
+      ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+      : enter.call(root);
+    // The standard calls return a promise that rejects when the browser refuses (a frame without
+    // allowfullscreen, a headless browser): the button then simply does nothing, rather than
+    // leaving an unhandled rejection. The webkit-prefixed calls return nothing.
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  });
+  /** Keeps the button's words and state in step, however full screen was entered or left (Esc). */
+  const sync = () => {
+    const on = current() === root;
+    button.textContent = on ? 'Exit full screen' : 'Full screen';
+    button.setAttribute('aria-pressed', String(on));
+  };
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+  controls.append(button);
+}
+
+/**
  * Starts one demo: instantiates its module, wires the canvas, the controls and the theme to it,
- * and runs it, one demo_frame per animation frame, while the page is visible.
+ * and runs it, one demo_frame per animation frame, while the page is visible and the demo shown.
  * @param {HTMLElement} root the demo's .wasm-demo element.
  * @returns {Promise<void>} once it runs; a failure is shown in the numbers line, not thrown.
  */
@@ -61,6 +161,8 @@ async function start(root) {
   const canvas = root.querySelector('canvas');
   const numbers = root.querySelector('.wasm-demo-numbers');
   const unit = root.dataset.unit || 'steps';
+  const dismiss = addHint(root, canvas);
+  addFullScreen(root);
   let m;
   try {
     m = await load(root.dataset.module);
@@ -90,7 +192,10 @@ async function start(root) {
   };
   for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
     canvas.addEventListener(type, (event) => {
-      if (type === 'pointerdown') canvas.setPointerCapture(event.pointerId);
+      if (type === 'pointerdown') {
+        canvas.setPointerCapture(event.pointerId);
+        dismiss();
+      }
       const [x, y] = at(event);
       m.demo_pointer(x, y, event.buttons);
     });
@@ -101,6 +206,7 @@ async function start(root) {
     // Only the demos that zoom take the wheel from the page's scrolling.
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
+      dismiss();
       const [x, y] = at(event);
       m.demo_wheel(x, y, event.deltaY);
     }, { passive: false });
@@ -117,13 +223,14 @@ async function start(root) {
     }
   }
 
-  let work = 0, busy = 0, frames = 0, shown = performance.now(), last = '';
+  let work = 0, busy = 0, frames = 0, shownAt = performance.now(), last = '';
   /**
    * One animation frame: the module's step and drawing, timed; the frame copied to the canvas;
-   * the figures refreshed twice a second.
+   * the figures refreshed twice a second. Skipped while the page is hidden or the demo is not
+   * shown (another tab): a demo nobody sees costs nothing.
    */
   const tick = () => {
-    if (!document.hidden) {
+    if (!document.hidden && shown(root)) {
       const before = performance.now();
       const done = m.demo_frame();
       busy += performance.now() - before;
@@ -132,14 +239,14 @@ async function start(root) {
       // The memory never grows, but a view must be made from the current buffer each time.
       context.putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer, frame, w * h * 4), w, h), 0, 0);
       const now = performance.now();
-      if (now - shown > 500) {
+      if (now - shownAt > 500) {
         if (work > 0) {
           last = `One core: ${words(work / busy * 1000)} ${unit} a second, ${(busy / frames).toFixed(1)} ms a frame.`;
           numbers.textContent = last;
         } else if (last) {
           numbers.textContent = `${last} ${root.dataset.idle || 'Paused.'}`;
         }
-        work = 0; busy = 0; frames = 0; shown = now;
+        work = 0; busy = 0; frames = 0; shownAt = now;
       }
     }
     requestAnimationFrame(tick);
@@ -147,4 +254,58 @@ async function start(root) {
   requestAnimationFrame(tick);
 }
 
-for (const root of document.querySelectorAll('.wasm-demo')) start(root);
+/**
+ * Wires one set of tabs (the ARIA tabs pattern): a [role=tab] button shows the [role=tabpanel] its
+ * aria-controls names and hides the rest; Left and Right (wrapping), Home and End move between the
+ * tabs. The page's address keeps the shown tab (#swarm), and an address naming a tab shows it.
+ * @param {HTMLElement} container the .wasm-demo-tabs element.
+ */
+function wireTabs(container) {
+  const tabs = [...container.querySelectorAll('[role="tab"]')];
+  /**
+   * Shows one tab's panel.
+   * @param {HTMLElement} tab the tab.
+   * @param {boolean} focus whether to move the keyboard focus to it (keyboard moves do).
+   * @param {boolean} remember whether to put its name in the page's address.
+   */
+  const select = (tab, focus, remember) => {
+    for (const other of tabs) {
+      const on = other === tab;
+      other.setAttribute('aria-selected', String(on));
+      other.tabIndex = on ? 0 : -1;
+      document.getElementById(other.getAttribute('aria-controls')).hidden = !on;
+    }
+    if (focus) tab.focus();
+    if (remember) history.replaceState(null, '', `#${tab.dataset.name}`);
+  };
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => select(tab, false, true));
+    tab.addEventListener('keydown', (event) => {
+      const i = tabs.indexOf(tab);
+      const next = { ArrowRight: tabs[(i + 1) % tabs.length], ArrowLeft: tabs[(i + tabs.length - 1) % tabs.length],
+        Home: tabs[0], End: tabs[tabs.length - 1] }[event.key];
+      if (!next) return;
+      event.preventDefault();
+      select(next, true, true);
+    });
+  }
+  const named = tabs.find((tab) => `#${tab.dataset.name}` === location.hash);
+  select(named || tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') || tabs[0], false, false);
+  // A link to another tab of the page already open changes only the address's hash (no reload).
+  window.addEventListener('hashchange', () => {
+    const tab = tabs.find((t) => `#${t.dataset.name}` === location.hash);
+    if (tab) select(tab, false, false);
+  });
+}
+
+for (const container of document.querySelectorAll('.wasm-demo-tabs')) wireTabs(container);
+// Each demo starts the first time it comes into view: at once for a page's own demo, and for a
+// tab's when the tab is chosen (a hidden panel has no box, so it never intersects).
+const appear = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    appear.unobserve(entry.target);
+    start(entry.target);
+  }
+}, { rootMargin: '200px' });
+for (const root of document.querySelectorAll('.wasm-demo')) appear.observe(root);

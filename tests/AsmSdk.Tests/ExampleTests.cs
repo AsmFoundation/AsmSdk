@@ -521,20 +521,21 @@ public sealed class ExampleTests(SdkUnderTest sdk)
 
     /// <summary>
     /// The demo kernels do what their pages say, under Node (samples/WasmDemos/check.mjs): Life
-    /// steps the whole 4096 x 4096 torus exactly as a cell-by-cell reference does (three
+    /// steps the whole 8192 x 8192 torus exactly as a cell-by-cell reference does (three
     /// generations of a random board, a glider across the wrapped corner, a blinker), and draws,
     /// pans and zooms; the swarm's step equals a single-precision reference bit for bit for all
-    /// 120,000 particles, pulled and pushed, and for the page's other counts (240,000 and
-    /// 500,000, the swarm kept and the newcomers on the ring), and its hand-written sine follows
+    /// 120,000 particles, pulled and pushed, and for the page's other counts (240,000 to
+    /// 2,000,000, the swarm kept and the newcomers on the ring), and its hand-written sine follows
     /// Math.sin; the ray marcher's finished picture equals a reference renderer that repeats its
     /// every f32 operation, bit for bit, also after a turn, a zoom and in the dark colours; the
     /// galaxy's step of every body and its first frame's light equal single-precision references
-    /// bit for bit, with its encounters, star counts, view and black holes; a frame of the cloth,
-    /// hanging and on the ball, equals its reference bit for bit, and it is pulled, cut and tears
-    /// by itself; the fluid's frames equal a reference of every pass (strokes, bursts, each
-    /// viscosity and curl, each set of colours) bit for bit in every field and the dye, and its
-    /// drawing pixel for pixel on both themes. Every machine: the modules are built by the
-    /// bundled tools, and Node runs them (the fluid's references take a few seconds).
+    /// bit for bit, with its encounters, star counts, view, black holes and paused colours; a
+    /// frame of the cloth, hanging and on the ball, equals its reference bit for bit, and it is
+    /// pulled, cut and tears by itself; the fluid's frames equal a reference of every pass
+    /// (strokes, bursts, the fan, each viscosity and curl, each set of colours) bit for bit in
+    /// every field and the dye, and its drawing pixel for pixel on both themes, the fan's turns,
+    /// moves and power included. Every machine: the modules are built by the bundled tools, and
+    /// Node runs them (Life's and the fluid's references take several seconds).
     /// </summary>
     [Fact]
     public void Wasm_demo_kernels_pass_their_checks()
@@ -576,6 +577,59 @@ public sealed class ExampleTests(SdkUnderTest sdk)
             string size = (new FileInfo(built).Length / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
             Assert.Contains($"`{module}.wasm`, {size} KB", overview, StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>
+    /// The overview's tabs (docs/demos/index.md, the owner's request of 2026-12-01: every demo with
+    /// its controls, the particle swarm first) hold each demo exactly as its own page does: the
+    /// panel wasm-panel-&lt;module&gt; contains the page's &lt;div class="wasm-demo"&gt; block line
+    /// for line (indentation aside), so a change to a page's controls, gestures or hints that is
+    /// not made in the overview too fails here, naming the demo. The swarm's tab is the one shown
+    /// first, the others start hidden. Needs only the docs: no build, no Node.
+    /// </summary>
+    [Fact]
+    public void Wasm_demos_overview_tabs_are_the_pages_demos()
+    {
+        string folder = Path.Combine(Repo.Root, "docs", "demos");
+        string[] overview = File.ReadAllLines(Path.Combine(folder, "index.md"));
+        foreach ((_, string module) in WasmDemos)
+        {
+            string[] page = DemoBlock(File.ReadAllLines(Path.Combine(folder, module + ".md")), "<div class=\"wasm-demo\"");
+            int panel = Array.FindIndex(overview, line => line.TrimStart().StartsWith($"<div role=\"tabpanel\" id=\"wasm-panel-{module}\"", StringComparison.Ordinal));
+            Assert.True(panel >= 0, $"docs/demos/index.md has no tab panel wasm-panel-{module}");
+            string[] tab = DemoBlock(overview[(panel + 1)..], "<div class=\"wasm-demo\"");
+            Assert.True(page.SequenceEqual(tab),
+                $"the overview's {module} tab is not docs/demos/{module}.md's demo block: copy the page's block into the panel");
+            bool shownFirst = module == "swarm";
+            Assert.Equal(!shownFirst, overview[panel].Contains(" hidden", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// One &lt;div&gt; block of a page: from the first line starting (after its indentation) with
+    /// the given opening to the line that closes it, &lt;div&gt;s counted so the inner ones do not
+    /// end it early; each line trimmed, so a copy indented differently compares equal.
+    /// </summary>
+    /// <param name="lines">The page's lines.</param>
+    /// <param name="opening">How the block's first line starts.</param>
+    /// <returns>The block's trimmed lines.</returns>
+    /// <exception cref="Xunit.Sdk.XunitException">The page has no such block, or it never closes.</exception>
+    private static string[] DemoBlock(string[] lines, string opening)
+    {
+        int start = Array.FindIndex(lines, line => line.TrimStart().StartsWith(opening, StringComparison.Ordinal));
+        Assert.True(start >= 0, $"no block starting with {opening}");
+        int depth = 0;
+        for (int i = start; i < lines.Length; i++)
+        {
+            depth += Regex.Count(lines[i], "<div") - Regex.Count(lines[i], "</div>");
+            if (depth == 0)
+            {
+                return lines[start..(i + 1)].Select(line => line.Trim()).ToArray();
+            }
+        }
+
+        Assert.Fail($"the block starting with {opening} never closes");
+        return [];
     }
 
     /// <summary>

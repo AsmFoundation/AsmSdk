@@ -1,8 +1,8 @@
 # Particle swarm
 
-120,000 particles pulled towards your pointer, four per WebAssembly instruction, or 240,000 or
-500,000 if you choose. Each one adds to a fading density image, which the module colours into
-the frame.
+A million particles pulled towards your pointer, four per WebAssembly instruction, or anything
+from 120,000 to two million if you choose. Each one adds to a fading density image, which the
+module colours into the frame.
 
 <div class="wasm-demo" data-module="swarm.wasm" data-unit="particles">
   <canvas width="960" height="540" aria-label="A particle swarm following the pointer"></canvas>
@@ -11,17 +11,19 @@ the frame.
     <span class="wasm-demo-controls">
       <label class="wasm-demo-choice">Particles
         <select data-command>
-          <option value="120000" selected>120,000</option>
+          <option value="120000">120,000</option>
           <option value="240000">240,000</option>
           <option value="500000">500,000</option>
+          <option value="1000000" selected>1,000,000</option>
+          <option value="2000000">2,000,000</option>
         </select>
       </label>
       <button type="button" data-command="1">Scatter</button>
       <button type="button" data-command="3">Pause</button>
     </span>
     <div class="wasm-demo-gestures">
-      <span class="wasm-demo-gesture" data-mouse="move"><b>Move</b> the swarm follows</span>
-      <span class="wasm-demo-gesture" data-mouse="left"><b>Hold</b> push it away</span>
+      <span class="wasm-demo-gesture" data-mouse="move" data-hint="Move the pointer and the swarm follows"><b>Move</b> the swarm follows</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click to push the swarm away"><b>Hold</b> push it away</span>
     </div>
   </div>
   <p class="wasm-demo-help">Without a pointer, the swarm follows a slow figure of eight. A larger count keeps the swarm and scatters the newcomers around it; a smaller one drops particles at once.</p>
@@ -37,13 +39,16 @@ them:
     d = attractor - p;   f = k / (|d|² + 900);   v = (v + d f) × 0.993;   p = p + v
 
 A particle that leaves the frame turns back through lane masks, not branches. The density fades by
-0.78 a frame, four pixels per `f32x4.mul`, and each pixel's density, capped at 255, picks its colour
-from a 256-entry table that runs from the background through the theme's inks. The figure of eight
+0.78 a frame, four pixels per `f32x4.mul`, before the step; each group of four particles then adds
+its shares to its four pixels right after it moves, the pixels' offsets worked out in one `i32x4`,
+so no position is read twice. Each pixel's density, capped at 255, picks its colour from a
+256-entry table that runs from the background through the theme's inks, four pixels a loop. The figure of eight
 needs sine and cosine, which the module computes itself, by range reduction and a polynomial.
 
-The arrays have room for 500,000 particles, and the Particles choice sets how many the loops step.
-Each particle adds 18 × √(120,000 / count) to its pixel: 18 at 120,000, 12.7 at 240,000 and 8.8 at
-500,000. A larger swarm draws denser, and its core still does not turn into solid ink.
+The arrays have room for two million particles, and the Particles choice sets how many the loops
+step. Each particle adds 18 × √(120,000 / count) to its pixel: 18 at 120,000, 8.8 at 500,000, 6.2
+at a million and 4.4 at two million. A larger swarm draws denser, and its core still does not turn
+into solid ink.
 
 This is the start of the step for four particles:
 
@@ -74,11 +79,14 @@ This is the start of the step for four particles:
             local.set 19            // f = k / (dx^2 + dy^2 + 900)
 ```
 
-The whole kernel is
+The whole kernel, with the drawing, the mouse and the controls, is
 [`swarm.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/WasmDemos/Swarm/swarm.wasm.s).
-Under Node on an i9-13900K, colouring the frame takes about 1.5 ms whatever the count, and moving
-and splatting the particles about 10 ns each. A frame takes about 2.7 ms at 120,000 particles,
-3.9 ms at 240,000 and 6.3 ms at 500,000. The figures under the demo are your browser's.
+Measured under Node on one core of an i9-13900K and counted in cycles, a particle costs about 17
+(its step and its share of the density), and colouring the frame about 1.5 million whatever the
+count. A frame takes about 3.7 million cycles at 120,000 particles, 10 million at 500,000, 19
+million at a million and 36 million at two million: at 2.5 GHz, 1.5, 4.1, 7.5 and 14.4 ms. A
+million is the most that keeps 60 frames a second there with room to spare. The figures under the
+demo are your browser's.
 
 ## Build one yourself
 

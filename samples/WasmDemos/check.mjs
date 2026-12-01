@@ -29,14 +29,17 @@ async function load(path) {
   return instance.exports;
 }
 
+/** The Life board's side, in cells (life.wasm.s: 8192 rows of 1,024 bytes, one bit a cell). */
+const LIFE_N = 8192;
+
 /**
- * Steps a 4096 x 4096 torus one generation with Conway's rule, cell by cell: the reference the
+ * Steps the 8192 x 8192 torus one generation with Conway's rule, cell by cell: the reference the
  * bit-sliced kernel is compared with.
  * @param {Uint8Array} a the board, one byte per cell (0 or 1), row-major.
  * @returns {Uint8Array} the next generation.
  */
 function lifeReference(a) {
-  const N = 4096, b = new Uint8Array(N * N);
+  const N = LIFE_N, b = new Uint8Array(N * N);
   for (let y = 0; y < N; y++) {
     const ym = ((y + N - 1) & (N - 1)) * N, y0 = y * N, yp = ((y + 1) & (N - 1)) * N;
     for (let x = 0; x < N; x++) {
@@ -59,9 +62,10 @@ async function checkLife(path) {
   check(frame > 0, `life: demo_init(960, 540) returns the frame (${frame})`);
   check(m.demo_init(1281, 720) === 0, 'life: a frame larger than 1280 x 720 is refused');
   m.demo_init(960, 540);
-  // The layout of life.wasm.s's BSS: board_a (2 MiB), board_b (2 MiB), frame (1280 x 720 x 4),
+  // The layout of life.wasm.s's BSS: board_a (8 MiB), board_b (8 MiB), frame (1280 x 720 x 4),
   // palette (272 bytes), state; all 16-aligned, so the frame's address gives the others.
-  const boardA = frame - 4194304, state = frame + 3686400 + 272;
+  const N = LIFE_N, ROW = N / 8, BOARD = N * ROW;
+  const boardA = frame - 2 * BOARD, state = frame + 3686400 + 272;
   /**
    * The module's memory as bytes. A new view each time: the kernel never grows its memory, but
    * a view must not outlive a grow.
@@ -80,22 +84,23 @@ async function checkLife(path) {
    */
   const current = () => view().getUint32(state, true);
   /**
-   * Unpacks a board: bit x & 7 of byte y * 512 + x / 8 is cell (x, y).
+   * Unpacks a board: bit x & 7 of byte y * 1024 + x / 8 is cell (x, y) (cell i = y * 8192 + x is
+   * bit i & 7 of byte i >> 3, since a row is 8192 / 8 bytes).
    * @param {number} board the board's address.
    * @returns {Uint8Array} one byte per cell, row-major.
    */
   const cellsOf = (board) => {
-    const bits = mem().subarray(board, board + 2097152), cells = new Uint8Array(4096 * 4096);
+    const bits = mem().subarray(board, board + BOARD), cells = new Uint8Array(N * N);
     for (let i = 0; i < cells.length; i++) cells[i] = (bits[i >> 3] >> (i & 7)) & 1;
     return cells;
   };
   /**
    * Brings one cell to life, directly in the board's memory.
    * @param {number} board the board's address.
-   * @param {number} x the cell's column (0..4095).
-   * @param {number} y its row (0..4095).
+   * @param {number} x the cell's column (0..8191).
+   * @param {number} y its row (0..8191).
    */
-  const setCell = (board, x, y) => { mem()[board + y * 512 + (x >> 3)] |= 1 << (x & 7); };
+  const setCell = (board, x, y) => { mem()[board + y * ROW + (x >> 3)] |= 1 << (x & 7); };
 
   // A random board (demo_init's soup): three generations against the reference, every cell.
   let ref = cellsOf(current());
@@ -107,7 +112,7 @@ async function checkLife(path) {
     const got = cellsOf(current());
     let diff = 0;
     for (let i = 0; i < got.length; i++) if (got[i] !== ref[i]) diff++;
-    check(diff === 0 && work === 16777216, `life: generation ${g} of the soup equals the reference (${diff} cells differ, work ${work})`);
+    check(diff === 0 && work === N * N, `life: generation ${g} of the soup equals the reference (${diff} cells differ, work ${work})`);
   }
 
   // A glider across the corner where the board wraps: after 4 generations it is the same shape,
@@ -115,10 +120,10 @@ async function checkLife(path) {
   m.demo_command(2);
   check(cellsOf(current()).every((c) => c === 0), 'life: demo_command(2) clears the board');
   const glider = [[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]];
-  for (const [x, y] of glider) setCell(current(), (4094 + x) & 4095, (4094 + y) & 4095);
+  for (const [x, y] of glider) setCell(current(), (N - 2 + x) & (N - 1), (N - 2 + y) & (N - 1));
   for (let g = 0; g < 4; g++) m.demo_frame();
   const after = cellsOf(current());
-  const expected = new Set(glider.map(([x, y]) => (((4095 + y) & 4095) * 4096) + ((4095 + x) & 4095)));
+  const expected = new Set(glider.map(([x, y]) => (((N - 1 + y) & (N - 1)) * N) + ((N - 1 + x) & (N - 1))));
   let ok = after.reduce((s, c) => s + c, 0) === 5;
   for (const i of expected) ok = ok && after[i] === 1;
   check(ok, 'life: a glider moves one cell right and down every 4 generations, across the wrap');
@@ -128,17 +133,17 @@ async function checkLife(path) {
   for (const x of [100, 101, 102]) setCell(current(), x, 200);
   m.demo_frame();
   let c = cellsOf(current());
-  check(c[199 * 4096 + 101] && c[200 * 4096 + 101] && c[201 * 4096 + 101] && !c[200 * 4096 + 100], 'life: a blinker turns vertical');
+  check(c[199 * N + 101] && c[200 * N + 101] && c[201 * N + 101] && !c[200 * N + 100], 'life: a blinker turns vertical');
   m.demo_command(3);
   check(m.demo_frame() === 0, 'life: paused, demo_frame steps nothing');
   m.demo_command(3);
   m.demo_frame();
   c = cellsOf(current());
-  check(c[200 * 4096 + 100] && c[200 * 4096 + 101] && c[200 * 4096 + 102] && !c[199 * 4096 + 101], 'life: and back, horizontal');
+  check(c[200 * N + 100] && c[200 * N + 101] && c[200 * N + 102] && !c[199 * N + 101], 'life: and back, horizontal');
 
-  // Drawing: the view's centre is cell (2048, 2048) at frame pixel (480, 270), one pixel per cell.
+  // Drawing: the view's centre is cell (4096, 4096) at frame pixel (480, 270), one pixel per cell.
   m.demo_command(2);
-  setCell(current(), 2048, 2048);
+  setCell(current(), N / 2, N / 2);
   m.demo_command(3);
   m.demo_frame();
   /**
@@ -213,18 +218,18 @@ function swarmShare(count) {
 /**
  * The swarm kernel: the scattered start, one step against the f32-exact reference (pointer
  * attractor), the figure of eight (its sine and cosine, to the polynomial's precision), the
- * push, the density and the colours, then the particle counts the page offers (240,000 and
- * 500,000 and back), each stepped against the reference, and the commands it must ignore.
+ * push, the density and the colours, then the particle counts the page offers (240,000 to
+ * 2,000,000 and back), each stepped against the reference, and the commands it must ignore.
  * @param {string} path swarm.wasm.
  */
 async function checkSwarm(path) {
   const m = await load(path);
-  const W = 960, H = 540, N = 120000, STRIDE = 2000000;
+  const W = 960, H = 540, N = 120000, STRIDE = 8000000;
   const frame = m.demo_init(W, H);
   check(frame > 0 && m.demo_init(962, 540) === 0, 'swarm: demo_init takes 960 x 540, refuses a width that is not a multiple of 4');
   m.demo_init(W, H);
-  // The layout of swarm.wasm.s's BSS: pos_x, pos_y, vel_x, vel_y (2,000,000 bytes each: room for
-  // 500,000 particles), density (1280 x 720 f32), frame, colours (1 KiB), state (+36 the count,
+  // The layout of swarm.wasm.s's BSS: pos_x, pos_y, vel_x, vel_y (8,000,000 bytes each: room for
+  // 2,000,000 particles), density (1280 x 720 f32), frame, colours (1 KiB), state (+36 the count,
   // +56 the density a particle adds).
   const posX = frame - 3686400 - 4 * STRIDE, density = frame - 3686400, colours = frame + 3686400, state = colours + 1024;
   /**
@@ -301,9 +306,9 @@ async function checkSwarm(path) {
   // The page's particle counts: each one a command of its own (the count itself).
   const view = () => new DataView(m.memory.buffer);
   check(view().getInt32(state + 36, true) === N && view().getFloat32(state + 56, true) === 18,
-    'swarm: a page starts at 120,000 particles, each adding 18 to the density');
+    'swarm: demo_init starts at 120,000 particles, each adding 18 to the density (the page then sends its choice, a million)');
   m.demo_pointer(300, 200, 0);
-  for (const count of [240000, 500000]) {
+  for (const count of [240000, 500000, 1000000, 2000000]) {
     const before = view().getInt32(state + 36, true);
     const kept = arrays(before).map((a) => Float32Array.from(a));
     m.demo_command(count);
@@ -331,18 +336,18 @@ async function checkSwarm(path) {
       `swarm: at ${count.toLocaleString('en-US')} each frame adds count * share to the density (${after.toFixed(0)} against ${expected.toFixed(0)})`);
   }
   // Back to 120,000: the particles past it stay where they were, undrawn and unmoved.
-  const rest = arrays(500000).map((a) => Float32Array.from(a.subarray(N)));
+  const rest = arrays(2000000).map((a) => Float32Array.from(a.subarray(N)));
   m.demo_command(N);
   check(m.demo_frame() === N && view().getFloat32(state + 56, true) === 18, 'swarm: back at 120,000, demo_frame moves 120,000, each adding 18 again');
-  const tail = arrays(500000).map((a) => a.subarray(N));
+  const tail = arrays(2000000).map((a) => a.subarray(N));
   check(rest.every((a, k) => a.every((v, i) => Object.is(v, tail[k][i]))), 'swarm: the particles a smaller count drops are not moved');
   // Growing again scatters the newcomers anew, wherever the dropped ones had got to.
   m.demo_command(240000);
   check(onRing(N, 240000), 'swarm: growing again scatters the particles it adds on the ring afresh');
   m.demo_command(N);
   // Commands that are no count: past the arrays' room, not a multiple of 4, too small, negative.
-  for (const command of [500004, 240001, 2, 0, -4, 1000000]) m.demo_command(command);
-  check(view().getInt32(state + 36, true) === N, 'swarm: commands that are no count (500,004, 240,001, 2, 0, -4, 1,000,000) leave it at 120,000');
+  for (const command of [2000004, 240001, 2, 0, -4, 4000000]) m.demo_command(command);
+  check(view().getInt32(state + 36, true) === N, 'swarm: commands that are no count (2,000,004, 240,001, 2, 0, -4, 4,000,000) leave it at 120,000');
 }
 
 /**
@@ -640,7 +645,7 @@ async function checkGalaxy(path) {
    */
   const kinds = (n) => new Int32Array(m.memory.buffer, bodies + 10 * 16416, n);
   const n = view().getInt32(state + 12, true);
-  check(view().getInt32(state + 8, true) === 2048 && n === 2056, 'galaxy: a page starts with 2,048 stars, 2,056 bodies');
+  check(view().getInt32(state + 8, true) === 2048 && n === 2056, 'galaxy: demo_init starts with 2,048 stars, 2,056 bodies (the page then sends its choice, 3,072)');
   // The disks: A's 1,228 stars from 0.08 to 1.1 of its core (and a little thickness), B's 820 from
   // 0.06 to 0.8; equal star masses; the black-hole slots empty.
   let [px, py, pz, vx, vy, vz, mass] = arrays(n);
@@ -1138,10 +1143,11 @@ function fluidEdges(a) {
 
 /**
  * One frame of fluid.wasm.s's demo_frame on the reference, operation by operation in f32: unless
- * paused, the frame counted, the palette, the stroke (or, left alone, a burst every 30 frames after
- * 120), the viscosity, the curl and its push, the divergence, the pressure (kept at 0.8, then 30
- * sweeps with the walls copied), its gradient, and the carrying (traced back, sampled down then
- * across, kept at 0.999 and 0.995); then the stroke's next start.
+ * paused, the frame counted, the palette, the stroke (not while the fan is dragged; or, left alone,
+ * a burst every 30 frames after 120), the fan's jet and its blades' turn, the viscosity, the curl
+ * and its push, the divergence, the pressure (kept at 0.8, then 30 sweeps with the walls copied),
+ * its gradient, and the carrying (traced back, sampled down then across, kept at 0.999 and 0.995);
+ * then the stroke's next start.
  * @param {object} F the reference fluid (FLUID_FIELDS, dye, dye2) and its state F.st, changed in place.
  * @returns {number} the cell updates demo_frame returns.
  */
@@ -1152,11 +1158,17 @@ function fluidFrame(F) {
     st.frames++;
     fluidPalette(st);
     if (st.buttons & 3) {
-      fluidStroke(F);
+      if (st.mode === 0) fluidStroke(F);
       st.idle = 0;
     } else {
       st.idle++;
       if (st.idle >= 120 && (st.idle - 120) % 30 === 0) fluidStir(F);
+    }
+    if (st.fanOn) {
+      // fan_blow: 9 cells in front, radius 6, toward the way it faces at 0.75 a power step; no dye.
+      const speed = f(st.power * 0.75);
+      fluidSplat(F, f(st.fanX + f(st.dirX * 9)), f(st.fanY + f(st.dirY * 9)), f(st.dirX * speed), f(st.dirY * speed), 6, [0, 0, 0, 0]);
+      st.phase = f(st.phase + f(st.power * hexFloat('0x1.47ae14p-5')));
     }
     if (st.sweeps) {
       fluidDiffuse(F.u, F.u2, F.div, st);
@@ -1291,7 +1303,46 @@ function fluidPixels(F) {
     for (let q = 0; q < 4 * 481; q++) half[4 + q] = f(f(map[at + q] + map[at + 4 * R + q]) * 0.5);
     row(half, 4, 2 * k + 1);
   }
+  if (st.fanOn) fluidDrawFan(px, st);
   return px;
+}
+
+/**
+ * fluid.wasm.s's draw_fan in f32: round the fan's centre in frame pixels ((x - 0.75) 2, (y - 0.75)
+ * 2), within 33 pixels and the frame, each pixel's offset rel from it paints, first match winning,
+ * the knob (|rel - 26 d| <= 6, the knob's colour), the housing (13 <= |rel| <= 16), the stem (16 <=
+ * rel . d <= 20, |rel x d| <= 1.5), the hub (|rel| <= 3.5), or inside the housing a blade (rel . b >
+ * 0 and |rel x b| < 0.5 rel . b + 1.5, for the three axes b at the phase and 120 and 240 degrees on).
+ * @param {Uint32Array} px the reference's pixels, painted in place.
+ * @param {object} st the state: the fan's place, direction, phase and colours.
+ */
+function fluidDrawFan(px, st) {
+  const f = Math.fround, S = hexFloat('0x1.bb67aep-1');
+  const cx = f(f(st.fanX - 0.75) * 2), cy = f(f(st.fanY - 0.75) * 2), dx = st.dirX, dy = st.dirY;
+  const b0x = sinPoly(f(st.phase + hexFloat('0x1.921fb6p0'))), b0y = sinPoly(st.phase);
+  const axes = [[b0x, b0y], [f(f(b0x * -0.5) - f(b0y * S)), f(f(b0x * S) + f(b0y * -0.5))],
+    [f(f(b0x * -0.5) + f(b0y * S)), f(f(b0y * -0.5) - f(b0x * S))]];
+  const x0 = Math.trunc(Math.max(f(cx - 33), 0)), x1 = Math.trunc(Math.min(f(cx + 33), 959));
+  const y0 = Math.trunc(Math.max(f(cy - 33), 0)), y1 = Math.trunc(Math.min(f(cy + 33), 539));
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const rx = f(f(x + 0.5) - cx), ry = f(f(y + 0.5) - cy);
+      const kx = f(rx - f(dx * 26)), ky = f(ry - f(dy * 26)), r2 = f(f(rx * rx) + f(ry * ry));
+      const t = f(f(rx * dx) + f(ry * dy)), u = Math.abs(f(f(rx * dy) - f(ry * dx)));
+      let colour = 0;
+      if (f(f(kx * kx) + f(ky * ky)) <= 36) colour = st.knobColour;
+      else if (r2 >= 169 && r2 <= 256) colour = st.fanColour;
+      else if (t >= 16 && t <= 20 && u <= 1.5) colour = st.fanColour;
+      else if (r2 <= 12.25) colour = st.fanColour;
+      else if (r2 < 169) {
+        for (const [bx, by] of axes) {
+          const bt = f(f(rx * bx) + f(ry * by)), bu = Math.abs(f(f(rx * by) - f(ry * bx)));
+          if (bt > 0 && bu < f(f(bt * 0.5) + 1.5)) { colour = st.fanColour; break; }
+        }
+      }
+      if (colour) px[y * 960 + x] = colour;
+    }
+  }
 }
 
 /**
@@ -1309,7 +1360,7 @@ async function checkFluid(path) {
   const frame = m.demo_init(W, H);
   check(frame > 0, 'fluid: demo_init takes 960 x 540');
   // The layout of fluid.wasm.s's BSS: fields (4,214,784), dye (4,212,736), mapped (2,106,368),
-  // blend (7,744), frame (2,073,600), state (144).
+  // blend (7,744), frame (2,073,600), state (192).
   const blend = frame - 7744, mapped = blend - 2106368, dye = mapped - 4212736, fields = dye - 4214784, state = frame + 2073600;
   /**
    * A view of the module's memory (made anew: the views of a buffer stay valid only while it does).
@@ -1334,6 +1385,10 @@ async function checkFluid(path) {
       px: d.getFloat32(state + 28, true), py: d.getFloat32(state + 32, true), idle: d.getInt32(state + 36, true), rng: d.getUint32(state + 40, true),
       a: d.getFloat32(state + 44, true), sweeps: d.getInt32(state + 48, true), c: d.getFloat32(state + 52, true), colours: d.getInt32(state + 56, true),
       K: v4(64), Bg: v4(80), L: v4(96), A: v4(112), B: v4(128),
+      fanOn: d.getInt32(state + 144, true), fanX: d.getFloat32(state + 148, true), fanY: d.getFloat32(state + 152, true),
+      dirX: d.getFloat32(state + 156, true), dirY: d.getFloat32(state + 160, true), power: d.getInt32(state + 164, true),
+      phase: d.getFloat32(state + 168, true), mode: d.getInt32(state + 172, true), grabX: d.getFloat32(state + 176, true),
+      grabY: d.getFloat32(state + 180, true), fanColour: d.getUint32(state + 184, true), knobColour: d.getUint32(state + 188, true),
     };
   };
   /**
@@ -1385,8 +1440,8 @@ async function checkFluid(path) {
   };
 
   let st = readState();
-  check(st.e === 0.25 && st.brush === 14 && st.idle === 119 && st.rng === 0x2545F491 && st.sweeps === 0 && st.c === 1 && st.colours === 0 && st.paused === 0,
-    'fluid: set up swirly (0.25), water, the rainbow, a brush of 14 cells, one frame short of stirring itself');
+  check(st.e === 0.25 && st.brush === 7 && st.idle === 119 && st.rng === 0x2545F491 && st.sweeps === 0 && st.c === 1 && st.colours === 0 && st.paused === 0 && st.fanOn === 0,
+    'fluid: set up swirly (0.25), water, the rainbow, a brush of 7 cells, no fan, one frame short of stirring itself');
   check(new Uint32Array(m.memory.buffer, frame, W * H).every((p) => p === 0xFFFFFFFF), 'fluid: the empty fluid drawn on white');
 
   // The first frame: the first burst, everything after it, and the drawing on paper.
@@ -1436,8 +1491,8 @@ async function checkFluid(path) {
   const most = readState().brush;
   for (let k = 0; k < 60; k++) m.demo_wheel(480, 270, 1);
   const least = readState().brush;
-  check(larger === f(14 * f(1.15)) && back === f(larger * hexFloat('0x1.bd37a6p-1')) && most === 48 && least === 4,
-    `fluid: the wheel sizes the brush (14 to ${larger}, back to ${back}), from 4 to 48 cells`);
+  check(larger === f(7 * f(1.15)) && back === f(larger * hexFloat('0x1.bd37a6p-1')) && most === 48 && least === 4,
+    `fluid: the wheel sizes the brush (7 to ${larger}, back to ${back}), from 4 to 48 cells`);
   m.demo_wheel(480, 270, -1);
 
   // The viscosity: syrup and honey, each a frame against the reference; then water again.
@@ -1484,10 +1539,76 @@ async function checkFluid(path) {
   m.demo_command(3);
 
   // Commands that are none change nothing.
-  const before = new Uint8Array(m.memory.buffer.slice(state, state + 144));
-  for (const cmd of [0, 2, 4, 9, 13, 19, 23, 29, 33, -1]) m.demo_command(cmd);
-  const after = new Uint8Array(m.memory.buffer.slice(state, state + 144));
-  check(before.every((x, k) => x === after[k]), 'fluid: commands that are none of these (0, 2, 4, 9, 13, 19, 23, 29, 33, -1) change nothing');
+  const before = new Uint8Array(m.memory.buffer.slice(state, state + 192));
+  for (const cmd of [0, 2, 4, 9, 13, 19, 23, 29, 33, 39, 43, -1]) m.demo_command(cmd);
+  const after = new Uint8Array(m.memory.buffer.slice(state, state + 192));
+  check(before.every((x, k) => x === after[k]), 'fluid: commands that are none of these (0, 2, 4, 9, 13, 19, 23, 29, 33, 39, 43, -1) change nothing');
+
+  // The fan: out where it starts, a frame of it blowing against the reference (fields and pixels,
+  // on paper and on the dark), turned by its knob, moved by its housing (inside the grid's margin),
+  // its power by the wheel over it and by the commands, the wheel elsewhere still the brush's, and
+  // its drags pouring and pushing nothing.
+  m.demo_command(40);
+  st = readState();
+  check(st.fanOn === 1 && st.fanX === 120 && st.fanY === 135 && st.dirX === 1 && st.dirY === 0 && st.power === 4 && st.mode === 0,
+    'fluid: the Fan command puts a fan out at (120, 135) on the grid, facing right, at power 4');
+  r = step();
+  pd = pixelDifferences(r.F);
+  let fanPixels = 0;
+  for (const p of new Uint32Array(m.memory.buffer, frame, W * H)) if (p === st.fanColour || p === st.knobColour) fanPixels++;
+  check(r.diff === 0 && pd === 0 && fanPixels > 300, `fluid: a frame with the fan blowing equals the reference, its drawing too (${r.diff} values, ${pd} pixels differ, ${fanPixels} fan pixels)`);
+  m.demo_theme(1);
+  r = step();
+  pd = pixelDifferences(r.F);
+  check(r.diff === 0 && pd === 0, `fluid: and on the dark, its knob mint (${r.diff} values, ${pd} pixels differ)`);
+  m.demo_theme(0);
+  // The knob, 13 cells in front: pixel ((133 - 0.75) 2, (135 - 0.75) 2). Pressing it, then moving
+  // up, faces the fan toward the pointer; the frames of that drag stroke nothing.
+  m.demo_pointer(264.5, 268.5, 1);
+  check(readState().mode === 2, 'fluid: the main button on the knob starts turning the fan');
+  m.demo_pointer(240, 220, 1);
+  st = readState();
+  const tx = f(f(f(240 * 0.5) + 0.75) - 120), ty = f(f(f(220 * 0.5) + 0.75) - 135), tl = f(Math.sqrt(f(f(tx * tx) + f(ty * ty))));
+  check(st.dirX === f(tx / tl) && st.dirY === f(ty / tl) && st.fanX === 120 && st.fanY === 135,
+    `fluid: turning faces the fan toward the pointer (${st.dirX.toFixed(4)}, ${st.dirY.toFixed(4)}), where it stands`);
+  r = step();
+  check(r.diff === 0, `fluid: a frame of that drag, which strokes nothing, equals the reference (${r.diff} values differ)`);
+  m.demo_pointer(240, 220, 0);
+  check(readState().mode === 0, 'fluid: letting go ends the turn');
+  // The housing: pressed on the centre, moved, kept 8 cells inside the grid.
+  m.demo_pointer(238.5, 268.5, 1);
+  check(readState().mode === 1, 'fluid: the main button on the housing starts moving the fan');
+  m.demo_pointer(900, 520, 1);
+  st = readState();
+  check(st.fanX === f(f(900 * 0.5) + 0.75) && st.fanY === f(f(520 * 0.5) + 0.75), `fluid: moving puts the fan under the pointer (${st.fanX}, ${st.fanY})`);
+  m.demo_pointer(1000, 600, 1);
+  st = readState();
+  check(st.fanX === 472 && st.fanY === 262, 'fluid: and keeps it 8 cells inside the grid (472, 262)');
+  r = step();
+  check(r.diff === 0, `fluid: a frame of moving it, which strokes nothing, equals the reference (${r.diff} values differ)`);
+  m.demo_pointer(1000, 600, 0);
+  // Power: the wheel over the fan (one step a turn, 1 to 9) and the commands; the brush elsewhere.
+  const fanPx = [f(f(472 - 0.75) * 2), f(f(262 - 0.75) * 2)], brushBefore = readState().brush;
+  m.demo_wheel(fanPx[0], fanPx[1], -1);
+  const up = readState().power;
+  m.demo_wheel(fanPx[0], fanPx[1], 1);
+  m.demo_wheel(fanPx[0], fanPx[1], 1);
+  const down = readState().power;
+  for (let k = 0; k < 12; k++) m.demo_command(41);
+  const weakest = readState().power;
+  for (let k = 0; k < 12; k++) m.demo_command(42);
+  const strongest = readState().power;
+  m.demo_wheel(100, 100, -1);
+  check(up === 5 && down === 3 && weakest === 1 && strongest === 9 && readState().brush === f(brushBefore * f(1.15)) && readState().power === 9,
+    `fluid: the wheel over the fan sets its power (4 to ${up}, then ${down}), Weaker and Stronger keep it within 1 to 9, the wheel elsewhere sizes the brush`);
+  r = step();
+  pd = pixelDifferences(r.F);
+  check(r.diff === 0 && pd === 0, `fluid: the fan at power 9 in the corner equals the reference (${r.diff} values, ${pd} pixels differ)`);
+  m.demo_command(40);
+  st = readState();
+  r = step();
+  pd = pixelDifferences(r.F);
+  check(st.fanOn === 0 && r.diff === 0 && pd === 0, 'fluid: the Fan command again takes it away');
 
   // Clear: all still; left alone, it stirs itself after 120 frames, and again every 30.
   m.demo_command(1);

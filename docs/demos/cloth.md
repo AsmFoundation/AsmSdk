@@ -27,9 +27,9 @@ to three times their length. Each WebAssembly instruction solves four springs.
       <button type="button" data-command="3">Pause</button>
     </span>
     <div class="wasm-demo-gestures">
-      <span class="wasm-demo-gesture" data-mouse="left"><b>Drag</b> pull the cloth</span>
-      <span class="wasm-demo-gesture" data-mouse="right"><b>Right-drag</b> cut it</span>
-      <span class="wasm-demo-gesture" data-mouse="wheel"><b>Scroll</b> nearer or farther</span>
+      <span class="wasm-demo-gesture" data-mouse="right" data-hint="Hold right click and drag to tear the cloth"><b>Right-drag</b> tear it</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-hint="Hold left click to pinch the cloth and pull it"><b>Drag</b> pinch and pull the cloth</span>
+      <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to come nearer or go farther"><b>Scroll</b> nearer or farther</span>
     </div>
   </div>
   <p class="wasm-demo-help">A cut stays cut, and a hard pull tears the cloth by itself. Dropped on the ball, the cloth drapes over it and settles on the floor around it.</p>
@@ -103,11 +103,12 @@ that hold the two points' coordinates, their inverse masses, and whether the spr
     local.set \k
 ```
 
-The whole kernel, with the rasterizer and the controls, is
+The whole kernel, with the rasterizer, the mouse, the wheel and the controls, is
 [`cloth.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/WasmDemos/Cloth/cloth.wasm.s).
-Under Node on an i9-13900K, a frame takes about 5 ms. The physics (eight substeps, 24 passes over
-the 20,352 springs and the collisions) takes about 1.3 ms, and the rasterizer most of the rest.
-The figures under the demo are your browser's.
+Measured under Node on one core of an i9-13900K and counted in cycles, a frame takes about 15 to 18
+million: 6 to 7 ms at 2.5 GHz. The physics (eight substeps, 24 passes over the 20,352 springs and
+the collisions) is about 4 million of them, and the rasterizer most of the rest. The figures under
+the demo are your browser's.
 
 ## Build one yourself
 

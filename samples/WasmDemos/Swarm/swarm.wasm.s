@@ -1,7 +1,7 @@
 // =============================================================================
-// swarm.wasm.s - the "Particle swarm" Wasm Demo: 120,000 particles (or 240,000
-// or 500,000, the page's choice) pulled towards the pointer, in WebAssembly
-// written by hand, drawing itself into an RGBA frame.
+// swarm.wasm.s - the "Particle swarm" Wasm Demo: up to 2,000,000 particles
+// (the page's choice: 120,000 to 2,000,000) pulled towards the pointer, in
+// WebAssembly written by hand, drawing itself into an RGBA frame.
 //
 // The particles are stored as four arrays (x, y and the two velocities, f32),
 // so one v128 load brings the same field of four particles and every step of
@@ -10,12 +10,16 @@
 // with a bounce off the frame's edges done by lane masks (f32x4.lt, f32x4.ge)
 // and v128.bitselect, not by branches. Each particle then adds to a density
 // image (one f32 per pixel) that fades by 0.78 a frame, four pixels per
-// f32x4.mul, and the density, capped at 255, picks the pixel's colour from a
-// 256-entry table that runs from the background through the theme's inks.
+// f32x4.mul: the fade comes first, and each group of four adds its shares right
+// after its step, so the positions are not read back (the four pixels' offsets
+// come from one i32x4 computation). The density, capped at 255, picks the
+// pixel's colour from a 256-entry table that runs from the background through
+// the theme's inks, four pixels a loop.
 // A particle adds 18 * sqrt(120,000 / count): 18 at 120,000, 12.7 at 240,000,
-// 8.8 at 500,000, so a larger swarm draws denser (its total grows as the
-// square root of the count) without its core saturating into solid ink, the
-// owner's pick of 2026-11-26 between keeping the brightness and adding 18 each.
+// 8.8 at 500,000, 6.2 at 1,000,000, 4.4 at 2,000,000, so a larger swarm draws
+// denser (its total grows as the square root of the count) without its core
+// saturating into solid ink, the owner's pick of 2026-11-26 between keeping
+// the brightness and adding 18 each.
 //
 // Without a pointer over the frame the attractor follows a slow figure of
 // eight, cos(0.011 t) across and sin(0.022 t) down: WebAssembly has no sine or
@@ -24,24 +28,24 @@
 //
 // Exports (demo.map): demo_init, demo_theme, demo_pointer (x < 0: the pointer
 // left the frame), demo_wheel (unused), demo_command (1: scatter the swarm
-// again, 3: pause or resume, and a multiple of 4 from 4 to 500,000: that many
-// particles from now on) and demo_frame, which returns the particles moved
-// (the count, or 0 when paused) for the page's figures.
+// again, 3: pause or resume, and a multiple of 4 from 4 to 2,000,000: that
+// many particles from now on) and demo_frame, which returns the particles
+// moved (the count, or 0 when paused) for the page's figures.
 // =============================================================================
 
 BSS
 .p2align 4
-pos_x:                  // x of each particle (f32), room for 500,000; pos_y, vel_x and
-    .skip 2000000       // vel_y follow, each 2,000,000 bytes after the one before, which
+pos_x:                  // x of each particle (f32), room for 2,000,000; pos_y, vel_x and
+    .skip 8000000       // vel_y follow, each 8,000,000 bytes after the one before, which
 ENDDATA pos_x           // the loops' load and store offsets rely on
 pos_y:
-    .skip 2000000
+    .skip 8000000
 ENDDATA pos_y
 vel_x:
-    .skip 2000000
+    .skip 8000000
 ENDDATA vel_x
 vel_y:
-    .skip 2000000
+    .skip 8000000
 ENDDATA vel_y
 .p2align 4
 density:                // one f32 per pixel, up to 1280 x 720
@@ -60,6 +64,35 @@ state:                  // +0 width, +4 height (i32), +8 x and +12 y of the poin
     .skip 64            // none), +16 its buttons, +20 the frame count, +24 the random state,
 ENDDATA state           // +28 paused, +32 dark, +36 the particle count, +40..+52 the four
                         // colour stops, +56 the density a particle adds (f32)
+
+// ADD_SHARE lane: in demo_frame's physics loop, the particle in that lane adds
+// its share (local 21) to its pixel, whose byte offset in the density is lane
+// lane of local 17. Local 2 holds the pixel's address.
+.macro ADD_SHARE lane
+    ADDRESS density
+    local.get 17
+    i32x4.extract_lane \lane
+    i32.add
+    local.tee 2
+    local.get 2
+    f32.load 0
+    local.get 21
+    f32.add
+    f32.store 0
+.endm
+
+// COLOUR lane, at: in demo_frame's colour pass, the pixel in that lane takes the
+// colour its density picks (local 17: the four table offsets, density capped
+// at 255, times 4), stored at byte at of the four pixels (local 2).
+.macro COLOUR lane, at
+    local.get 2
+    ADDRESS colours
+    local.get 17
+    i32x4.extract_lane \lane
+    i32.add
+    i32.load 0
+    i32.store \at
+.endm
 
 // -----------------------------------------------------------------------------
 // sin_poly(x) -> sin x, to about 2e-4: x is brought into [-pi, pi] (minus the
@@ -243,7 +276,7 @@ LOCAL_FUNCTION scatter_range, (i32, i32) -> ()
         local.get 5
         f32.mul
         f32.add
-        f32.store 2000000       // y
+        f32.store 8000000       // y
         ADDRESS pos_x
         local.get 0
         i32.add
@@ -253,7 +286,7 @@ LOCAL_FUNCTION scatter_range, (i32, i32) -> ()
         f32.div
         f32.const 0x1.666666p0       // 1.4
         f32.mul
-        f32.store 4000000       // vx: along the tangent (-v, u)
+        f32.store 16000000      // vx: along the tangent (-v, u)
         ADDRESS pos_x
         local.get 0
         i32.add
@@ -262,7 +295,7 @@ LOCAL_FUNCTION scatter_range, (i32, i32) -> ()
         f32.div
         f32.const 0x1.666666p0       // 1.4
         f32.mul
-        f32.store 6000000       // vy
+        f32.store 24000000      // vy
         local.get 0
         i32.const 4
         i32.add
@@ -288,7 +321,7 @@ LOCAL_FUNCTION scatter, () -> ()
     memory.fill 0
 ENDFUNCTION scatter
 
-// set_count(n): n particles from now on (a multiple of 4 from 4 to 500,000:
+// set_count(n): n particles from now on (a multiple of 4 from 4 to 2,000,000:
 // demo_command checks). A larger count scatters only the particles it adds, on
 // the ring, so the swarm on screen carries on and the newcomers stream into
 // it; a smaller one leaves the particles it drops in memory, unmoved and
@@ -447,7 +480,8 @@ ENDFUNCTION build_colours
 // demo_init(width, height) -> the frame's address, or 0 when the frame would be
 // larger than 1280 x 720, empty, or not a multiple of 4 pixels wide (the
 // density loops go four pixels at a time). Scatters a swarm of 120,000, the
-// count a page starts with (a second call starts over at 120,000 too).
+// module's own count (a second call starts over at 120,000 too); the page's
+// Particles choice, sent once at its start, then makes it a million.
 // -----------------------------------------------------------------------------
 FUNCTION demo_init, (i32, i32) -> (i32)
     local.get 0
@@ -532,9 +566,9 @@ FUNCTION demo_wheel, (f32, f32, f32) -> ()
 ENDFUNCTION demo_wheel
 
 // demo_command(command): 1 scatters the swarm again, 3 pauses or resumes it, and
-// a multiple of 4 from 4 to 500,000 makes that the particle count (the page's
-// choices send 120000, 240000 and 500000). Any other command is ignored: a
-// count past the arrays' room, or one the four-wide physics loop cannot step.
+// a multiple of 4 from 4 to 2,000,000 makes that the particle count (the page's
+// choices send 120000 to 2000000). Any other command is ignored: a count past
+// the arrays' room, or one the four-wide physics loop cannot step.
 FUNCTION demo_command, (i32) -> ()
     local.get 0
     i32.const 1
@@ -557,7 +591,7 @@ FUNCTION demo_command, (i32) -> ()
     i32.const 4
     i32.ge_s
     local.get 0
-    i32.const 500000
+    i32.const 2000000
     i32.le_s
     i32.and
     local.get 0
@@ -572,16 +606,19 @@ FUNCTION demo_command, (i32) -> ()
 ENDFUNCTION demo_command
 
 // -----------------------------------------------------------------------------
-// demo_frame() -> the particles moved: one step of the swarm (unless paused),
-// the density's fade and splat, and the frame's colours.
+// demo_frame() -> the particles moved: unless paused, the density's fade, then
+// one step of the swarm, each group of four adding its shares as it goes; then
+// the frame's colours.
 // Locals: 0 the byte offset, 1 the end, 2 a pixel's address; v128 3 the
 // attractor's x, 4 its y, 5 k, 6 0.993, 7 900, 8 zero, 9 width - 1,
-// 10 height - 1, 11 width, 12 height, 13 x, 14 y, 15 vx, 16 vy, 17 dx, 18 dy,
-// 19 f; f32 20 the attractor's x, 21 its y (then a particle's density);
-// i32 22 the frame count, 23 width.
+// 10 height - 1, 11 width, 12 height, 13 x, 14 y, 15 vx, 16 vy, 17 dx (then
+// the four pixels' offsets, and in the colour pass the four colours'), 18 dy,
+// 19 f (then 255 four times), 24 the width as i32x4; f32 20 the attractor's
+// x, 21 its y (then a particle's share of the density); i32 22 the frame
+// count, 23 width.
 // -----------------------------------------------------------------------------
 FUNCTION demo_frame, () -> (i32)
-    .local i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, f32, f32, i32, i32
+    .local i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, f32, f32, i32, i32, v128
     ADDRESS state
     i32.load 0
     local.set 23
@@ -696,8 +733,48 @@ FUNCTION demo_frame, () -> (i32)
         f32x4.splat
         local.set 12
 
+        // The density fades first, four pixels at a time (the step below adds
+        // to it; the fade does not depend on the positions, so its place before
+        // the step changes no value).
+        f32.const 0x1.8f5c28p-1      // 0.78
+        f32x4.splat
+        local.set 17
+        ADDRESS density
+        local.tee 0
+        local.get 23
+        ADDRESS state
+        i32.load 4
+        i32.mul
+        i32.const 2
+        i32.shl
+        i32.add
+        local.set 1
+        loop
+            local.get 0
+            local.get 0
+            v128.load 0
+            local.get 17
+            f32x4.mul
+            v128.store 0
+            local.get 0
+            i32.const 16
+            i32.add
+            local.tee 0
+            local.get 1
+            i32.lt_u
+            br_if 0
+        end_loop
+        ADDRESS state
+        f32.load 56
+        local.set 21                // the density a particle adds (18 at 120,000)
+        local.get 23
+        i32x4.splat
+        local.set 24                // the width, for the four pixels' offsets
+
         // The physics, four particles per instruction, over the current count
-        // (a multiple of 4, so the loop ends on a whole vector).
+        // (a multiple of 4, so the loop ends on a whole vector); each group
+        // then adds its four shares, in particle order, so the density's sums
+        // are the ones a separate pass over the stored positions would make.
         ADDRESS pos_x
         local.set 0
         ADDRESS pos_x
@@ -716,7 +793,7 @@ FUNCTION demo_frame, () -> (i32)
             local.set 17            // dx
             local.get 4
             local.get 0
-            v128.load 2000000
+            v128.load 8000000
             local.tee 14
             f32x4.sub
             local.set 18            // dy
@@ -733,7 +810,7 @@ FUNCTION demo_frame, () -> (i32)
             f32x4.div
             local.set 19            // f = k / (dx^2 + dy^2 + 900)
             local.get 0
-            v128.load 4000000
+            v128.load 16000000
             local.get 17
             local.get 19
             f32x4.mul
@@ -742,7 +819,7 @@ FUNCTION demo_frame, () -> (i32)
             f32x4.mul
             local.set 15            // vx = (vx + dx f) 0.993
             local.get 0
-            v128.load 6000000
+            v128.load 24000000
             local.get 18
             local.get 19
             f32x4.mul
@@ -789,6 +866,7 @@ FUNCTION demo_frame, () -> (i32)
             f32x4.max
             local.get 9
             f32x4.min
+            local.tee 13            // x, clamped: stored, and its pixel below
             v128.store 0
             local.get 0
             local.get 14
@@ -796,13 +874,29 @@ FUNCTION demo_frame, () -> (i32)
             f32x4.max
             local.get 10
             f32x4.min
-            v128.store 2000000
+            local.tee 14            // y, clamped
+            v128.store 8000000
             local.get 0
             local.get 15
-            v128.store 4000000
+            v128.store 16000000
             local.get 0
             local.get 16
-            v128.store 6000000
+            v128.store 24000000
+            // The four pixels, (trunc y) width + trunc x, in bytes; each takes its share.
+            local.get 14
+            i32x4.trunc_sat_f32x4_s
+            local.get 24
+            i32x4.mul
+            local.get 13
+            i32x4.trunc_sat_f32x4_s
+            i32x4.add
+            i32.const 2
+            i32x4.shl
+            local.set 17
+            ADD_SHARE 0
+            ADD_SHARE 1
+            ADD_SHARE 2
+            ADD_SHARE 3
             local.get 0
             i32.const 16
             i32.add
@@ -812,79 +906,13 @@ FUNCTION demo_frame, () -> (i32)
             br_if 0
         end_loop
 
-        // The density fades, four pixels at a time...
-        f32.const 0x1.8f5c28p-1      // 0.78
-        f32x4.splat
-        local.set 17
-        ADDRESS density
-        local.tee 0
-        local.get 23
-        ADDRESS state
-        i32.load 4
-        i32.mul
-        i32.const 2
-        i32.shl
-        i32.add
-        local.set 1
-        loop
-            local.get 0
-            local.get 0
-            v128.load 0
-            local.get 17
-            f32x4.mul
-            v128.store 0
-            local.get 0
-            i32.const 16
-            i32.add
-            local.tee 0
-            local.get 1
-            i32.lt_u
-            br_if 0
-        end_loop
-        // ...and each particle adds its share (18 at 120,000) to its pixel.
-        ADDRESS state
-        f32.load 56
-        local.set 21
-        ADDRESS pos_x
-        local.set 0
-        ADDRESS pos_x
-        ADDRESS state
-        i32.load 36
-        i32.const 2
-        i32.shl
-        i32.add
-        local.set 1
-        loop
-            ADDRESS density
-            local.get 0
-            f32.load 2000000        // y
-            i32.trunc_sat_f32_s
-            local.get 23
-            i32.mul
-            local.get 0
-            f32.load 0              // x
-            i32.trunc_sat_f32_s
-            i32.add
-            i32.const 2
-            i32.shl
-            i32.add
-            local.tee 2
-            local.get 2
-            f32.load 0
-            local.get 21
-            f32.add
-            f32.store 0
-            local.get 0
-            i32.const 4
-            i32.add
-            local.tee 0
-            local.get 1
-            i32.lt_u
-            br_if 0
-        end_loop
     end_if
 
-    // The colours: density 0..255 picks one of the 256.
+    // The colours: density 0..255 picks one of the 256, four pixels a loop (the
+    // width is a multiple of 4): min(density, 255), truncated, times 4.
+    f32.const 255.0
+    f32x4.splat
+    local.set 19
     ADDRESS density
     local.set 0
     ADDRESS frame
@@ -899,24 +927,24 @@ FUNCTION demo_frame, () -> (i32)
     i32.add
     local.set 1
     loop
-        local.get 2
-        ADDRESS colours
         local.get 0
-        f32.load 0
-        f32.const 255.0
-        f32.min
-        i32.trunc_sat_f32_u
+        v128.load 0
+        local.get 19
+        f32x4.min
+        i32x4.trunc_sat_f32x4_u
         i32.const 2
-        i32.shl
-        i32.add
-        i32.load 0
-        i32.store 0
+        i32x4.shl
+        local.set 17
+        COLOUR 0, 0
+        COLOUR 1, 4
+        COLOUR 2, 8
+        COLOUR 3, 12
         local.get 2
-        i32.const 4
+        i32.const 16
         i32.add
         local.set 2
         local.get 0
-        i32.const 4
+        i32.const 16
         i32.add
         local.tee 0
         local.get 1

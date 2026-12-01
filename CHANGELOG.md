@@ -12,6 +12,28 @@ Each SDK release names the one it was tested with.
 
 ### Added
 
+- **Wasm Demos: all six in tabs on the overview, a hint over each frame, full screen, and a fan in
+  the fluid** (the owner's requests of 2026-12-01):
+  - **Tabs:** the overview opens on the demos themselves, a tab each with all its controls, the
+    particle swarm first ("particle swarm is default"); the address keeps the tab (`#fluid`).
+    Each panel is its page's demo block exactly, and the new
+    `Wasm_demos_overview_tabs_are_the_pages_demos` test fails when a page and its tab differ.
+  - **A hint over the frame** until the first press or wheel turn on it: each gesture's mouse
+    with the button or the wheel it takes flashing, and a sentence ("Hold right click and drag
+    to tear the cloth"). `demo.js` builds it from the gesture row, each gesture's `data-hint`,
+    so the row and the hint say the same; the mouse and the wheel are named wherever the pages
+    name controls.
+  - **Full screen:** a button in every demo's strip fills the screen with the frame and its strip;
+    Esc leaves it, as the browser's own key.
+  - **A demo starts the first time it is shown** and steps only while it is shown, so six on one
+    page cost what the visible one costs.
+  - **The fluid's fan:** the Fan button puts out a fan the module draws (a housing, three blades
+    turning with its power, a knob on a stem) whose jet pulls the fluid in front of it; drag it
+    to move it, drag its knob to turn it, scroll on it (or Fan − and Fan +) to set its power from
+    1 to 9. Dragging the fan pours and pushes nothing. The brush starts at 7 cells, half what it
+    was. `check.mjs` holds the fan's jet and drawing to the reference bit for bit and checks its
+    turns, moves and power (14 more checks; 136 in all for the six demos).
+
 - **Wasm Demos: three more, the owner's picks of 2026-11-27** (after "Wasm demo is not good
   enough" and a search of other WebAssembly projects for ideas): a galaxy collision, a cloth you
   can tear and a fluid you stir. Each is a hand-written `browser-wasm` module in
@@ -218,6 +240,26 @@ Each SDK release names the one it was tested with.
 
 ### Changed
 
+- **Wasm Demos: bigger numbers that still run at 60 frames a second on a 2.5 GHz core** (the
+  owner's requests of 2026-12-01, "add 1m and 2m to particle swarm" and "put radical numbers that
+  work on 2.5GHz cpus"). Each figure is cycles a frame, measured under Node on one i9-13900K core
+  pinned by affinity with its clock sampled (about 2.89 GHz: the shell's processes run
+  throttled), and the time that makes at 2.5 GHz:
+  - **Particle swarm:** a million particles at first, choices from 120,000 to two million (the
+    arrays have room for 2,000,000). The density now fades before the step, and each group of
+    four particles adds its shares right after it moves, its four pixels from one `i32x4`, so no
+    position is read twice; the colours go four pixels a loop. The same pixels as before, bit for
+    bit, and 2.2 times as fast at 120,000: 3.7 million cycles a frame there, 18.8 million at a
+    million (7.5 ms at 2.5 GHz), 36 million at two million (14.4 ms).
+  - **Life:** 8192 by 8192 cells, 67 million (it was 4096 by 4096): about 23 million cycles a
+    frame, 9 ms at 2.5 GHz. `check.mjs` steps the whole board three generations against the
+    cell-by-cell reference.
+  - **Galaxy collision:** 3,072 stars at first (9.5 million pairs a frame, about 24 million cycles,
+    9.5 ms at 2.5 GHz); 4,096 stays a choice (15.4 ms there). Taking two bodies a pass was tried
+    and dropped: a pair's square root and division share the core's one divider, so it ran no
+    faster, and slower at 2,048.
+  - The cloth (about 15 to 18 million cycles, 6 to 7 ms) and the fluid (about 16 million, 6.4 ms)
+    already fit; the ray-marched scene refines as fast as the core allows.
 - **Wasm Demos: the mouse's gestures in a row under each demo** (the owner's pick of 2026-11-27,
   "Gesture row in the strip", after "the controls are not showing properly, mouse interactions
   like scroll to zoom, click left or right"). The gestures worked, checked with real mouse

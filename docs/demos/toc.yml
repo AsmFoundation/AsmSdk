@@ -2,7 +2,7 @@
 # built with AsmSdk (samples/WasmDemos), running in the page.
 - name: Overview
   href: index.md
-- name: "Life, 16 million cells"
+- name: "Life, 67 million cells"
   href: life.md
 - name: Ray-marched scene
   href: ray.md

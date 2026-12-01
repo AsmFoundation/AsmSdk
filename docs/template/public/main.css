@@ -582,7 +582,63 @@ body[data-layout="landing"] { overflow-x: clip; }
 .wasm-demo-gesture[data-mouse="wheel"]::after { --asm-mouse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -3 24 26'%3E%3Crect x='6.5' y='3' width='3' height='5' rx='1.5'/%3E%3C/svg%3E"); }
 .wasm-demo-gesture[data-mouse="move"]::after { --asm-mouse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -3 24 26'%3E%3Cpath d='M-3 11h2M17 11h2M8 -2v1.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .wasm-demo-help { margin: 0.5rem 0 0; font-size: 0.9rem; color: var(--bs-secondary-color); }
+/* demo.js wraps the canvas in a stage, so the first-use hint can sit over the frame. */
+.wasm-demo-stage { position: relative; }
+/* The first-use hint (the owner's request of 2026-12-01: "flash the interaction instructions on top
+   of the game before user interacts with the interface for the first time"): demo.js copies the
+   gesture row into it, each gesture's mouse with the part it uses flashing and a sentence (the
+   gesture's data-hint). A dark glass panel in the frame's middle reads over any frame in either
+   theme; it lets the pointer through (the first press or wheel turn on the frame dismisses it), and
+   fades when dismissed. Reduced motion: the parts stay lit and the panel goes at once. */
+/* Centred by inset 0 and auto margins round a box as small as its lines: placed at left 50%, an
+   absolute box may only take the half of the frame to its right, and its sentences wrapped. */
+.wasm-demo-hint {
+  position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: calc(100% - 2rem);
+  display: flex; flex-direction: column; gap: 0.6rem; padding: 0.9rem 1.25rem; border-radius: 8px;
+  background: rgb(14 18 20 / 0.8); color: #f2f5f4; font: 600 1rem "Archivo", system-ui, sans-serif;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.3); pointer-events: none; transition: opacity 0.35s ease;
+}
+.wasm-demo-hint .wasm-demo-gesture { white-space: normal; gap: 0.75rem; }
+/* The hint's mice are larger than the row's, so the flashing button or wheel is seen at a glance. */
+.wasm-demo-hint .wasm-demo-gesture::before, .wasm-demo-hint .wasm-demo-gesture::after { width: 28px; height: 32px; }
+.wasm-demo-hint .wasm-demo-gesture::after { background: #3eea8c; animation: wasm-demo-flash 1.1s ease-in-out infinite; }
+.wasm-demo-hint.wasm-demo-hint-gone { opacity: 0; }
+@keyframes wasm-demo-flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+/* A phone's frame is small: a smaller, tighter hint still fits it. */
+@media (max-width: 576px) {
+  .wasm-demo-hint { gap: 0.3rem; padding: 0.5rem 0.75rem; font-size: 0.78rem; }
+  .wasm-demo-hint .wasm-demo-gesture::before, .wasm-demo-hint .wasm-demo-gesture::after { width: 15px; height: 17px; }
+}
+/* Full screen (the owner's request of 2026-12-01, "a full screen button, esc to exit"): the whole demo
+   fills the screen, the frame as large as fits with its strip under it (about 9rem for the strip,
+   which wraps on a narrow screen), on the page's background; the help line is left out. */
+.wasm-demo:fullscreen {
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  margin: 0; padding: 1.25rem; box-sizing: border-box; overflow: auto; background: var(--bs-body-bg);
+}
+.wasm-demo:fullscreen > .wasm-demo-stage, .wasm-demo:fullscreen > .wasm-demo-bar { width: min(100%, calc((100vh - 9rem) * 16 / 9)); }
+.wasm-demo:fullscreen > .wasm-demo-help { display: none; }
+/* The overview's tabs (the owner's request of 2026-12-01: every demo with its controls, the particle
+   swarm first): a row of tabs on a rule, the chosen one joined to the page under it, with the accent
+   along its top; each panel holds a demo exactly as its own page has it, and a link to that page. */
+.wasm-demo-tabs { margin: 1rem 0 2rem; }
+.wasm-demo-tablist { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid var(--asm-paper-line); }
+.wasm-demo-tablist [role="tab"] {
+  font: 600 0.9rem "Archivo", system-ui, sans-serif; color: var(--bs-secondary-color); cursor: pointer;
+  background: transparent; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0;
+  padding: 0.45rem 0.9rem; margin-bottom: -1px;
+}
+.wasm-demo-tablist [role="tab"]:hover { color: var(--asm-heading); }
+.wasm-demo-tablist [role="tab"][aria-selected="true"] {
+  color: var(--asm-heading); background: var(--bs-body-bg); border-color: var(--asm-paper-line);
+  box-shadow: inset 0 3px 0 var(--asm-face);
+}
+.wasm-demo-tablist [role="tab"]:focus-visible { outline: 2px solid var(--asm-face); outline-offset: 2px; }
+.wasm-demo-tabs [role="tabpanel"] > .wasm-demo { margin-top: 0.9rem; }
+.wasm-demo-more { margin: 0.4rem 0 0; font-size: 0.9rem; }
 
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
+  .wasm-demo-hint .wasm-demo-gesture::after { animation: none; }
+  .wasm-demo-hint { transition: none; }
 }

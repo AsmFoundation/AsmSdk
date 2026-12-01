@@ -1,10 +1,10 @@
 // =============================================================================
-// life.wasm.s - the "Life, 16 million cells" Wasm Demo: Conway's Life on a
-// 4096 x 4096 board that wraps around at its edges (a torus), in WebAssembly
+// life.wasm.s - the "Life, 67 million cells" Wasm Demo: Conway's Life on an
+// 8192 x 8192 board that wraps around at its edges (a torus), in WebAssembly
 // written by hand, drawing itself into an RGBA frame.
 //
-// The board is 4096 rows of 512 bytes, one bit per cell: cell x of row y is
-// bit (x & 7) of byte y * 512 + x / 8, so a v128 load brings 128 neighbouring
+// The board is 8192 rows of 1,024 bytes, one bit per cell: cell x of row y is
+// bit (x & 7) of byte y * 1024 + x / 8, so a v128 load brings 128 neighbouring
 // cells of one row. A generation is computed 128 cells at a time without a
 // branch per cell, by bit-slicing: for each of the 128 lanes, the eight
 // neighbours are eight bit-vectors (the rows above and below, each shifted one
@@ -29,18 +29,18 @@
 //
 // Exports (demo.map): demo_init, demo_theme, demo_pointer, demo_wheel,
 // demo_command (1: a new random board, 2: clear it, 3: pause or resume) and
-// demo_frame, which returns the cells it stepped (16,777,216, or 0 when
+// demo_frame, which returns the cells it stepped (67,108,864, or 0 when
 // paused) for the page's cells-per-second figure.
 // =============================================================================
 
 BSS
 .p2align 4
-board_a:                // the board, or the next one: 4096 rows x 512 bytes
-    .skip 2097152
+board_a:                // the board, or the next one: 8192 rows x 1024 bytes
+    .skip 8388608
 ENDDATA board_a
 .p2align 4
 board_b:
-    .skip 2097152
+    .skip 8388608
 ENDDATA board_b
 .p2align 4
 frame:                  // RGBA, row by row: the largest frame demo_init accepts is 1280 x 720
@@ -127,22 +127,22 @@ LOCAL_FUNCTION step_board, (i32, i32) -> ()
     .local i32, i32, i32, i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128
     i32.const 0
     local.set 2
-    loop                    // each column of 128 cells: offsets 0, 16, ..., 496
+    loop                    // each column of 128 cells: offsets 0, 16, ..., 1008
         local.get 2
-        i32.const 496
+        i32.const 1008
         i32.add
-        i32.const 496
+        i32.const 1008
         i32.and
-        local.set 3         // the column to the west, wrapping to 496
+        local.set 3         // the column to the west, wrapping to 1008
         local.get 2
         i32.const 16
         i32.add
-        i32.const 496
+        i32.const 1008
         i32.and
         local.set 4         // the column to the east, wrapping to 0
 
         local.get 0
-        i32.const 2096640   // row 4095, the row above row 0
+        i32.const 8387584   // row 8191, the row above row 0
         i32.add
         local.set 6
         LIFE_ROW_SUMS
@@ -166,13 +166,13 @@ LOCAL_FUNCTION step_board, (i32, i32) -> ()
 
         i32.const 0
         local.set 5
-        loop                // each row y: the row below is (y + 1) & 4095
+        loop                // each row y: the row below is (y + 1) & 8191
             local.get 5
             i32.const 1
             i32.add
-            i32.const 4095
+            i32.const 8191
             i32.and
-            i32.const 9
+            i32.const 10
             i32.shl
             local.get 0
             i32.add
@@ -216,7 +216,7 @@ LOCAL_FUNCTION step_board, (i32, i32) -> ()
 
             local.get 1         // the address of the next generation's cells
             local.get 5
-            i32.const 9
+            i32.const 10
             i32.shl
             i32.add
             local.get 2
@@ -254,7 +254,7 @@ LOCAL_FUNCTION step_board, (i32, i32) -> ()
             i32.const 1
             i32.add
             local.tee 5
-            i32.const 4096
+            i32.const 8192
             i32.lt_u
             br_if 0
         end_loop
@@ -262,7 +262,7 @@ LOCAL_FUNCTION step_board, (i32, i32) -> ()
         i32.const 16
         i32.add
         local.tee 2
-        i32.const 512
+        i32.const 1024
         i32.lt_u
         br_if 0
     end_loop
@@ -305,7 +305,7 @@ ENDFUNCTION rng_next
 LOCAL_FUNCTION fill_soup, (i32) -> ()
     .local i32              // 1: the end of the board
     local.get 0
-    i32.const 2097152
+    i32.const 8388608
     i32.add
     local.set 1
     loop
@@ -437,16 +437,16 @@ LOCAL_FUNCTION pixels_per_cell, (i32) -> (f32)
 ENDFUNCTION pixels_per_cell
 
 // -----------------------------------------------------------------------------
-// wrap_cells(value) -> value modulo 4096, in [0, 4096): the board's coordinates
+// wrap_cells(value) -> value modulo 8192, in [0, 8192): the board's coordinates
 // wrap around, and the view's centre is kept inside one copy of it.
 // -----------------------------------------------------------------------------
 LOCAL_FUNCTION wrap_cells, (f32) -> (f32)
     local.get 0
     local.get 0
-    f32.const 4096.0
+    f32.const 8192.0
     f32.div
     f32.floor
-    f32.const 4096.0
+    f32.const 8192.0
     f32.mul
     f32.sub
 ENDFUNCTION wrap_cells
@@ -454,7 +454,7 @@ ENDFUNCTION wrap_cells
 // -----------------------------------------------------------------------------
 // render(): paints the view into the frame. The view's left edge in cells is
 // cx - (width / 2) / pixels_per_cell, kept as a fixed-point number with 8
-// fraction bits (cell x of a pixel = (fx >> 8) & 4095: the shift is
+// fraction bits (cell x of a pixel = (fx >> 8) & 8191: the shift is
 // arithmetic, so a negative coordinate wraps to the board's far side too).
 // Locals: 0 width, 1 height, 2 zoom, 3 fx0, 4 fy0, 5 the current board, 6 the
 // previous one, 7 pixel x, 8 pixel y, 9 the output address, 10 fx, 11 the
@@ -538,9 +538,9 @@ LOCAL_FUNCTION render, () -> ()
             i32.add
             i32.const 8
             i32.shr_s
-            i32.const 4095
+            i32.const 8191
             i32.and
-            i32.const 9
+            i32.const 10
             i32.shl
             local.tee 11
             local.get 6
@@ -563,7 +563,7 @@ LOCAL_FUNCTION render, () -> ()
                 local.get 10
                 i32.const 8
                 i32.shr_s
-                i32.const 4095
+                i32.const 8191
                 i32.and
                 local.tee 13
                 i32.const 3
@@ -679,7 +679,7 @@ LOCAL_FUNCTION render, () -> ()
             local.set 7
             loop                // each pixel
                 local.get 10
-                i32.const 4095
+                i32.const 8191
                 i32.and
                 local.set 13    // x
                 i32.const 0
@@ -692,9 +692,9 @@ LOCAL_FUNCTION render, () -> ()
                     local.get 17
                     local.get 16
                     i32.add
-                    i32.const 4095
+                    i32.const 8191
                     i32.and
-                    i32.const 9
+                    i32.const 10
                     i32.shl
                     i32.add
                     local.get 13
@@ -806,7 +806,7 @@ LOCAL_FUNCTION paint, (f32, f32) -> ()
             local.get 2
             local.get 4
             i32.add
-            i32.const 4095
+            i32.const 8191
             i32.and
             local.set 6
             ADDRESS state
@@ -814,9 +814,9 @@ LOCAL_FUNCTION paint, (f32, f32) -> ()
             local.get 3
             local.get 5
             i32.add
-            i32.const 4095
+            i32.const 8191
             i32.and
-            i32.const 9
+            i32.const 10
             i32.shl
             i32.add
             local.get 6
@@ -884,10 +884,10 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     i32.const 0
     i32.store 12            // zoom 0: one pixel per cell
     ADDRESS state
-    f32.const 2048.0
+    f32.const 4096.0
     f32.store 16
     ADDRESS state
-    f32.const 2048.0
+    f32.const 4096.0
     f32.store 20
     ADDRESS state
     i32.const 0
@@ -905,7 +905,7 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     CALL fill_soup
     ADDRESS board_b
     i32.const 0
-    i32.const 2097152
+    i32.const 8388608
     memory.fill 0
     i32.const 0
     CALL build_palette
@@ -1084,7 +1084,7 @@ FUNCTION demo_command, (i32) -> ()
     end_if
     ADDRESS board_a
     i32.const 0
-    i32.const 4194304       // both boards: they are next to each other
+    i32.const 16777216      // both boards: they are next to each other
     memory.fill 0
     ADDRESS state
     ADDRESS board_a
@@ -1126,7 +1126,7 @@ FUNCTION demo_frame, () -> (i32)
         ADDRESS state
         local.get 0
         i32.store 0
-        i32.const 16777216
+        i32.const 67108864
         local.set 1
     end_if
     CALL render
