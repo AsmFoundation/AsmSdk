@@ -8,6 +8,18 @@ packages. The format follows
 The toolchain packages carry their own version (`toolchain/versions.json`).
 Each SDK release names the one it was tested with.
 
+## [Unreleased]
+
+### Changed
+
+- **The repository's README** takes the AsmFoundation family's form, the layout of NumSharp's
+  and OptunaSharp's: the docs home page's byte A as its mark, the tagline with a second line,
+  badges, the .NET SDK as the compatibility target, "How a build works" drawn in the mark's
+  blocks, the features, the languages, the platforms, the Claude Mythos security review, the
+  Wasm Demos' cards, and a quick start from the templates followed by the three files they
+  stand for. Its drawings are in `docs/images/readme/`, each with a twin for GitHub's dark theme.
+  The packages' own READMEs are unchanged.
+
 ## [0.5.0] — 2026-12-01
 
 .NET projects take asm code the way they take any package. C#, F# and Visual Basic apps and
@@ -1671,6 +1683,7 @@ The first release.
     libraries.
   - It verifies the incremental builds.
 
+[Unreleased]: https://github.com/AsmFoundation/AsmSdk/compare/v0.5.0...HEAD
 [0.5.0]: https://github.com/AsmFoundation/AsmSdk/releases/tag/v0.5.0
 [0.4.0]: https://github.com/AsmFoundation/AsmSdk/releases/tag/v0.4.0
 [0.3.0]: https://github.com/AsmFoundation/AsmSdk/releases/tag/v0.3.0

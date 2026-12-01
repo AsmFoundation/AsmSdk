@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 232" width="800" height="232" role="img" aria-labelledby="title desc">
+  <title id="title">How a build works</title>
+  <desc id="desc">You write sources, include files, project and package references; dotnet build restores the toolchain from NuGet, assembles with NASM and llvm-mc, links with lld and llvm-ar, and writes the bindings; you get shared and static libraries, programs and WebAssembly modules, and NuGet packages; C#, F#, Visual Basic, C, C++, Python, Rust, Go, Zig and JavaScript use them.</desc>
+  <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" text-anchor="middle">
+    <text x="88" y="14" font-size="13" font-weight="600" fill="#1f2328">You write</text>
+    <rect x="0" y="26" width="176" height="44" rx="3" fill="#3eea8c"/>
+    <text x="88" y="45" font-size="12.5" font-weight="600" fill="#062f2e">*.asm · *.s · *.wasm.s</text>
+    <text x="88" y="61" font-size="11" fill="#062f2e">sources: x64, ARM64, Wasm</text>
+    <rect x="0" y="78" width="176" height="44" rx="3" fill="#3eea8c"/>
+    <text x="88" y="97" font-size="12.5" font-weight="600" fill="#062f2e">include/*.inc</text>
+    <text x="88" y="113" font-size="11" fill="#062f2e">public include files</text>
+    <rect x="0" y="130" width="176" height="44" rx="3" fill="#3eea8c"/>
+    <text x="88" y="149" font-size="12.5" font-weight="600" fill="#062f2e">ProjectReference</text>
+    <text x="88" y="165" font-size="11" fill="#062f2e">other asm projects</text>
+    <rect x="0" y="182" width="176" height="44" rx="3" fill="#3eea8c"/>
+    <text x="88" y="201" font-size="12.5" font-weight="600" fill="#062f2e">PackageReference</text>
+    <text x="88" y="217" font-size="11" fill="#062f2e">asm packages, by version</text>
+    <text x="297" y="14" font-size="13" font-weight="600" fill="#1f2328">dotnet build</text>
+    <rect x="202" y="26" width="190" height="44" rx="3" fill="#06706d"/>
+    <text x="297" y="45" font-size="12.5" font-weight="600" fill="#ffffff">Restore</text>
+    <text x="297" y="61" font-size="11" fill="#ffffff">the toolchain, from NuGet</text>
+    <rect x="202" y="78" width="190" height="44" rx="3" fill="#06706d"/>
+    <text x="297" y="97" font-size="12.5" font-weight="600" fill="#ffffff">Assemble</text>
+    <text x="297" y="113" font-size="11" fill="#ffffff">NASM 3.02 · llvm-mc 23.1.5</text>
+    <rect x="202" y="130" width="190" height="44" rx="3" fill="#06706d"/>
+    <text x="297" y="149" font-size="12.5" font-weight="600" fill="#ffffff">Link</text>
+    <text x="297" y="165" font-size="11" fill="#ffffff">lld 23.1.5 · llvm-ar</text>
+    <rect x="202" y="182" width="190" height="44" rx="3" fill="#06706d"/>
+    <text x="297" y="201" font-size="12.5" font-weight="600" fill="#ffffff">Bindings</text>
+    <text x="297" y="217" font-size="11" fill="#ffffff">C#, F# and a C header</text>
+    <text x="513" y="14" font-size="13" font-weight="600" fill="#1f2328">You get</text>
+    <rect x="418" y="26" width="190" height="44" rx="3" fill="#06706d"/>
+    <text x="513" y="45" font-size="12.5" font-weight="600" fill="#ffffff">hello.dll · .so · .dylib</text>
+    <text x="513" y="61" font-size="11" fill="#ffffff">shared libraries</text>
+    <rect x="418" y="78" width="190" height="44" rx="3" fill="#06706d"/>
+    <text x="513" y="97" font-size="12.5" font-weight="600" fill="#ffffff">hello.lib · libhello.a</text>
+    <text x="513" y="113" font-size="11" fill="#ffffff">static libraries</text>
+    <rect x="418" y="130" width="190" height="44" rx="3" fill="#06706d"/>
+    <text x="513" y="149" font-size="12.5" font-weight="600" fill="#ffffff">programs · hello.wasm</text>
+    <text x="513" y="165" font-size="11" fill="#ffffff">executables and modules</text>
+    <rect x="418" y="182" width="190" height="44" rx="3" fill="#06706d"/>
+    <text x="513" y="201" font-size="12.5" font-weight="600" fill="#ffffff">Hello.1.0.0.nupkg</text>
+    <text x="513" y="217" font-size="11" fill="#ffffff">dotnet pack</text>
+    <text x="717" y="14" font-size="13" font-weight="600" fill="#1f2328">Used by</text>
+    <rect x="634" y="26" width="166" height="44" rx="3" fill="#3eea8c"/>
+    <text x="717" y="45" font-size="12.5" font-weight="600" fill="#062f2e">C# · F# · Visual Basic</text>
+    <text x="717" y="61" font-size="11" fill="#062f2e">by project or by package</text>
+    <rect x="634" y="78" width="166" height="44" rx="3" fill="#3eea8c"/>
+    <text x="717" y="97" font-size="12.5" font-weight="600" fill="#062f2e">C · C++</text>
+    <text x="717" y="113" font-size="11" fill="#062f2e">the generated header</text>
+    <rect x="634" y="130" width="166" height="44" rx="3" fill="#3eea8c"/>
+    <text x="717" y="149" font-size="12.5" font-weight="600" fill="#062f2e">Python · Rust · Go · Zig</text>
+    <text x="717" y="165" font-size="11" fill="#062f2e">their C FFI</text>
+    <rect x="634" y="182" width="166" height="44" rx="3" fill="#3eea8c"/>
+    <text x="717" y="201" font-size="12.5" font-weight="600" fill="#062f2e">JavaScript</text>
+    <text x="717" y="217" font-size="11" fill="#062f2e">WebAssembly modules</text>
+    <polygon points="181,116 196,126 181,136" fill="#59636e"/>
+    <polygon points="397,116 412,126 397,136" fill="#59636e"/>
+    <polygon points="613,116 628,126 613,136" fill="#59636e"/>
+  </g>
+</svg>

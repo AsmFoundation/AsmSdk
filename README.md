@@ -1,122 +1,104 @@
-# AsmSdk
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/byte-a-dark.svg">
+    <img src="docs/images/readme/byte-a.svg" alt="AsmSdk" width="150" height="143">
+  </picture>
+</p>
 
-[![CI](https://github.com/AsmFoundation/AsmSdk/actions/workflows/ci.yml/badge.svg)](https://github.com/AsmFoundation/AsmSdk/actions/workflows/ci.yml)
-[![NuGet: AsmFoundation.Sdk](https://img.shields.io/nuget/v/AsmFoundation.Sdk.svg?label=AsmFoundation.Sdk)](https://www.nuget.org/packages/AsmFoundation.Sdk)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-asmfoundation.github.io%2FAsmSdk-06706d.svg)](https://asmfoundation.github.io/AsmSdk/)
+<h1 align="center">AsmSdk</h1>
 
-**Enterprise-grade project, dependency and build management for assembly, on MSBuild and
-NuGet.** This repo holds the MSBuild SDK behind `.asmproj`, the assembly project type that
-sits next to `.csproj`.
+<p align="center">
+  <strong>Enterprise-grade project, dependency and build management for assembly</strong><br>
+  Build x64, ARM64 and WebAssembly assembly with dotnet build, projects on MSBuild and NuGet
+</p>
 
-- It builds assembly into shared libraries, static libraries and programs for **Windows,
-  Linux and macOS, on x64 and ARM64**, and for **WebAssembly** (browser and WASI), with
-  `dotnet build`: ten runtime identifiers, from any build machine.
-- A C#, F# or Visual Basic project that references an `.asmproj` gets the binary of the
-  platform it is built or run for, chosen by .NET's own runtime identifier rules. C# and F#
-  call it through bindings the SDK writes from the library's `PROTO` and `STRUCT` lines, with
-  nothing declared by hand. C gets a header from the same lines.
-- It shares asm libraries as versioned NuGet packages.
-- Nothing needs to be installed: restore downloads a bundled toolchain (NASM 3.02, plus LLVM
-  23.1.5's `llvm-mc`, `lld` and `llvm-ar`) for the build machine, and the SDK writes the C
-  library stand-ins itself, so no sysroot or platform SDK is needed.
-- The project file reads like a `.csproj`: `RuntimeIdentifiers`, `TargetFramework`,
-  `OutputType`, `AssemblyName`, `DefineConstants`, `DebugSymbols`, `StartupObject`,
-  `ImplicitUsings` and `NoWarn` are .NET's own properties, and `Compile`, `None` and
-  `NativeLibrary` .NET's own items, with their .NET meaning.
+<p align="center">
+  <a href="https://github.com/AsmFoundation/AsmSdk/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AsmFoundation/AsmSdk/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://www.nuget.org/packages/AsmFoundation.Sdk"><img alt="NuGet: AsmFoundation.Sdk" src="https://img.shields.io/nuget/v/AsmFoundation.Sdk.svg?label=AsmFoundation.Sdk"></a>
+  <a href="https://asmfoundation.github.io/AsmSdk/"><img alt="Documentation" src="https://img.shields.io/badge/docs-asmfoundation.github.io%2FAsmSdk-06706d.svg"></a>
+  <a href="docs/guide/platforms.md"><img alt="Platforms: 10 runtime identifiers" src="https://img.shields.io/badge/platforms-10%20RIDs-0e7490.svg"></a>
+  <a href="docs/toolchain/index.md"><img alt="Toolchain: NASM 3.02, LLVM 23.1.5" src="https://img.shields.io/badge/toolchain-NASM%203.02%20%C2%B7%20LLVM%2023.1.5-0e7490.svg"></a>
+  <a href="#security-review-with-claude-mythos"><img alt="Security review: Claude Mythos" src="https://img.shields.io/badge/security%20review-Claude%20Mythos-D97757.svg?logo=claude&logoColor=white"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
+</p>
 
-```xml
-<Project Sdk="AsmFoundation.Sdk">
-  <PropertyGroup>
-    <AssemblyName>hello</AssemblyName>
-    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-arm64</RuntimeIdentifiers>
-  </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Hello.Static" Version="1.0.0" />   <!-- an asm package -->
-  </ItemGroup>
-</Project>
-```
+<p align="center">
+  AsmSdk turns assembly into shared libraries, static libraries, programs and WebAssembly modules<br>
+  for Windows, Linux and macOS on x64 and ARM64, with <code>dotnet build</code>. An <code>.asmproj</code> sits next to your<br>
+  <code>.csproj</code>, shares code as versioned NuGet packages, and brings its own assembler and linker.
+</p>
 
-Part of the [AsmFoundation](https://github.com/AsmFoundation). AsmSdk is a
-product of its own, not an internal tool of another project. It is for any
-assembly codebase that wants the project, dependency and build management
-the .NET world takes for granted:
+<p align="center">
+  The compatibility target is <strong>the .NET SDK</strong>. An <code>.asmproj</code> takes .NET's own properties, items and<br>
+  commands with their .NET meaning, and its tests mirror the .NET SDK's own kinds. When AsmSdk<br>
+  and the .NET SDK differ, the .NET SDK is the source of truth and AsmSdk aligns.
+</p>
 
-- solutions;
-- versioned packages with transitive restore;
-- reproducible toolchains;
-- CI on every OS.
+## What is AsmSdk?
 
-## Why
+An `.asmproj` is to assembly what a `.csproj` is to C#, and AsmSdk is the MSBuild SDK behind it,
+[`AsmFoundation.Sdk`](https://www.nuget.org/packages/AsmFoundation.Sdk) on NuGet. It is a product of
+its own, part of the [AsmFoundation](https://github.com/AsmFoundation), for any assembly codebase
+that wants the project, dependency and build management the .NET world takes for granted.
 
-Assembly projects usually live outside the .NET build: a Makefile per platform, a Docker
-toolchain image, and libraries copied around by hand. AsmSdk brings the parts the .NET world
-takes for granted to them:
+- **`dotnet build`** assembles and links it, for every platform it lists.
+- **`ProjectReference` and `PackageReference`** share code between projects, with the same version
+  resolution and transitive restore as any .NET project.
+- **`dotnet pack`** turns it into a versioned NuGet package that assembly and .NET projects both
+  consume.
+- **It sits in the same solution** as the C# that calls it: a C# project that references it gets
+  the library of the platform it runs on, and calls it through bindings the SDK writes.
+- **`dotnet run`** starts a program, **`dotnet new`** creates projects, **`dotnet test`** runs their
+  tests.
 
-- **One build command** for the whole solution, asm and C# together, every platform at once.
-- **Real dependency management:** an asm library is a NuGet package with a
-  version, so other asm projects consume it with `PackageReference`. Transitive
-  dependencies flow, and restore fetches them.
-- **No install step:** the toolchain is a NuGet package too, pinned by version
-  and verified by SHA-256 when it is built.
-- **Incremental builds** that are exact: a rebuild without changes starts no
-  tool, and editing an include file reassembles only the sources that can
-  include it.
+## How a build works
 
-## Quick start
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/build-dark.svg">
+    <img src="docs/images/readme/build.svg" alt="How a build works: you write sources, include files and references; dotnet build restores the toolchain, assembles, links and writes the bindings; you get libraries, programs, WebAssembly modules and NuGet packages, used from .NET, C, C++, Python, Rust, Go, Zig and JavaScript" width="800">
+  </picture>
+</p>
 
-1. `global.json` next to your solution:
+## Features
 
-   ```json
-   { "msbuild-sdks": { "AsmFoundation.Sdk": "0.5.0" } }
-   ```
+- **Ten platforms from any machine** - Windows, Linux (glibc and musl) and macOS on x64 and ARM64,
+  and WebAssembly for browsers and WASI: one `dotnet build` builds every one of them, on any build
+  machine.
+- **Nothing to install** - restore downloads the toolchain as a NuGet package (NASM 3.02, and LLVM
+  23.1.5's `llvm-mc`, `lld`, `llvm-ar` and `llvm-readobj`), pinned by version and SHA-256; the SDK
+  writes the C library stand-ins itself, so no sysroot or platform SDK is needed.
+- **.NET's own project model** - `RuntimeIdentifiers`, `TargetFramework` (`freestanding` or `libc`),
+  `OutputType`, `AssemblyName`, `DefineConstants`, `NoWarn`, `ImplicitUsings`, and the `Compile`,
+  `None` and `NativeLibrary` items, each with its .NET meaning.
+- **Generated bindings** - a `PROTO` line beside each `FUNCTION` gives C# and F# a typed API and C a
+  header, checked against every platform's binary; a package carries them, so its consumers need no
+  AsmSdk.
+- **Packages** - asm libraries are versioned NuGet packages with transitive restore, for asm and
+  .NET projects alike; a portable .NET build gets every platform's library in
+  `runtimes/<rid>/native/`.
+- **Programs** - `dotnet run` starts them on this machine, through WSL, Docker or wasmtime;
+  `dotnet publish` writes a folder per platform; `PackAsTool` makes a .NET tool.
+- **Plug and play** - `dotnet new asmnet` makes a C# app, its asm library and xunit tests; `asmlib`,
+  `asmexe`, `asmstatic`, `asmwasm` and `asmwasmapp` make one project each.
+- **Exact, reproducible builds** - a rebuild without changes starts no tool, an edited include file
+  reassembles only the sources that can include it, and Release builds are byte-identical in any
+  folder.
+- **IDEs** - Rider, Visual Studio and VS Code show an `.asmproj` like a `.csproj`; design-time builds
+  never assemble, and IntelliSense knows the generated bindings.
+- **Diagnostics with codes** - every SDK error has an `ASM` code and a reference entry, and NASM's
+  and llvm-mc's warnings carry codes that `NoWarn` and `-warnaserror:` take.
 
-2. `Hello/Hello.asmproj` (as above), with `.asm` files (NASM, the x64 code) and `.s` files
-   (GNU syntax, the ARM64 code) next to it. Every `*.asm` and `*.s` is a source and every
-   `*.inc` an include file, the way every `*.cs` is compiled in a `.csproj`. A qualifier
-   narrows a file to some platforms: `hello.linux.asm`, `hello.win-arm64.s`.
-3. `dotnet build`:
+## Languages
 
-   ```text
-   Hello -> bin/Debug/freestanding/win-x64/hello.dll
-   Hello -> bin/Debug/freestanding/linux-x64/libhello.so
-   Hello -> bin/Debug/freestanding/osx-arm64/libhello.dylib
-   …
-   ```
-
-In a `.slnx` solution, give the project the generic MSBuild project type:
-
-```xml
-<Project Path="Hello/Hello.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
-```
-
-A project can name the SDK version itself instead of `global.json`:
-`<Project Sdk="AsmFoundation.Sdk/0.5.0">`.
-
-The [getting started guide](https://asmfoundation.github.io/AsmSdk/guide/getting-started.html)
-builds a library, a program and a C# caller for eight platforms.
-
-**Plug and play.** `dotnet new install AsmFoundation.Templates`, then `dotnet new asmnet -n Demo`,
-creates a C# app, the asm library it calls (through the C# bindings the SDK writes from the
-library's `PROTO` lines) and xunit tests, which `dotnet build`, `run` and `test` take as they
-are. `asmlib`, `asmexe`, `asmstatic` and `asmwasm` create one project each, and `asmwasmapp` a
-.NET WebAssembly app with its library. A project that lists no `RuntimeIdentifiers` builds for
-the build machine's platform, with `ASM0013` when a pack or a portable publish would ship that
-one alone. `ImplicitUsings` puts `asmsdk.inc`, `default rel` and the Linux `.note.GNU-stack` in
-front of every source, and `dotnet sln add` writes the project type itself. `NoWarn`,
-`WarningsAsErrors` and `WarningsNotAsErrors` take NASM's warning names and the codes the SDK
-gives llvm-mc's warnings, as the command line's `-nowarn:` and `-warnaserror:` do, and Release
-builds are byte-identical in any folder.
-
-**Generated C# and F# bindings.** A `PROTO` line beside a `FUNCTION`
-(`PROTO int32_t hello_add(int32_t a, int32_t b)`), and `STRUCT` lines for the structs it takes,
-give every C# project that references the library, as a project or as its package, a namespace
-named after it: `Hello.Add.HelloAdd(40, 2)`, with nothing declared and no AsmFoundation.Sdk
-needed for a package. An F# project gets the same names in F#. The project file shapes them
-(`<AsmBindings Include="hello" Namespace="..." />`, instance or virtual classes), and
-`[AsmLibrary]` in C# code reshapes them and binds copies in the app's own classes. The same
-lines give C `hello.h`, with checks of every struct's layout, next to the library and in its
-package. See [Generated bindings](docs/guide/interop.md#generated-bindings).
+| Language | How it reaches an asm library | Example |
+|---|---|---|
+| **Assembly** | `.asmproj` projects that reference each other and ship as NuGet packages: NASM for x64, GNU syntax for ARM64, LLVM's for WebAssembly | [the samples](samples) |
+| **C#, F#, Visual Basic**<br>First-class support | a `ProjectReference` or `PackageReference` brings each platform's library; C# and F# call it through the bindings the SDK writes from `PROTO` lines, Visual Basic through `<DllImport>` | [Crc32C.Net](samples/Crc32C.Net) |
+| **C and C++** | the header the SDK writes, `<name>.h` | [C++](samples/callers/cpp) |
+| **Python** | `ctypes`, or `cffi` reading the same header; a wheel that carries the library | [Python](samples/callers/python) |
+| **Rust, Go, Zig** | their C FFI over the same libraries | [Rust](samples/callers/rust), [Go](samples/callers/go), [Zig](samples/callers/zig) |
+| **JavaScript** | WebAssembly modules, in browsers, Node, Deno and Bun | [the Wasm Demos](https://asmfoundation.github.io/AsmSdk/demos/) |
 
 ## What it builds
 
@@ -129,143 +111,109 @@ package. See [Generated bindings](docs/guide/interop.md#generated-bindings).
 | `browser-wasm` | `<name>.wasm` + `<name>.a` | `<name>.a` | none | none: `freestanding` |
 | `wasi-wasm` | `<name>.wasm` + `<name>.a` | `<name>.a` | `<name>.wasm`, a WASI command | none: `freestanding` |
 
-**WebAssembly** is LLVM's WebAssembly assembly in `.s` files qualified for it (`name.wasm.s`).
-A library is a module, `<name>.wasm`, plus the archive `<name>.a`, which a .NET WebAssembly
-app (Blazor, WASI) links into its runtime. A `wasi-wasm` program is a WASI command that
-`dotnet run` starts in wasmtime. See [WebAssembly](docs/guide/webassembly.md).
+x64 code is NASM (`.asm`), ARM64 code GNU syntax (`.s`), and WebAssembly code LLVM's WebAssembly
+assembly (`.wasm.s`). One x64 source serves every OS through `asmsdk.inc`, whose `FUNCTION` macro
+exports a function the way each object format does.
 
-`OutputType` picks the kind: `Library` (the default), `StaticLibrary`, `Exe`, or `Objects`
-for object files another project links. Outputs go to `bin/<Configuration>/<tfm>/<rid>/`.
+## Security review with Claude Mythos
 
-A program (`Exe`) gets the asm shared libraries it links next to it, and the run path to find
-them there. `dotnet run` starts it on this machine, through WSL or in Docker. `dotnet publish`
-writes one folder per RID. A .NET app or another program can reference it, or its package, and
-gets it with its libraries. `<PackAsTool>true</PackAsTool>` packs it as a .NET tool for
-`dotnet tool install`. See [Programs](https://asmfoundation.github.io/AsmSdk/guide/programs.html).
+AsmSdk uses [Claude Mythos](https://www.anthropic.com/claude/mythos), Anthropic's model for cyber
+defense, through Anthropic's
+[Cyber Verification Program](https://support.claude.com/en/articles/14604842-cyber-verification-program),
+to find vulnerabilities in its code and harden it against them.
 
-- **The platform layer:** `asmsdk.inc` (NASM) names each OS's argument registers (`ARG1`..),
-  shadow space and PLT, and its `FUNCTION` macro exports a function the way each object format
-  does; `asmsdk-gnu.inc` does the same for ARM64. The SDK defines `WINDOWS`, `LINUX`, `MACOS`,
-  `MUSL`, `X64` and `ARM64`.
-- **The target framework** says what the code links against, the way `net10.0` says which .NET
-  a program runs on:
-  - **`freestanding`** (the default): no C library. Linux system calls, kernel32 on Windows.
-  - **`libc`:** the platform's C library, through stand-ins the SDK writes from its symbol
-    lists: a stub `libc.so.6` (or musl's), `libSystem.tbd`, the UCRT import library.
-  - **`<TargetFrameworks>freestanding;libc</TargetFrameworks>`** builds both, like a
-    multi-targeted `.csproj`. A `libc` project may reference `freestanding` code; the reverse
-    fails at restore (`NU1201`, `NU1202`).
-- **The image checks:** after each Windows and macOS link, the SDK rejects load-time fixups
-  that those linkers accept but the loaders cannot apply (`ASM0080`, `ASM0081`).
+## Wasm Demos
 
-Every property, item and error is described in [docs/asmproj.md](docs/asmproj.md), and
-the guides are on the [documentation site](https://asmfoundation.github.io/AsmSdk/). AI
-tools can read the whole site as Markdown: start at
-[llms.txt](https://asmfoundation.github.io/AsmSdk/llms.txt), or take
-[llms-full.txt](https://asmfoundation.github.io/AsmSdk/llms-full.txt) in one piece.
+Six programs written by hand in WebAssembly assembly, built with AsmSdk, running in the page:
+[try them](https://asmfoundation.github.io/AsmSdk/demos/).
 
-## Sharing code
+<p align="center">
+  <a href="https://asmfoundation.github.io/AsmSdk/demos/life.html"><img src="docs/images/cards/life.jpg" alt="Life, 16 million cells" width="262"></a>
+  <a href="https://asmfoundation.github.io/AsmSdk/demos/ray.html"><img src="docs/images/cards/ray.jpg" alt="Ray-marched scene" width="262"></a>
+  <a href="https://asmfoundation.github.io/AsmSdk/demos/swarm.html"><img src="docs/images/cards/swarm.jpg" alt="Particle swarm" width="262"></a>
+  <br>
+  <a href="https://asmfoundation.github.io/AsmSdk/demos/galaxy.html"><img src="docs/images/cards/galaxy.jpg" alt="Galaxy collision" width="262"></a>
+  <a href="https://asmfoundation.github.io/AsmSdk/demos/cloth.html"><img src="docs/images/cards/cloth.jpg" alt="Cloth you can tear" width="262"></a>
+  <a href="https://asmfoundation.github.io/AsmSdk/demos/fluid.html"><img src="docs/images/cards/fluid.jpg" alt="Fluid you stir" width="262"></a>
+</p>
 
-| From → to | Mechanism | Effect |
-|---|---|---|
-| `.asmproj` → `.asmproj` | `ProjectReference` | adds the other project's `include/` folder and links its library, built for the same RID |
-| `.csproj` → `.asmproj` | `ProjectReference` | a portable build gets every RID's library in `runtimes/<rid>/native/`, listed in `deps.json`; a RID-specific build gets the best match beside the program. No assembly reference |
-| package → `.asmproj` | `PackageReference` | the package's generated `build/<id>.props` adds its `include/` and the library of the project's RID |
-| package → `.csproj` | `PackageReference` | NuGet copies the `runtimes/<rid>/native/` libraries, as for any native package |
+## Quick start
 
-`dotnet pack` on an `.asmproj` builds every RID and writes one package:
+The templates make a whole solution: a C# app, the asm library it calls (x64 and ARM64) and xunit
+tests.
 
-| Path | Contents |
-|---|---|
-| `include/` | public include files, and `<name>.h`, the C header the SDK writes from the `PROTO` and `STRUCT` lines |
-| `src/` | the sources, with `AsmPackSources=true` |
-| `lib/<framework>/_._` | an empty marker per target framework, so NuGet knows which projects may use the package |
-| `native/<rid>/<tfm>/` | the static library, a Windows DLL's import library, and a WebAssembly library's module and archive |
-| `runtimes/<rid>/native/` | the shared library (`nativeassets/<framework>/` when the project targets both frameworks) |
-| `build/<framework>/` and `buildTransitive/<framework>/` | the generated props, per target framework |
-| `contentFiles/cs/net7.0/AsmBindings/`, `contentFiles/fs/net7.0/AsmBindings/`, `build/bindings/` | the bindings: the C# and F# baselines each C# or F# consumer compiles, and the API file and generator for `[AsmLibrary]` |
+```sh
+dotnet new install AsmFoundation.Templates
+dotnet new asmnet -n Demo
+cd Demo
+dotnet test
+dotnet run --project Demo.App
+```
 
-`<tfm>` is `freestanding` or `libc`, and `<framework>` the NuGet framework behind it
-(`netstandard1.0` or `netstandard2.0`).
+### How it works
 
-## Samples
+`global.json`, next to your solution:
 
-[`samples/`](samples) covers every case, and [`tests/AsmSdk.Tests`](tests/AsmSdk.Tests)
-builds and checks it on every CI run:
+```json
+{ "msbuild-sdks": { "AsmFoundation.Sdk": "0.5.0" } }
+```
 
-| Sample | Shows |
-|---|---|
-| `Crc32C` | CRC-32C as a freestanding shared library for the eight native RIDs and a module for the two WebAssembly ones: one x64 source for every OS through `asmsdk.inc`, an ARM64 source, a WebAssembly source, exports file, `PROTO` lines, run-time CPU dispatch, a 3-way kernel (SSE4.2 + PCLMULQDQ, CRC32 + PMULL) |
-| `Crc32C.Net`, `Crc32C.Tests`, `Crc32C.Bench` | its C# API, xunit tests and BenchmarkDotNet benchmark (the hand-written import against the generated binding), which run on every platform |
-| `Crc32C.Browser` | a .NET WebAssembly app that links the library's archive and hashes a file in the browser |
-| `WasmDemos` | the docs site's [Wasm Demos](https://asmfoundation.github.io/AsmSdk/demos/): hand-written WebAssembly, each kernel checked against a reference |
-| `consumers/Crc32C.App` | a .NET program using the library through two NuGet packages, by version |
-| `callers/` | the library from C++, Python (a package whose wheel carries it), Rust, Go and Zig, through the header the SDK writes from its `PROTO` lines |
-| `WordCount` | `wc` on glibc: libc calls through the PLT, `AsmLibcSymbol`, SSE2 counting |
-| `HexDump` | `xxd` with no libc: raw system calls, a static executable of about 4 KB, and the same program as a WASI command |
-| `Hello.Library` | shared library built for both target frameworks (`TargetFrameworks=freestanding;libc`), with `%ifdef LIBC` |
-| `Hello.Static` | static library with public includes, packed as a NuGet package |
-| `Hello.App` | freestanding executable linking `Hello.Static` through a ProjectReference |
-| `Hello.Libc` | `main()` program calling `printf` on glibc |
-| `Hello.LibcLibrary` | shared library calling `strlen` through its PLT |
-| `consumers/Hello.Consumer` | consumes the `Hello.Static` package by version |
-| `Hello.Net` | C# program P/Invoking both shared libraries |
+`Hello/Hello.asmproj` and `Hello/hello.asm`:
 
-Crc32C (with its C#, browser and NuGet projects, and its callers in five other languages),
-WordCount and HexDump are walked through in the documentation's
-[Examples](https://asmfoundation.github.io/AsmSdk/examples/index.html).
-WordCount, HexDump's native build and the `Hello.*` samples are Linux x64 code (system calls,
-glibc).
+```xml
+<Project Sdk="AsmFoundation.Sdk">
+  <PropertyGroup>
+    <AssemblyName>hello</AssemblyName>
+    <RuntimeIdentifiers>win-x64;linux-x64;osx-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+</Project>
+```
 
-## How it works
+```nasm
+PROTO int32_t hello_add(int32_t a, int32_t b)
+FUNCTION hello_add, 2
+    lea     eax, [ARG1 + ARG2]  ; rcx + rdx on Windows, rdi + rsi elsewhere
+    RETURN
+ENDFUNCTION
+```
 
-- **The base:** `AsmFoundation.Sdk` rides on `Microsoft.NET.Sdk`, as Microsoft's
-  NoTargets SDK does. Restore, references, versioning, pack and solution builds
-  are the standard ones.
-- **What it replaces:** compilation (`CoreCompile` becomes assemble + link, once per RID),
-  and the few managed steps that make no sense for native code (no assembly, no apphost, no
-  assembly reference added to a referencing `.csproj`).
-- **.NET consumers:** every `.asmproj` carries an implicit `PackageReference` to the SDK's own
-  package, whose `buildTransitive` targets reach referencing .NET projects and wire the native
-  libraries in by RID. Packing removes that dependency again.
-- **Bindings:** the SDK reads a library's `PROTO` and `STRUCT` lines into its API file
-  (`<name>.api.json`), checked against the functions on every RID, and writes the C header
-  from it. A referencing C# project gets the C# bindings as source the SDK writes, or from the
-  bindings generator when its code names `[AsmLibrary]`, and an F# project the F# baseline; a
-  package carries them all, so its consumers need no AsmFoundation.Sdk.
-- **Restore:** a `PackageDownload` fetches `AsmFoundation.Toolchain.<host-rid>`.
-- **The toolchain packages** are built by
-  [`toolchain/fetch.cs`](toolchain/fetch.cs) from pins in
-  [`toolchain/versions.json`](toolchain/versions.json), for five build machines (`win-x64`,
-  `win-arm64`, `linux-x64`, `linux-arm64`, `osx-arm64`):
-  - the official NASM binary on Windows (under x64 emulation on Windows on Arm);
-  - NASM built from the official source on Linux (statically) and on macOS;
-  - the official LLVM release's `llvm-mc`, `lld`, `llvm-ar` and `llvm-readobj`.
+```sh
+dotnet build Hello
+```
+
+```text
+Hello -> Hello/bin/Debug/freestanding/win-x64/hello.dll
+Hello -> Hello/bin/Debug/freestanding/linux-x64/libhello.so
+Hello -> Hello/bin/Debug/freestanding/osx-x64/libhello.dylib
+```
+
+A C# app that references it calls the binding the SDK writes from the `PROTO` line:
+
+```xml
+<ProjectReference Include="../Hello/Hello.asmproj" />
+```
+
+```csharp
+Console.WriteLine(Hello.Hello.HelloAdd(40, 2));   // 42
+```
+
+The [getting started guide](https://asmfoundation.github.io/AsmSdk/guide/getting-started.html)
+builds a library, a program and a C# caller for eight platforms.
 
 ## Limits
 
-- **x64 code is NASM, ARM64 code GNU syntax, WebAssembly code LLVM's WebAssembly assembly.**
-  One x64 file serves every OS through `asmsdk.inc`; ARM64 shares one calling convention
-  across the three OSes.
-- **WebAssembly is `freestanding`,** and its sources take no `STRUCT` lines yet (an error).
-- **libc programs need glibc 2.34+ on glibc Linux.** That is when the `pthread_*` and `dl*`
+- **x64 code is NASM, ARM64 code GNU syntax, WebAssembly code LLVM's WebAssembly assembly.** One x64
+  file serves every OS through `asmsdk.inc`; ARM64 shares one calling convention across the three
+  OSes.
+- **WebAssembly is `freestanding`,** and its sources take no `STRUCT` lines.
+- **libc programs need glibc 2.34+** on glibc Linux: that is when the `pthread_*` and `dl*`
   functions moved into `libc.so.6`.
-- **macOS has no freestanding programs** (Apple supports no static executables): a macOS
-  program is `libc` (`ASM0015`). Freestanding libraries are fine.
-- **Build machines without a toolchain package** (Intel Macs, Alpine) use
-  `AsmToolchain=System` with their own `nasm`, `llvm` and `lld` (`ASM0006`).
-- **Linking against a static glibc** needs a real sysroot. Use
-  `AsmToolchain=System` on Linux for that.
-- **Each machine runs its own platform's outputs,** plus the x64 ones under emulation on
-  Windows on Arm and Apple silicon. Linux outputs built elsewhere run in WSL or a container.
-
-## IDEs
-
-Rider, Visual Studio and VS Code show an `.asmproj` like a `.csproj`: its `.asm` and `.s`
-sources (`Compile`), `.inc` files and every other file of the folder (`None`). Opening a
-solution never assembles or links: design-time builds skip the tools. A C# project's
-IntelliSense knows the generated bindings of its asm references from their first build on,
-and a package's from its restore. See [IDEs](https://asmfoundation.github.io/AsmSdk/guide/ides.html).
+- **macOS has no freestanding programs** (Apple supports no static executables): a macOS program is
+  `libc` (`ASM0015`). Freestanding libraries are fine.
+- **Build machines without a toolchain package** (Intel Macs, Alpine) use `AsmToolchain=System` with
+  their own `nasm`, `llvm` and `lld` (`ASM0006`).
+- **Each machine runs its own platform's outputs,** plus the x64 ones under emulation on Windows on
+  Arm and Apple silicon; Linux outputs built elsewhere run in WSL or a container.
 
 ## Development
 
@@ -280,38 +228,78 @@ dotnet run tests/qa/delivery-matrix.cs                                          
 ```
 
 The test projects mirror the .NET SDK's own: in-process tests of the tasks and the bindings
-generator, and end-to-end kinds (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`,
-`Pack/`) whose tests each build their own copy of a project, in parallel. CI builds the
-toolchain on each of the five build machines, then runs the three projects on each: Windows x64
-and Arm, Linux x64 and ARM64, and Apple silicon, so every platform's outputs run natively
-somewhere. Releases are tags: `vX.Y.Z` publishes to nuget.org through trusted publishing
+generator, and end-to-end kinds (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`, `Pack/`)
+whose tests each build their own copy of a project, in parallel. CI builds the toolchain on each of
+the five build machines, then runs the three projects on each: Windows x64 and Arm, Linux x64 and
+ARM64, and Apple silicon, so every platform's outputs run natively somewhere. Releases are tags:
+`vX.Y.Z` publishes to nuget.org through trusted publishing
 ([release.yml](.github/workflows/release.yml)).
 
-Known bugs that are not fixed yet are tests too: each asserts the right behavior, fails, and
-carries `[OpenBugs]` in an `OpenBugs.<Area>.cs` file of its kind's folder (`OpenBugs.cs` for a
-bug of no single area). CI leaves them out with `--filter-not-trait "Category=OpenBugs"`, and
-`--filter-trait "Category=OpenBugs"` runs only them. A run with neither filter includes them
-and shows their failures. A fix removes the attribute, and the test stays as a regression test.
+Known bugs that are not fixed yet are tests too: each asserts the right behavior, fails, and carries
+`[OpenBugs]` in an `OpenBugs.<Area>.cs` file of its kind's folder. CI leaves them out with
+`--filter-not-trait "Category=OpenBugs"`, and `--filter-trait "Category=OpenBugs"` runs only them. A
+fix removes the attribute, and the test stays as a regression test.
 
-[`tests/scenarios`](tests/scenarios) holds whole small repositories, one per folder: a
-`.slnx` with `.csproj` and `.asmproj` projects, and a `scenario.json` that lists the commands to
-run on it (`dotnet build`, `run`, `test`, `publish`, `pack`, `tool install`, the programs they
-produce) and what each must print and leave. `ScenarioTests` runs each scenario as one test,
-named by its commands, so adding a scenario needs no C#. Our other projects' packages come
-from nuget.org at pinned versions (NumSharp, OptunaSharp, KvAsm.Client). See
+[`tests/scenarios`](tests/scenarios) holds whole small repositories, one per folder: a `.slnx` with
+`.csproj` and `.asmproj` projects, and a `scenario.json` that lists the commands to run on it
+(`dotnet build`, `run`, `test`, `publish`, `pack`, `tool install`, the programs they produce) and
+what each must print and leave. One scenario runs alone with
+`dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj --filter-trait "Scenario=<Name>"`. See
 [Scenario tests](https://asmfoundation.github.io/AsmSdk/ecosystem/scenarios.html).
-One scenario runs alone with
-`dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj --filter-trait "Scenario=<Name>"`.
 
-[`tests/qa/delivery-matrix.cs`](tests/qa/delivery-matrix.cs) is the delivery QA for .NET
-consumers, run by hand before a release rather than in CI, because its Linux cases need
-Docker (and QEMU for ARM64). It builds and publishes every way a .NET project gets an asm
-library, for every RID and `BinariesCopyPath` layout. Then it checks each output's files,
-their object format and `deps.json`, and runs the programs where the machine can. Its report
-is `artifacts/qa/delivery/results.md`.
+[`tests/qa/delivery-matrix.cs`](tests/qa/delivery-matrix.cs) is the delivery QA for .NET consumers,
+run by hand before a release rather than in CI, because its Linux cases need Docker (and QEMU for
+ARM64). It builds and publishes every way a .NET project gets an asm library, for every RID and
+`BinariesCopyPath` layout, checks each output's files, object format and `deps.json`, and runs the
+programs where the machine can.
+
+## Documentation
+
+The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.github.io/AsmSdk/):
+
+- **Start here** -
+  [What is AsmSdk](https://asmfoundation.github.io/AsmSdk/guide/index.html) ·
+  [Getting started](https://asmfoundation.github.io/AsmSdk/guide/getting-started.html) ·
+  [The `.asmproj` reference](docs/asmproj.md)
+- **Guides** -
+  [Projects](https://asmfoundation.github.io/AsmSdk/guide/projects.html) ·
+  [Platforms](https://asmfoundation.github.io/AsmSdk/guide/platforms.html) ·
+  [Writing NASM](https://asmfoundation.github.io/AsmSdk/guide/writing-nasm.html) ·
+  [WebAssembly](https://asmfoundation.github.io/AsmSdk/guide/webassembly.html) ·
+  [Runtimes and linking](https://asmfoundation.github.io/AsmSdk/guide/runtimes-and-linking.html) ·
+  [References and packages](https://asmfoundation.github.io/AsmSdk/guide/references-and-packages.html) ·
+  [Programs](https://asmfoundation.github.io/AsmSdk/guide/programs.html) ·
+  [The dotnet CLI](https://asmfoundation.github.io/AsmSdk/guide/dotnet-cli.html) ·
+  [Calling assembly from .NET, Python and C](https://asmfoundation.github.io/AsmSdk/guide/interop.html) ·
+  [.NET languages and package chains](https://asmfoundation.github.io/AsmSdk/guide/dotnet-languages-and-chains.html) ·
+  [IDEs](https://asmfoundation.github.io/AsmSdk/guide/ides.html) ·
+  [CI and releases](https://asmfoundation.github.io/AsmSdk/guide/ci-and-release.html) ·
+  [Extending the build](https://asmfoundation.github.io/AsmSdk/guide/extending.html) ·
+  [Troubleshooting](https://asmfoundation.github.io/AsmSdk/guide/troubleshooting.html)
+- **Examples** -
+  [Crc32C](https://asmfoundation.github.io/AsmSdk/examples/crc32c.html) ·
+  [Shipping to .NET through NuGet](https://asmfoundation.github.io/AsmSdk/examples/nuget-for-dotnet.html) ·
+  [Testing and measuring from C#](https://asmfoundation.github.io/AsmSdk/examples/testing-and-benchmarks.html) ·
+  [Crc32C from C++, Python, Rust, Go and Zig](https://asmfoundation.github.io/AsmSdk/examples/callers.html) ·
+  [WordCount](https://asmfoundation.github.io/AsmSdk/examples/wordcount.html) ·
+  [HexDump](https://asmfoundation.github.io/AsmSdk/examples/hexdump.html) ·
+  [the Wasm Demos](https://asmfoundation.github.io/AsmSdk/demos/)
+- **For AI tools** -
+  [llms.txt](https://asmfoundation.github.io/AsmSdk/llms.txt) ·
+  [llms-full.txt](https://asmfoundation.github.io/AsmSdk/llms-full.txt) ·
+  [the asmsdk plugin for Claude Code](https://asmfoundation.github.io/AsmSdk/ecosystem/claude-code.html)
 
 ## License
 
-[Apache-2.0](LICENSE). The toolchain packages also contain NASM (BSD-2-Clause)
-and LLVM tools (Apache-2.0 WITH LLVM-exception); see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Apache-2.0](LICENSE). The toolchain packages also contain NASM (BSD-2-Clause) and LLVM's tools
+(Apache-2.0 WITH LLVM-exception); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Related AsmFoundation projects
+
+- [HttpAsm](https://github.com/AsmFoundation/HttpAsm) - an HTTP and networking library in assembly,
+  built with AsmSdk
+- [KvAsm](https://github.com/AsmFoundation/KvAsm) - a gRPC key-value server in assembly
+- [GrpcAsm](https://github.com/AsmFoundation/GrpcAsm) - a gRPC server and client in assembly
+- [AsmClaudeMarketplace](https://github.com/AsmFoundation/AsmClaudeMarketplace) - the asmsdk
+  plugin, which teaches Claude Code the SDK
+- [AsmFoundation](https://asmfoundation.github.io) - Free Open Source Assembly Software
