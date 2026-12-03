@@ -239,7 +239,7 @@
     The caller removes its own global RuntimeIdentifier first: a lone RuntimeIdentifier counts
     as the declared list, and the caller's must not be mistaken for it.
     (It replaced GetAsmRuntimeIdentifiers, which returned the RID list alone; that target had no
-    caller left after 13296a9 and was removed in the round of 2026-11-27, with no alias.)
+    caller left after 1f26e85 and was removed in the round of 2026-11-27, with no alias.)
   -->
   <Target Name="GetAsmConsumerInfo" Returns="@(_AsmConsumerInfo)">
     <ItemGroup>

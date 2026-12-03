@@ -1142,7 +1142,7 @@ public sealed class WebAssemblyTests(SdkUnderTest sdk)
     /// targets write the baseline from it (the app's reference is built for the app's RID), and
     /// Wasmapi.Add.AddInts (the namespace named after the library, the class after add.wasm.s)
     /// links into dotnet.native.wasm with the archive. Before WebAssembly RIDs wrote API files,
-    /// such an app got no bindings (3e9a958).
+    /// such an app got no bindings (e03b6c3).
     /// </summary>
     [Fact]
     public void A_browser_wasm_dotnet_app_calls_the_generated_bindings()

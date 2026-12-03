@@ -17,7 +17,7 @@ namespace AsmSdk.Tests.Publish;
 /// <para>
 /// A regression test since 2026-11-28. Before, it was OpenBugs OB-1 of the catalog plan
 /// <c>asmsdk/plans/dotnet-integration.md</c>: found 2026-11-26 (mirrored tests, Publish kind) and
-/// filed 2026-11-28, when the target succeeded with no items (main a6af505). The fix, 9f328d7, asks
+/// filed 2026-11-28, when the target succeeded with no items (main a73f00b). The fix, 3dc9096, asks
 /// every inner build for its own group and lists each item under its RID's folder.
 /// </para>
 /// <para>

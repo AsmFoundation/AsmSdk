@@ -4,7 +4,7 @@
 // platform, in build and publish, in every BinariesCopyPath layout, by building, inspecting
 // and RUNNING the result. A .NET 10 file-based app, like toolchain/fetch.cs. It is the C# port
 // of the script that proved AsmSdk 0.3.0 before its release (84/84 on 2026-11-20, which found
-// the private-reference bug fixed in ccbef3b).
+// the private-reference bug fixed in f3dd1ec).
 //
 // Usage (from the repository root):
 //   dotnet run tests/qa/delivery-matrix.cs -- [--only TEXT] [--list] [--no-prepare]

@@ -612,7 +612,7 @@ Migration from 0.4.0. Most projects build unchanged; these change:
 
 - **The target `GetAsmRuntimeIdentifiers`**, which returned an asm project's declared RIDs to
   the consumer targets: `GetAsmConsumerInfo` has carried the same list (its
-  `RuntimeIdentifiers` metadata) since 13296a9, and nothing called the old target. A project of
+  `RuntimeIdentifiers` metadata) since 1f26e85, and nothing called the old target. A project of
   your own that called it asks `GetAsmConsumerInfo` instead (no alias: the owner's rule of no
   backward compatibility).
 

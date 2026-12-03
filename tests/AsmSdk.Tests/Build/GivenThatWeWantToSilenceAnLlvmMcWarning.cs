@@ -17,12 +17,12 @@ namespace AsmSdk.Tests.Build;
 /// <para>
 /// A regression test since 2026-11-28. Before, it was OpenBugs OB-2 of the catalog plan
 /// <c>asmsdk/plans/dotnet-integration.md</c>: found 2026-11-26 (dotnet CLI coverage round) and
-/// filed 2026-11-28. Then (main a6af505) the SDK ran llvm-mc through <c>Exec</c>, and MSBuild 18
+/// filed 2026-11-28. Then (main a73f00b) the SDK ran llvm-mc through <c>Exec</c>, and MSBuild 18
 /// (SDK 10.0.101 and 11.0.100) gave such a code-less "file:line:col: warning:" line a code of its
 /// own, "G" and eight hex digits, that differed from build to build ("add.s(10,14): warning
 /// G3F9627EA: ..." in one build, another G-code in the next; a bare <c>Exec</c> that echoed the
 /// line gave six codes in six builds, most likely from .NET's per-process string hashing). The
-/// fix, 3b2829e, logs llvm-mc's messages with AsmLogLlvmMcMessages, which calls this warning
+/// fix, f7e895c, logs llvm-mc's messages with AsmLogLlvmMcMessages, which calls this warning
 /// <c>mc-fill-size-truncated</c>.
 /// </para>
 /// <para>

@@ -55,7 +55,7 @@ public sealed partial class GivenThatWeHaveOpenBugs
     /// The file rule, row by row: the general file and an area file count; a test class named
     /// like any other, a helper whose name merely starts with OpenBugs, another extension, a
     /// different case and an empty area do not. The rows of the first five came from the parallel
-    /// Phase 0 of 2026-11-28 (commit 5ee6ded).
+    /// Phase 0 of 2026-11-28 (commit d269c3e).
     /// </summary>
     /// <param name="path">A test source's path.</param>
     /// <param name="expected">Whether it is an OpenBugs file.</param>

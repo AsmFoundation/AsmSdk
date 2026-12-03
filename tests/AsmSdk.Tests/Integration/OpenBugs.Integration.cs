@@ -24,7 +24,7 @@ namespace AsmSdk.Tests.Integration;
 /// Reproduction: an asm project; an F# (or VB) library with
 /// <c>&lt;ProjectReference Include="../Asm/Asm.asmproj" PrivateAssets="all" /&gt;</c> and a
 /// <c>DllImport</c> of its export; a C# app with a ProjectReference to the library, built and run.
-/// Expected: the app runs, as it does over a C# wrapper. Actual (2026-11-28, a6af505 + this
+/// Expected: the app runs, as it does over a C# wrapper. Actual (2026-11-28, a73f00b + this
 /// branch): <c>DllNotFoundException: Unable to load DLL 'chainadd'</c>, with the files present
 /// under <c>runtimes/</c>.
 /// </para>
@@ -63,7 +63,7 @@ public sealed class GivenThatWeWantAPrivateAsmReferenceInAnFSharpOrVisualBasicWr
 /// Found: 2026-11-28 (dotnet-integration plan, phase 3, measurement M5). Ledger: OB-5 in the
 /// catalog plan <c>asmsdk/plans/dotnet-integration.md</c>. Whether a package wrapper's choice
 /// should reach its users, or the guide should say it stops at the package, is the owner's call
-/// (OB-1 was such a call too, and the owner's answer was the fix 9f328d7). The app still runs
+/// (OB-1 was such a call too, and the owner's answer was the fix 3dc9096). The app still runs
 /// from the default layout.
 /// </para>
 /// <para>
@@ -71,7 +71,7 @@ public sealed class GivenThatWeWantAPrivateAsmReferenceInAnFSharpOrVisualBasicWr
 /// <c>&lt;PackageReference Include="Chain.Asm" Version="…" BinariesCopyPath="native/{rid}" /&gt;</c>,
 /// packed; a C# app that takes the library by version, built.
 /// Expected: the app's output has each RID's library in <c>native/&lt;rid&gt;/</c>, as an app
-/// that references the wrapper by project gets. Actual (2026-11-28, a6af505 + this branch):
+/// that references the wrapper by project gets. Actual (2026-11-28, a73f00b + this branch):
 /// <c>runtimes/&lt;rid&gt;/native/</c>; the wrapper's package carries no trace of the choice
 /// (only <c>lib/net10.0/Wrap.dll</c>).
 /// </para>

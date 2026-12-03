@@ -27,7 +27,7 @@ A failure on any of them is a bug.
 No CI machine runs 10.0.1xx to 10.0.3xx, and CI time is not to be spent on a job for them (the
 owner, 2026-11-26). Run them here before a change to CLI, MSBuild, restore or packaging
 behaviour lands, and before a release: the 10.0.101 run of 2026-11-26 found a 0.4.0 bug that
-both CI bands passed (fixed in 2a14999).
+both CI bands passed (fixed in f518765).
 
 **Measured differences (2026-11-26).** `docs/guide/dotnet-cli.md` has the ones users meet.
 
@@ -36,10 +36,10 @@ both CI bands passed (fixed in 2a14999).
 | `dotnet run -e NAME=value` | reaches the build (as items) only from 10.0.300; 11 also reads them back | wasmtime, WSL and Docker get the variables from 10.0.300 on (WSL through the launcher); before it, those tests skip with "SDK {version}'s dotnet run passes -e to no build" |
 | `dotnet watch` in hot-reload mode | refuses a project that is not .NET 6+ before 10.0.300 | use `--no-hot-reload` there; `WatchTests` skips the hot-reload case before 10.0.300 |
 | a launch profile with a comment or a trailing comma inside it | 10.0.4xx's `dotnet run` drops the selected profile ("could not be applied") | documented as a .NET bug; keep profiles strict JSON |
-| `dotnet watch`'s project graph | 10.0.4xx loads a static graph with `DesignTimeBuild=true` and crashes on two nodes of one project and framework | graph-only references skip design-time builds (8e00e48) |
+| `dotnet watch`'s project graph | 10.0.4xx loads a static graph with `DesignTimeBuild=true` and crashes on two nodes of one project and framework | graph-only references skip design-time builds (5b068b3) |
 | a piped stdout under 10.0.4xx's `dotnet run` (runtime 10.0.15) | `AttachConsole` replaces it with a console handle that dies after `FreeConsole` | the launcher creates `Console.Out` before any console switch |
-| `-graph` target lists | MSBuild 18.0 (10.0.1xx) declares `ProjectReferenceTargets` in the C#-only `Microsoft.Managed.After.targets` | the SDK declares its own, the main reference target first (08dad7d) |
-| restore's project references | 10.0.1xx's NuGet writes direct project references as transitive ones | object files were linked twice ("duplicate symbol"); deduplicated by full path (2a14999) |
+| `-graph` target lists | MSBuild 18.0 (10.0.1xx) declares `ProjectReferenceTargets` in the C#-only `Microsoft.Managed.After.targets` | the SDK declares its own, the main reference target first (1578393) |
+| restore's project references | 10.0.1xx's NuGet writes direct project references as transitive ones | object files were linked twice ("duplicate symbol"); deduplicated by full path (f518765) |
 | net10.0 browser apps on SDK 11.0.100 | with `wasm-tools-net10`, .NET's ManagedToNativeGenerator fails apps made with `Microsoft.NET.Sdk` ("Could not find assembly 'System.Private.CoreLib'") | CI's x64 machines use a .NET 10 SDK for the wasm app tests; here, on 11.0.100, those tests skip |
 | a .NET 10 SDK without wasm-tools | reports `UsingBrowserRuntimeWorkload=true` for net10.0 apps | the SDK also checks `MissingWorkloadPack` |
 | older SDKs' ILCompiler packages | carry security advisories | NU1901-NU1904 stay warnings in `tests/projects` and `samples` |

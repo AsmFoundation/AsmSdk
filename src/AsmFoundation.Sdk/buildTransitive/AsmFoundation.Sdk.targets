@@ -507,7 +507,7 @@
            2.39), so bindings to it would build and fail at the first call (measured:
            NetApiProgram got DllImport("apiprogram") before this condition). A WebAssembly app's
            reference too: its wasm build writes the API file from the records its wasm sources
-           keep in the module (d74b5b7), and the app links the archive, so the bindings' imports
+           keep in the module (31ab416), and the app links the archive, so the bindings' imports
            resolve inside dotnet.native.wasm. -->
       <_AsmBindingReference Condition="'$(_AsmReferenceProgramKind)' != 'Program'" Include="@(_AsmConfiguredReference)" />
       <DirectPInvoke Condition="'$(_AsmReferenceLinked)' == 'true'" Include="$(_AsmReferenceImportName)" />

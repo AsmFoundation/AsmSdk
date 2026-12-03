@@ -1,7 +1,7 @@
 # Measuring coverage
 
 How to measure what the suite exercises, and how to read each result without fooling yourself.
-It was first done on 2026-11-26 (main `dde0601`); the baseline is at the end.
+It was first done on 2026-11-26 (main `cbfa6c3`); the baseline is at the end.
 
 ## Contents
 
@@ -75,7 +75,7 @@ not the package's. A defined target the logs never show has not been proven dead
 | `_AsmAddWasmNativeFileReferences`, `_AsmWarnWasmBuildInterprets` | a .NET browser app build with the wasm workload, which only CI's x64 machines have | the wasm app tests are `required` there |
 | `GetTargetPathWithTargetPlatformMoniker` | never runs, by design: the SDK's empty redefinition drops MSBuild's own `BeforeTargets="GetTargetPath"` hook, which would hand a referencing `.csproj` the native file as an assembly (MSB3246) | the C# reference tests build without MSB3246 |
 | `_AsmAddNativeAssetsToPublishDepsFile` | runs only when publish writes its own deps.json (PublishTrimmed, a package with `Publish="false"`, a runtime store) | none: no test publishes that way (a gap) |
-| `GetAsmRuntimeIdentifiers` | no caller since 13296a9 (2026-11-19), when `GetAsmConsumerInfo` took over | none: dead; removed 2026-11-27 (below) |
+| `GetAsmRuntimeIdentifiers` | no caller since 1f26e85 (2026-11-19), when `GetAsmConsumerInfo` took over | none: dead; removed 2026-11-27 (below) |
 
 **Tasks.** The `UsingTask` names of the package against `binlogs.json`'s `tasks`; a task the
 logs miss can still show covered lines (`AsmSelectRunTarget`, inside `dotnet run`).
@@ -95,7 +95,7 @@ summary and the scenario names correctly (SKILL.md §3).
 
 ## Baseline, 2026-11-26
 
-One full run on Windows 11 x64 with SDK 11.0.100 at `dde0601`, plus CI run 45837039367.
+One full run on Windows 11 x64 with SDK 11.0.100 at `cbfa6c3`, plus CI run 45837039367.
 
 | Measure | Result |
 |---|---|
