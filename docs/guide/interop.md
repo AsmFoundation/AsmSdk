@@ -372,6 +372,11 @@ No code is needed in the app. Measured with .NET 10 on Windows and Linux:
   build that is there but cannot load (a missing dependency) is named with its reason. A
   library whose project sets `OptionalOnUnlistedRuntimes=true` is left to the app, which then
   sees .NET's own exception, as code that copes without the library expects.
+  `NativeLibrary.TryLoad` raises the same resolving event as a `[DllImport]` call, so for a
+  library that is *not* optional the exception reaches `TryLoad`'s caller instead of a
+  `false` (in a static initializer, as a `TypeInitializationException`). Code that probes for
+  a library it can do without needs that library's project to set
+  `OptionalOnUnlistedRuntimes=true`; the exception's message says so.
 - **Alpine and other musl Linux:** an AnyCPU app runs there with the library's `linux-musl-x64`
   build, or with its `linux-x64` one. A freestanding library needs no C library at all, and
   musl serves the common calls of a glibc build itself (measured in
@@ -533,8 +538,12 @@ the RID being published (`dotnet build Crc.asmproj -c Release -r win-x64`):
 
   An asm package does not depend on AsmFoundation.Sdk, so the work is done by targets inside
   the package (`buildTransitive/<tfm>/<id>.targets`, plain MSBuild, named for that package
-  only): they move NuGet's items, and the .NET SDK itself writes the new place into
-  `deps.json` as `localPath`. A C# consumer gets a generated loader for NativeAOT, as above.
+  only): they move NuGet's items, and the new place goes into `deps.json` as `localPath`,
+  which the host loads from. The .NET 11 SDK writes it itself; on the .NET 10 SDKs, which
+  leave it out, the package's targets write it, for the build and for publish (an asm package
+  packed by 0.4.0 has no such targets: there, on .NET 10, an F# or Visual Basic app failed
+  with `DllNotFoundException`, and a C# one loaded only through its loader). A C# consumer
+  gets a generated loader for NativeAOT, as above.
   Without the attribute or the property, nothing changes.
 - **The C# bindings come with it.** A package of a library with `PROTO` or
   `STRUCT` lines carries its [generated bindings](#generated-bindings), and a C# consumer for

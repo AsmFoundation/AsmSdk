@@ -29,6 +29,56 @@ public sealed class GivenAnAsmWritePackageConsumerTargets : IDisposable
     }
 
     /// <summary>
+    /// The deps.json localPath the .NET 10 SDKs leave out (CI run 46701351085, the owner's "Fix it
+    /// in 0.5.0" of 2026-12-04): the package's targets declare their own inline task
+    /// (RoslynCodeTaskFactory, named for the package) and run it after the build's and the
+    /// publish's deps.json are written, only on a .NET SDK below 11 and only for the files the
+    /// package moved. The file stays a well-formed MSBuild project, and the task's C# holds no
+    /// $( @( or %( sequence (MSBuild hands the Task body to the factory as written; the rule
+    /// keeps a later edit from depending on that).
+    /// </summary>
+    /// <remarks>
+    /// The edit itself is proven end to end: GivenThatWeWantToMoveBinariesThroughAChain asserts
+    /// each moved file's localPath, which CI's x64 machines check with SDK 10.0.404.
+    /// </remarks>
+    [Fact]
+    public void It_writes_the_deps_localPath_task_for_the_dotnet_10_SDKs()
+    {
+        var task = new AsmWritePackageConsumerTargets
+        {
+            BuildEngine = _engine,
+            PackageId = "Test.Lib",
+            PackageVersion = "1.0.0",
+            LibraryNames = [new Microsoft.Build.Utilities.TaskItem("lib")],
+            OutputPath = _folder.File("build", "Test.Lib.targets"),
+        };
+
+        Assert.True(task.Execute());
+        var project = System.Xml.Linq.XDocument.Load(task.OutputPath).Root!;
+        System.Xml.Linq.XElement usingTask = Assert.Single(project.Elements("UsingTask"), e => (string?)e.Attribute("TaskName") == "_AsmPackageDepsLocalPaths_Test_Lib");
+        Assert.Equal("RoslynCodeTaskFactory", (string?)usingTask.Attribute("TaskFactory"));
+        string code = usingTask.Element("Task")!.Element("Code")!.Value;
+        Assert.Contains("\"localPath\"", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("$(", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("@(", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("%(", code, StringComparison.Ordinal);
+
+        foreach ((string name, string after, string file) in new[]
+        {
+            ("_AsmPackageBuildDepsLocalPaths_Test_Lib", "GenerateBuildDependencyFile", "$(ProjectDepsFilePath)"),
+            ("_AsmPackagePublishDepsLocalPaths_Test_Lib", "GeneratePublishDependencyFile", "$(IntermediateDepsFilePath)"),
+        })
+        {
+            System.Xml.Linq.XElement target = Assert.Single(project.Elements("Target"), e => (string?)e.Attribute("Name") == name);
+            Assert.Equal(after, (string?)target.Attribute("AfterTargets"));
+            string condition = (string?)target.Attribute("Condition") ?? "";
+            Assert.Contains("VersionLessThan('$(NETCoreSdkVersion)', '11.0')", condition, StringComparison.Ordinal);
+            Assert.Contains("'@(_AsmPackageMovedAll_Test_Lib)' != ''", condition, StringComparison.Ordinal);
+            Assert.Equal(file, (string?)target.Element("_AsmPackageDepsLocalPaths_Test_Lib")!.Attribute("DepsFile"));
+        }
+    }
+
+    /// <summary>
     /// A targets file that cannot be written gives ASM0061 at its path, and the task fails. Never
     /// raised by the end-to-end suite (2026-11-26 coverage report).
     /// </summary>

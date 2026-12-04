@@ -21,6 +21,14 @@ namespace AsmSdk.Tests.Build;
 /// the app (it copes without it), which then sees .NET's own exception.
 /// </para>
 /// <para>
+/// NativeLibrary.TryLoad raises the same resolving event as a [DllImport] call, so the exception
+/// reaches TryLoad's caller too, unless the library is optional (then TryLoad returns false).
+/// CI run 46701351085 found it on its ARM64 machines, where the interop tour's TryLoad of an
+/// x64-only library ended in a TypeInitializationException; the owner's choice of 2026-12-04
+/// keeps the exception and lets an optional library opt out, and the message says so. The two
+/// TryLoad rows pin both sides on every machine.
+/// </para>
+/// <para>
 /// The Alpine rows run the app in mcr.microsoft.com/dotnet/runtime:10.0-alpine (musl), and skip
 /// where Docker runs no Linux containers. Measured by hand first: the freestanding linux-x64
 /// build loads there (its linux-musl RID falls back to linux), and a library without a Linux
@@ -70,6 +78,49 @@ public sealed class GivenThatWeWantAnAnyCpuAppToTakeTheFittingBuild(SdkUnderTest
     }
 
     /// <summary>
+    /// NativeLibrary.TryLoad of a library none of whose builds fits, and which is not optional:
+    /// the loader's exception reaches TryLoad's caller (the resolving event cannot tell TryLoad
+    /// from a [DllImport] call), and its message names the switch for an app that copes without
+    /// the library, OptionalOnUnlistedRuntimes.
+    /// </summary>
+    /// <remarks>
+    /// The behaviour CI run 46701351085 met on ARM64 (the interop tour's QaLibc), here on any
+    /// machine: the library builds only RIDs this machine is not. The message's last sentence is
+    /// the fix's own text, so this row fails without it (the negative control of 2026-12-04).
+    /// </remarks>
+    [Fact]
+    public void It_throws_the_no_fit_exception_to_TryLoad_for_a_library_that_is_not_optional()
+    {
+        (string rids, _) = ForeignRids();
+        string output = BuildApp(rids, optional: false, program: TryLoadProgram);
+
+        CommandResult run = Command.Run("dotnet", [Path.Combine(output, "App.dll")], output);
+
+        Assert.True(run.ExitCode == 0, run.Output);
+        Assert.Contains("TryLoad threw DllNotFoundException: ", run.Output);
+        Assert.Contains(NoFit, run.Output);
+        Assert.Contains("set OptionalOnUnlistedRuntimes=true in its project.", run.Output);
+    }
+
+    /// <summary>
+    /// The same library marked OptionalOnUnlistedRuntimes: the loader leaves it to the app, and
+    /// NativeLibrary.TryLoad returns false, as .NET's contract says, the way code that copes
+    /// without an optional component probes for it.
+    /// </summary>
+    [Fact]
+    public void It_lets_TryLoad_return_false_for_an_optional_library()
+    {
+        (string rids, _) = ForeignRids();
+        string output = BuildApp(rids, optional: true, program: TryLoadProgram);
+
+        CommandResult run = Command.Run("dotnet", [Path.Combine(output, "App.dll")], output);
+
+        Assert.True(run.ExitCode == 0, run.Output);
+        Assert.Contains("TryLoad: False", run.Output);
+        Assert.DoesNotContain(NoFit, run.Output);
+    }
+
+    /// <summary>
     /// The owner's example: an AnyCPU app with a freestanding library (the six template RIDs, no
     /// musl build) runs in an Alpine container: its linux build serves musl.
     /// </summary>
@@ -102,13 +153,52 @@ public sealed class GivenThatWeWantAnAnyCpuAppToTakeTheFittingBuild(SdkUnderTest
     private static (string Rids, string Carried) ForeignRids() =>
         OperatingSystem.IsMacOS() ? ("win-x64;linux-x64", "win-x64, linux-x64") : ("osx-x64;osx-arm64", "osx-x64, osx-arm64");
 
+    /// <summary>
+    /// A program that probes the asm library "add" with NativeLibrary.TryLoad, as an app that
+    /// copes without an optional component does, and prints "TryLoad: True" or "TryLoad: False",
+    /// or the exception TryLoad let through ("TryLoad threw DllNotFoundException: ..."). It exits
+    /// with 0 either way: the test reads the line, not the status.
+    /// </summary>
+    private const string TryLoadProgram = """
+        using System;
+        using System.Runtime.InteropServices;
+
+        /// <summary>Probes the asm library "add" and prints what TryLoad did.</summary>
+        internal static class Program
+        {
+            /// <summary>Probes once; the generated loader's module initializer ran before this.</summary>
+            /// <returns>0 always: the printed line is the result.</returns>
+            private static int Main()
+            {
+                try
+                {
+                    bool loaded = NativeLibrary.TryLoad("add", typeof(Program).Assembly, null, out _);
+                    Console.WriteLine("TryLoad: " + loaded);
+                }
+                catch (Exception exception)
+                {
+                    // What a probe must never see from TryLoad for an optional library.
+                    Console.WriteLine("TryLoad threw " + exception.GetType().Name + ": " + exception.Message);
+                }
+
+                return 0;
+            }
+        }
+
+        """;
+
     /// <summary>Builds a portable net10.0 C# app that references an asm library of the given RIDs.</summary>
     /// <param name="rids">The library's RuntimeIdentifiers.</param>
     /// <param name="optional">The library's OptionalOnUnlistedRuntimes.</param>
+    /// <param name="program">
+    /// The app's Program.cs in place of the default one (which calls add_ints through a
+    /// [DllImport]); null keeps the default.
+    /// </param>
     /// <param name="testMethod">The calling test (filled in by the compiler), which names the copy's folder.</param>
     /// <returns>The app's output folder (bin/Release/net10.0).</returns>
     /// <exception cref="Xunit.Sdk.XunitException">The build failed.</exception>
-    private string BuildApp(string rids, bool optional, [System.Runtime.CompilerServices.CallerMemberName] string testMethod = "")
+    /// <exception cref="IOException">The program's source cannot be written.</exception>
+    private string BuildApp(string rids, bool optional, string? program = null, [System.Runtime.CompilerServices.CallerMemberName] string testMethod = "")
     {
         var library = new TestAsmProject { Name = "Lib", AssemblyName = "add", RuntimeIdentifiers = rids };
         if (optional)
@@ -119,6 +209,12 @@ public sealed class GivenThatWeWantAnAnyCpuAppToTakeTheFittingBuild(SdkUnderTest
         TestAsset asset = sdk.CreateTestProject(library, testMethod: testMethod);
         string projects = Path.GetDirectoryName(asset.ProjectFolder)!;
         ConsumerProjects.WriteCSharp(projects, "App", "net10.0", "../Lib/Lib.asmproj");
+        if (program is not null)
+        {
+            // Replaced before the first build, so the app compiles only this program.
+            File.WriteAllText(Path.Combine(projects, "App", "Program.cs"), program);
+        }
+
         new BuildCommand(sdk, asset, "../App/App.csproj").Execute("-c", "Release").ShouldPass();
         return Path.Combine(projects, "App", "bin", "Release", "net10.0");
     }

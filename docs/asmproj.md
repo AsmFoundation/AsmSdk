@@ -130,7 +130,7 @@ The mapping makes NuGet's compatibility rules match the linker's:
 | `OutputType` | `Library` | `Library` gives a shared library, `StaticLibrary` a static one, `Exe` or `WinExe` an executable (a console program), and `Objects` object files only. Any other value builds a shared library. The SDK reads it into its internal `_AsmOutputKind` (`SharedLibrary`, `StaticLibrary`, `Executable` or `Objects`) and then **sets `OutputType` back to `Library`**, so the managed SDK never builds an apphost or a runtimeconfig. A target of your own can read `_AsmOutputKind`, but it is internal and may change. |
 | `AssemblyName` | the project name | the base name of every output (see the table above). Libraries get the `lib` prefix on Linux and macOS, because `-l<name>` and .NET's `[DllImport("<name>")]` both look for it there. The packed static library is named after it too, whatever the `PackageId`. |
 | `AsmProduceStaticLibrary` | `false` (`true` for a `Library` built for `browser-wasm` or `wasi-wasm`) | also archive the static library next to a shared one. A referencing project then links the static one. On WebAssembly the archive is what .NET apps and other asm projects link (a module cannot be linked against), and it holds the static libraries and object files the library links, as the module does; `false` there ships the module alone, and hands over the objects instead. |
-| `OptionalOnUnlistedRuntimes` | `false` | `true`: a .NET project built for a RID this library does not build (none of its RIDs serves it) goes on without it, with the warning `ASM0049`, instead of stopping with `ASM0040`. For an app whose code checks for the library and copes with `DllNotFoundException`. A portable .NET build is unaffected. |
+| `OptionalOnUnlistedRuntimes` | `false` | `true`: a .NET project built for a RID this library does not build (none of its RIDs serves it) goes on without it, with the warning `ASM0049`, instead of stopping with `ASM0040`. For an app whose code checks for the library and copes with `DllNotFoundException`. A portable .NET build carries what the library builds, and its generated loader leaves the library to the app where none of its builds fits: no no-fit exception, so `NativeLibrary.TryLoad` returns `false` (without the switch, the loader's `DllNotFoundException` reaches `TryLoad`'s caller). |
 | `TargetName` | `lib$(AssemblyName)` for libraries on Linux and macOS, `$(AssemblyName)` otherwise | set only when empty. Prefer `AssemblyName`. |
 | `TargetFileName` | `$(TargetName)` plus `.dll`, `.so`, `.dylib`, `.lib`, `.a`, `.exe` or nothing | set explicitly per RID, so that the common targets never append `.dll` on their own. |
 
@@ -427,8 +427,11 @@ Read-only in practice.
 (`buildTransitive/<tfm>/<id>.targets` of the package, plain MSBuild, every name suffixed with
 the package id): `_AsmPackageLayout_<id>` reads `BinariesCopyPath` from the `PackageReference`
 or the property (`ASM0043`); `_AsmPackageBinariesCopyPath_<id>` moves the package's native
-items after `ResolvePackageAssets` (`ASM0044`), and the .NET SDK writes the new `localPath`
-into `deps.json` itself; `_AsmPackageNativeLoader_<id>` writes the package's fallback loader
+items after `ResolvePackageAssets` (`ASM0044`), and the .NET 11 SDK writes the new `localPath`
+into `deps.json` itself; on the .NET 10 SDKs, which leave it out, `_AsmPackageBuildDepsLocalPaths_<id>`
+and `_AsmPackagePublishDepsLocalPaths_<id>` write it after `GenerateBuildDependencyFile` and
+`GeneratePublishDependencyFile`, through the package's own inline task (`RoslynCodeTaskFactory`,
+compiled only where it runs); `_AsmPackageNativeLoader_<id>` writes the package's fallback loader
 for a C# project. In `dotnet pack` of a .NET library that takes the package with
 `PrivateAssets="all"`, `_AsmPackageEmbed_<id>` (in `TargetsForTfmSpecificContentInPackage`)
 packs the package's native files into the library's package at their paths in the asm package,

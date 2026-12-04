@@ -27,11 +27,14 @@ namespace AsmFoundation.Sdk.Tasks;
 /// property (otherwise NuGet's own layout stays): validate the value (ASM0043, the SDK's code);
 /// after ResolvePackageAssets, move the package's native files (RuntimeTargetsCopyLocalItems of
 /// a portable build, NativeCopyLocalItems of a RID-specific one) by setting
-/// DestinationSubDirectory and DestinationSubPath. That is all the .NET SDK needs: it copies them
-/// there for build and publish and writes "localPath" into deps.json, which the host loads from
-/// (measured with .NET 10: native/&lt;rid&gt;/ in a portable build, the localPath in the trace).
-/// Two files on one path stop the build (ASM0044). In a C# project for .NET 5 or later, a
-/// fallback loader (see NativeLoaderSource) covers NativeAOT, which reads no deps.json.
+/// DestinationSubDirectory and DestinationSubPath. The .NET SDK copies them there for build and
+/// publish, and the .NET 11 SDK writes the place into deps.json as "localPath", which the host
+/// loads from. The .NET 10 SDKs leave localPath out (measured 2026-12-04 with 10.0.101 and
+/// 10.0.404; an earlier note here said otherwise, read from a C# app that loaded through its
+/// generated loader), so the package's targets write it there themselves
+/// (<see cref="AppendDepsLocalPaths"/>). Two files on one path stop the build (ASM0044). In a
+/// C# project for .NET 5 or later, a fallback loader (see NativeLoaderSource) covers NativeAOT,
+/// which reads no deps.json.
 /// </para>
 /// <para>
 /// And in dotnet pack of a .NET library that takes the package with PrivateAssets="all": the
@@ -230,6 +233,7 @@ public sealed class AsmWritePackageConsumerTargets : Task
         x.Append("    </PropertyGroup>\n");
         x.Append($"    <Error Code=\"ASM0044\" Condition=\"'$(_AsmPackageMovedCount_{s})' != '$(_AsmPackageDistinctCount_{s})'\" Text=\"BinariesCopyPath '$(_AsmPackageValue_{s})' puts two files of the package {id} on one path: @(_AsmPackageMovedAll_{s}->'%(DestinationSubPath)', ', '). Add {{rid}} to the folder (for example native/{{rid}}).\" />\n");
         x.Append("  </Target>\n\n");
+        AppendDepsLocalPaths(x, s);
         AppendEmbedding(x, s, id);
 
         // The fallback loader, for what reads no deps.json (NativeAOT). Before BeforeCompile:
@@ -256,6 +260,124 @@ public sealed class AsmWritePackageConsumerTargets : Task
         AppendBindings(x, s, id);
         x.Append("</Project>\n");
         return x.ToString();
+    }
+
+    /// <summary>
+    /// The C# of the inline task that writes "localPath" into deps.json for this package's moved
+    /// native files (see <see cref="AppendDepsLocalPaths"/>): the body of its Execute, for
+    /// RoslynCodeTaskFactory (Type="Fragment"; the factory appends the return of
+    /// !Log.HasLoggedErrors).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Text, not a JSON library: RoslynCodeTaskFactory compiles against .NET Standard's reference
+    /// assemblies, where System.Text.Json is not, on every MSBuild (the .NET SDK's and Visual
+    /// Studio's on .NET Framework). The edit is safe as text because deps.json is the .NET SDK's
+    /// own indented output, and an asset's object (rid, assetType, fileVersion, assemblyVersion)
+    /// holds strings only: its closing brace is the first one after its opening brace. The key is
+    /// the file's path in the package (PathInPackage), unique to this package's file.
+    /// </para>
+    /// <para>
+    /// Idempotent: an object that already has "localPath" (an earlier run on a deps file the SDK
+    /// left up to date, or an SDK that writes it) is left as it is, and the file is written only
+    /// when something changed. No $( @( or %( sequence may appear here: MSBuild hands the Task
+    /// body to the factory as written, and the rule keeps a later edit from depending on that.
+    /// </para>
+    /// </remarks>
+    private const string DepsLocalPathsCode = """
+        // Adds "localPath" to the deps.json entries of this package's moved native files: the .NET 10
+        // SDKs write each entry under the file's path in the package and leave out where
+        // BinariesCopyPath put it, so the host looked for the file at the key (a portable app) or
+        // beside the app (a RID-specific one). The .NET 11 SDK writes the same localPath itself.
+        string text = System.IO.File.ReadAllText(DepsFile);
+        string edited = text;
+        foreach (Microsoft.Build.Framework.ITaskItem asset in Assets)
+        {
+            string key = asset.GetMetadata("PathInPackage").Replace('\\', '/');
+            string local = asset.GetMetadata("DestinationSubPath").Replace('\\', '/');
+            if (key.Length == 0 || local.Length == 0)
+            {
+                continue;
+            }
+
+            // JSON string escaping of the value (a folder name may hold a quote or a backslash).
+            string value = local.Replace("\\", "\\\\").Replace("\"", "\\\"");
+            // Group 1: the key and its opening brace; 2: the whitespace before the first property,
+            // reused so the new line is indented as its neighbours; 3: the rest of the object.
+            edited = System.Text.RegularExpressions.Regex.Replace(
+                edited,
+                "(\"" + System.Text.RegularExpressions.Regex.Escape(key) + "\"\\s*:\\s*\\{)(\\s*)([^}]*\\})",
+                match => match.Groups[3].Value.Contains("\"localPath\"")
+                    ? match.Value
+                    : match.Groups[1].Value + match.Groups[2].Value + "\"localPath\": \"" + value + "\"," + match.Groups[2].Value + match.Groups[3].Value);
+        }
+
+        if (edited != text)
+        {
+            System.IO.File.WriteAllText(DepsFile, edited);
+            Log.LogMessage(Microsoft.Build.Framework.MessageImportance.Low, "localPath written for moved native files in " + DepsFile);
+        }
+        """;
+
+    /// <summary>
+    /// Appends the targets that give this package's moved native files their "localPath" in
+    /// deps.json on the .NET 10 SDKs, and the inline task they run.
+    /// </summary>
+    /// <param name="x">Where to write.</param>
+    /// <param name="s">The package id as part of an MSBuild name.</param>
+    /// <remarks>
+    /// <para>
+    /// Why: the move (above) sets DestinationSubPath on NuGet's items, and the .NET 11 SDK's
+    /// GenerateDepsFile turns that into each entry's localPath, which the host loads from. The
+    /// .NET 10 SDKs never write localPath (measured 2026-12-04: the same project and packages,
+    /// rebuilt with SDKs 10.0.101 and 10.0.404, got none; 11.0.100 wrote native/&lt;rid&gt;/...;
+    /// SDK 10.0.404's Microsoft.NET.Build.Tasks.dll holds no "localPath" at all). The files
+    /// still moved, so on .NET 10 an app without the generated loader (F#, Visual Basic) failed
+    /// with DllNotFoundException, portable or RID-specific (CI run 46701351085, the x64
+    /// machines; the owner's choice of 2026-12-04, "Fix it in 0.5.0"). A C# app loaded through
+    /// the loader, which hid it.
+    /// </para>
+    /// <para>
+    /// Where: the two files the .NET SDK writes, as AsmFoundation.Sdk edits them for project
+    /// references (_AsmAddNativeAssetsToBuildDepsFile, _AsmAddNativeAssetsToPublishDepsFile):
+    /// after GenerateBuildDependencyFile, the build's ProjectDepsFilePath; after
+    /// GeneratePublishDependencyFile, IntermediateDepsFilePath, which publish copies or a
+    /// single-file publish bundles.
+    /// </para>
+    /// <para>
+    /// Footguns: an inline task, because the package's consumers have no task assembly of
+    /// AsmFoundation.Sdk's (see the class remarks); RoslynCodeTaskFactory compiles it on first
+    /// use in a build, so the targets run only where needed: a .NET SDK below 11 and files this
+    /// package moved. Each package names its task after itself, so packages packed by
+    /// different SDK versions never share one.
+    /// </para>
+    /// </remarks>
+    private static void AppendDepsLocalPaths(StringBuilder x, string s)
+    {
+        string when = $"'$(UsingAsmFoundationSdk)' != 'true' and '@(_AsmPackageMovedAll_{s})' != '' and '$(GenerateDependencyFile)' == 'true' and '$(NETCoreSdkVersion)' != '' and $([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '11.0'))";
+        x.Append("  <!-- deps.json's localPath for the moved files, which the .NET 10 SDKs leave out (the .NET 11 SDK\n");
+        x.Append("       writes it): without it the host looked for each file where NuGet would have put it. -->\n");
+        x.Append($"  <UsingTask TaskName=\"_AsmPackageDepsLocalPaths_{s}\" TaskFactory=\"RoslynCodeTaskFactory\" AssemblyFile=\"$(MSBuildToolsPath)\\Microsoft.Build.Tasks.Core.dll\" Condition=\"'$(UsingAsmFoundationSdk)' != 'true'\">\n");
+        x.Append("    <ParameterGroup>\n");
+        x.Append("      <DepsFile ParameterType=\"System.String\" Required=\"true\" />\n");
+        x.Append("      <Assets ParameterType=\"Microsoft.Build.Framework.ITaskItem[]\" Required=\"true\" />\n");
+        x.Append("    </ParameterGroup>\n");
+        x.Append("    <Task>\n");
+        x.Append("      <Code Type=\"Fragment\" Language=\"cs\"><![CDATA[\n");
+        foreach (string line in DepsLocalPathsCode.Split('\n'))
+        {
+            x.Append(line.Length == 0 ? "\n" : "        " + line.TrimEnd('\r') + "\n");
+        }
+
+        x.Append("      ]]></Code>\n");
+        x.Append("    </Task>\n");
+        x.Append("  </UsingTask>\n");
+        x.Append($"  <Target Name=\"_AsmPackageBuildDepsLocalPaths_{s}\" AfterTargets=\"GenerateBuildDependencyFile\" Condition=\"{when} and Exists('$(ProjectDepsFilePath)')\">\n");
+        x.Append($"    <_AsmPackageDepsLocalPaths_{s} DepsFile=\"$(ProjectDepsFilePath)\" Assets=\"@(_AsmPackageMovedAll_{s})\" />\n");
+        x.Append("  </Target>\n");
+        x.Append($"  <Target Name=\"_AsmPackagePublishDepsLocalPaths_{s}\" AfterTargets=\"GeneratePublishDependencyFile\" Condition=\"{when} and '$(IntermediateDepsFilePath)' != '' and Exists('$(IntermediateDepsFilePath)')\">\n");
+        x.Append($"    <_AsmPackageDepsLocalPaths_{s} DepsFile=\"$(IntermediateDepsFilePath)\" Assets=\"@(_AsmPackageMovedAll_{s})\" />\n");
+        x.Append("  </Target>\n\n");
     }
 
     /// <summary>

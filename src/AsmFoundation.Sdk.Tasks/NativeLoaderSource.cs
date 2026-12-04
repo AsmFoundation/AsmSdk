@@ -31,6 +31,15 @@ namespace AsmFoundation.Sdk.Tasks;
 /// loader that knows the library under another layout can still answer.
 /// </para>
 /// <para>
+/// Footgun: NativeLibrary.TryLoad raises ResolvingUnmanagedDll too, and a handler cannot tell it
+/// from a [DllImport] call, so the no-fit exception reaches TryLoad's caller instead of a false
+/// (measured on CI's ARM64 machines, run 46701351085: the interop tour's TryLoad of an x64-only
+/// library ended in a TypeInitializationException). An app that probes a library it can do
+/// without marks it OptionalOnUnlistedRuntimes (the owner's choice of 2026-12-04, "Keep it;
+/// optional opts out"): the handler then returns zero for it, and TryLoad returns false. The
+/// exception's message says so.
+/// </para>
+/// <para>
 /// The source needs .NET 5 or later (ModuleInitializerAttribute, OperatingSystem) and C# 9.
 /// It is plain, fully qualified code: no using directives, so a project's global usings,
 /// nullable setting or analyzers never change its meaning, and the auto-generated header keeps
@@ -237,6 +246,8 @@ internal static class NativeLoaderSource
         "                // Owner's rule (2026-11-27): every payload is delivered, the fitting one loads, and when none\n" +
         "                // fits, an exception says so. Only for builds this folder really holds (an empty folder passes\n" +
         "                // on), and never for an optional library, whose app copes without it (TryLoad, its own catch).\n" +
+        "                // NativeLibrary.TryLoad raises this event as a [DllImport] does, so a library that is not\n" +
+        "                // optional throws to TryLoad's caller too: the message names the switch that prevents it.\n" +
         "                string[] carried = Carried(library);\n" +
         "                if (library[2] != \"true\" && (failure != null || carried.Length != 0))\n" +
         "                {\n" +
@@ -287,7 +298,9 @@ internal static class NativeLoaderSource
         "            }\n\n" +
         "            return message + \" The app carries builds for: \" + (carried.Length == 0 ? \"none\" : string.Join(\", \", carried))\n" +
         "                + \". Add \" + (rids.Length == 0 ? \"a RID this machine runs\" : rids[0]) + \" to the RuntimeIdentifiers of \" + name\n" +
-        "                + \"'s project, or run where one of these fits (a freestanding linux build also serves musl).\";\n" +
+        "                + \"'s project, or run where one of these fits (a freestanding linux build also serves musl).\"\n" +
+        "                + \" If the app copes without \" + name + \" (NativeLibrary.TryLoad, which this exception also reaches), set\"\n" +
+        "                + \" OptionalOnUnlistedRuntimes=true in its project.\";\n" +
         "        }\n\n" +
         "        /// <summary>Whether a requested name means this library: \"calc\", \"calc.dll\", \"libcalc\" or \"libcalc.so\" all name calc.</summary>\n" +
         "        private static bool Matches(string name, string requested)\n" +
@@ -474,7 +487,8 @@ internal static class NativeLoaderSource
         "            return message + \" The app carries builds for: \" + (carried.Count == 0 ? \"none\" : string.Join(\", \", carried))\n" +
         "                + \". \" + (architecture == null\n" +
         "                    ? \"Run the app as a 64-bit process (PlatformTarget AnyCPU with Prefer32Bit false, or x64 or ARM64).\"\n" +
-        "                    : \"Add win-\" + architecture + \" to the RuntimeIdentifiers of \" + library[0] + \"'s project.\");\n" +
+        "                    : \"Add win-\" + architecture + \" to the RuntimeIdentifiers of \" + library[0] + \"'s project.\")\n" +
+        "                + \" If the app copes without it, set OptionalOnUnlistedRuntimes=true in \" + library[0] + \"'s project.\";\n" +
         "        }\n\n" +
         "        /// <summary>kernel32's LoadLibraryExW: loads a library by its full path.</summary>\n" +
         "        [global::System.Runtime.InteropServices.DllImport(\"kernel32\", CharSet = global::System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]\n" +

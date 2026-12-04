@@ -8,19 +8,7 @@ packages. The format follows
 The toolchain packages carry their own version (`toolchain/versions.json`).
 Each SDK release names the one it was tested with.
 
-## [Unreleased]
-
-### Changed
-
-- **The repository's README** takes the AsmFoundation family's form, the layout of NumSharp's
-  and OptunaSharp's: the docs home page's byte A as its mark, the tagline with a second line,
-  badges, the .NET SDK as the compatibility target, "How a build works" drawn in the mark's
-  blocks, the features, the languages, the platforms, the Claude Mythos security review, the
-  Wasm Demos' cards, and a quick start from the templates followed by the three files they
-  stand for. Its drawings are in `docs/images/readme/`, each with a twin for GitHub's dark theme.
-  The packages' own READMEs are unchanged.
-
-## [0.5.0] — 2026-12-01
+## [0.5.0] — 2026-12-04
 
 .NET projects take asm code the way they take any package. C#, F# and Visual Basic apps and
 libraries reference asm libraries by project or by package, through wrapper packages three
@@ -46,7 +34,8 @@ Migration from 0.4.0. Most projects build unchanged; these change:
 | an `AssemblyName` set in `Directory.Build.targets` renames the API file, the C header and the import library, but not the binary | it renames no output, as in .NET: set `AssemblyName` in the project or in `Directory.Build.props` |
 | `dotnet build -r <rid>` with `GeneratePackageOnBuild=true` packs | a RID's build writes no package, as `dotnet build -f` writes none in .NET: build without `-r`, or run `dotnet pack` |
 | `--include-symbols` with `SymbolPackageFormat=snupkg` writes an empty `.snupkg` | no `.snupkg` (an asm package has no portable PDBs), and the pack says why: push the `.nupkg` alone, or use the legacy `.symbols.nupkg` |
-| a .NET library that takes an asm package with `PrivateAssets="all"` packs no library of it, and a C# project below .NET 7 that names the package's bindings gets only `CS0103` | pack the asm package again with 0.5.0: its own targets then put its libraries into that library's package, and give such a project `ASM0151` |
+| a .NET library that takes an asm package with `PrivateAssets="all"` packs no library of it; a C# project below .NET 7 that names the package's bindings gets only `CS0103`; and on a .NET 10 SDK, an F# or Visual Basic app with `BinariesCopyPath` on the package fails with `DllNotFoundException` | pack the asm package again with 0.5.0: its own targets then put its libraries into that library's package, give such a project `ASM0151`, and write `deps.json`'s `localPath` where the .NET 10 SDKs leave it out |
+| code that probes an asm library with `NativeLibrary.TryLoad` where none of its builds fits gets `false` | a library that is not optional throws the generated loader's no-fit `DllNotFoundException` to `TryLoad`'s caller too: set `OptionalOnUnlistedRuntimes=true` in the library's project, and `TryLoad` returns `false` again |
 
 ### Added
 
@@ -453,6 +442,21 @@ Migration from 0.4.0. Most projects build unchanged; these change:
 
 ### Fixed
 
+- **On the .NET 10 SDKs, an asm package's `BinariesCopyPath` layout loads in F# and Visual
+  Basic apps too.** The package's targets move its native files (`native/{rid}` and the like)
+  by setting `DestinationSubPath` on NuGet's items, and the .NET 11 SDK writes that place into
+  each `deps.json` entry as `localPath`, which the host loads from. The .NET 10 SDKs never write
+  `localPath` (measured on 2026-12-04: the same project and packages rebuilt with SDKs 10.0.101
+  and 10.0.404 got none, and 11.0.100 wrote `native/<rid>/…`), so the files moved but the host
+  looked for them where NuGet would have put them: an F# or Visual Basic app, which has no
+  generated loader, failed with `DllNotFoundException`, portable and RID-specific alike (a C#
+  app loaded through its loader, which hid it). CI's x64 machines, which build with 10.0.404,
+  found it in the chain tests (run 46701351085). Now the package's own targets write the
+  `localPath` after `GenerateBuildDependencyFile` and `GeneratePublishDependencyFile`, on a .NET
+  SDK below 11 and only for the files they moved, through a small inline task
+  (`RoslynCodeTaskFactory`): the package's consumers have no task assembly of AsmFoundation.Sdk's.
+  The fix is in the asm package, so a package packed by 0.4.0 keeps the old behaviour: pack it
+  again with 0.5.0.
 - **A wrapper that takes an asm package with `PrivateAssets="all"` carries its libraries**
   (OpenBugs OB-3). A .NET library with `<PackageReference Include="Calc" Version="1.0.0"
   PrivateAssets="all" />` packed only its own assembly: no native file and no dependency (a
@@ -621,6 +625,21 @@ Migration from 0.4.0. Most projects build unchanged; these change:
   then we throw an exception", with an AnyCPU app in an Alpine container as the example. That
   example works: the freestanding `linux-x64` build serves musl (tested in
   `mcr.microsoft.com/dotnet/runtime:10.0-alpine`).
+  `NativeLibrary.TryLoad` raises the same resolving event as a `[DllImport]` call, and the
+  loader cannot tell the two apart, so for a library that is not optional the exception reaches
+  `TryLoad`'s caller instead of a `false` (CI's ARM64 machines found it: the interop tour's
+  probe of an x64-only library ended in a `TypeInitializationException`). The owner's choice
+  of 2026-12-04 keeps the exception, with `OptionalOnUnlistedRuntimes` as the way out for an
+  app that copes without the library, and the message now ends with that advice: *"If the app
+  copes without add (NativeLibrary.TryLoad, which this exception also reaches), set
+  OptionalOnUnlistedRuntimes=true in its project."* (the .NET Framework loader's message too).
+- **The repository's README** takes the AsmFoundation family's form, the layout of NumSharp's
+  and OptunaSharp's: the docs home page's byte A as its mark, the tagline with a second line,
+  badges, the .NET SDK as the compatibility target, "How a build works" drawn in the mark's
+  blocks, the features, the languages, the platforms, the Claude Mythos security review, the
+  Wasm Demos' cards, and a quick start from the templates followed by the three files they
+  stand for. Its drawings are in `docs/images/readme/`, each with a twin for GitHub's dark theme.
+  The packages' own READMEs are unchanged.
 - **Wasm Demos: bigger numbers that still run at 60 frames a second on a 2.5 GHz core** (the
   owner's requests of 2026-12-01, "put radical numbers that work on 2.5GHz cpus" and "add 1m and 2m
   to particle swarm", the swarm's taken back the same day: "remove 1m and 2m to particle swarm, too
