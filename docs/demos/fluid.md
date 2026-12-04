@@ -1,8 +1,9 @@
 # Fluid you stir
 
-Jos Stam's stable fluids on a grid of 480 by 270 cells, drawn at 960 by 540. You stir it, pour dye
-into it and choose how thick it is. Each WebAssembly instruction of the stencil passes updates
-four cells.
+Jos Stam's stable fluids on a grid of 480 by 270 cells, drawn at 960 by 540, or at your screen's
+own size in full screen. You stir it, pour dye
+into it, choose how thick it is, and put a fan in it that you move, turn and power. Each
+WebAssembly instruction of the stencil passes updates four cells.
 
 <div class="wasm-demo" data-module="fluid.wasm" data-unit="cell updates" data-wheel>
   <canvas width="960" height="540" aria-label="A fluid carrying coloured dye, which you stir with the pointer"></canvas>
@@ -30,13 +31,19 @@ four cells.
           <option value="22">Fire and ice</option>
         </select>
       </label>
+      <button type="button" data-command="40">Fan</button>
+      <button type="button" data-command="41" aria-label="Fan weaker">Fan &minus;</button>
+      <button type="button" data-command="42" aria-label="Fan stronger">Fan +</button>
       <button type="button" data-command="1">Clear</button>
       <button type="button" data-command="3">Pause</button>
     </span>
     <div class="wasm-demo-gestures">
-      <span class="wasm-demo-gesture" data-mouse="left"><b>Drag</b> push the fluid, pour dye</span>
-      <span class="wasm-demo-gesture" data-mouse="right"><b>Right-drag</b> pour the other colour</span>
-      <span class="wasm-demo-gesture" data-mouse="wheel"><b>Scroll</b> brush size</span>
+      <span class="wasm-demo-gestures-title">Mouse</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to push the fluid and pour dye"><b>Left-drag</b> push the fluid, pour dye</span>
+      <span class="wasm-demo-gesture" data-mouse="right" data-drag data-hint="Hold right click and drag to pour the other colour"><b>Right-drag</b> pour the other colour</span>
+      <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to change the brush size"><b>Scroll</b> brush size</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Press Fan to put a fan in, then drag it to move it or its knob to turn it"><b>Left-drag the fan</b> move it, or turn it by its knob</span>
+      <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll on the fan to change its power"><b>Scroll on the fan</b> its power</span>
     </div>
   </div>
   <p class="wasm-demo-help">Left alone for two seconds, the fluid stirs itself with bursts of dye. Honey smooths the flow into slow spirals, and wild curl feeds the small eddies.</p>
@@ -48,7 +55,12 @@ four cells.
 Every frame follows Stam's method:
 
 - **The stroke:** the pointer's stroke pulls the velocity under the brush toward its own and pours
-  dye.
+  dye. The brush starts 7 cells across, and the wheel sizes it from 4 to 48.
+- **The fan,** when you put it out: every frame its jet pulls the fluid in front of it toward the
+  way it faces, at 0.75 cells a frame for each of its 9 steps of power, and the projection draws
+  fluid in round it. The module draws the fan too: four curved blades turning with its power (each
+  pixel's offset turned by an angle that grows with its distance, then two pairs of wedges), a
+  hub, a housing, and the knob that turns it.
 - **Viscosity,** when chosen: the velocity diffuses implicitly, by Jacobi sweeps that stay stable
   however thick the fluid is.
 - **Vorticity confinement:** the curl of each cell, and a push round each swirl's centre. It feeds
@@ -62,8 +74,10 @@ The stencil passes (the curl, the divergence, the sweeps and the gradient) updat
 `f32x4` instruction. Advection traces four cells at once too, then gathers each cell's samples:
 u and v together with two 64-bit loads per row of the sample, and the dye's red, green and blue as
 one `f32x4`. The module draws the frame at twice the grid, with even pixels on cells and odd ones
-halfway between two. On either theme, dye whose strongest channel passes 255 is scaled back to it,
-so heavy dye keeps its hue instead of turning white.
+halfway between two. In full screen it draws at your screen's own size instead: each pixel is the
+grid at its own point, its two rows blended first and then its two columns, from a table of every
+column's cell made once a size. On either theme, dye whose strongest channel passes 255 is scaled
+back to it, so heavy dye keeps its hue instead of turning white.
 
 This is one pressure sweep for four cells:
 
@@ -93,12 +107,13 @@ This is one pressure sweep for four cells:
             v128.store 0
 ```
 
-The whole kernel, with the strokes, the drawing and the controls, is
-[`fluid.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/WasmDemos/Fluid/fluid.wasm.s).
-Under Node on an i9-13900K, a frame takes about 5.3 ms. Advection takes about 2 ms. The 30
-pressure sweeps take about 1.3 ms, 45 µs a sweep, which is nearly 3 billion cell updates a second.
-Drawing takes about 1.5 ms, and finding each cell's strongest channel and scaling it is 1 ms of
-that. The figures under the demo are your browser's.
+The whole kernel, with the strokes, the fan, the drawing, the mouse, the wheel and the controls,
+is [`fluid.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/WasmDemos/Fluid/fluid.wasm.s).
+Measured under Node on one core of an i9-13900K and counted in cycles, a frame takes about 16
+million, fan or not: 6.4 ms at 2.5 GHz. Advection is about a third of them, the 30 pressure sweeps
+a quarter (about 130,000 cycles a sweep, nearly one cell update a cycle), and the drawing about a
+quarter, most of it finding each cell's strongest channel and scaling it. The figures under the
+demo are your browser's.
 
 ## Build one yourself
 

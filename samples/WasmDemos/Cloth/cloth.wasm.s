@@ -51,14 +51,6 @@ ENDDATA cloth           // y +42240, z +84480; old x +126720, y +168960, z +2112
                         // one below +337920 (1.0 holds, 0.0 torn); screen x +380160, y +422400,
                         // depth +464640; shade +506880
 .p2align 4
-zbuf:                   // f32 depth per pixel, up to 1280 x 720
-    .skip 3686400
-ENDDATA zbuf
-.p2align 4
-frame:                  // RGBA, row by row, up to 1280 x 720
-    .skip 3686400
-ENDDATA frame
-.p2align 4
 rows:                   // this frame's wind on each row (f32, already times a substep's dt^2)
     .skip 320
 ENDDATA rows
@@ -68,13 +60,26 @@ cols:                   // and its factor on each column (f32): the wind on a po
 ENDDATA cols
 .p2align 4
 state:                  // +0 width, +4 height, +8 paused, +12 dark, +16 frames, +20 wind (0..2),
-    .skip 128           // +24 the scene (0 hanging, 1 on the ball), +28 the grabbed point (-1:
+    .skip 192           // +24 the scene (0 hanging, 1 on the ball), +28 the grabbed point (-1:
 ENDDATA state           // none), +32 its inverse mass, +36 its depth, +40 the pointer's x, +44 y
                         // (f32), +48 its buttons, +52 the camera's distance, +56 the focal length,
                         // +60 gravity (f32, times a substep's dt^2); colours as f32 R, G, B: +64
                         // the front, +76 the back, +88 the pins, +104 the ball; +100 the
                         // background pixel; +120 the ball's collision radius, +124 its drawn
-                        // radius (0 both: no ball)
+                        // radius (0 both: no ball). Past the 128 bytes demo_init clears: +128
+                        // the heap (where the z-buffer and the frame live: the memory's end at
+                        // the first demo_init), +132 the frame's address, +136 the z-buffer's,
+                        // +140 the page's width (demo_init's)
+
+// FRAME, ZBUF: the frame's and the z-buffer's addresses (layout() sets them).
+.macro FRAME
+    ADDRESS state
+    i32.load 132
+.endm
+.macro ZBUF
+    ADDRESS state
+    i32.load 136
+.endm
 
 // SPLAT value: an f32x4 of four copies of a constant.
 .macro SPLAT value
@@ -931,12 +936,26 @@ ENDFUNCTION pull
 
 // -----------------------------------------------------------------------------
 // cut(): every constraint whose middle (on screen, from the last projection)
-// is within 8 pixels of the pointer tears.
+// is within 8 pixels of the pointer tears: 8 pixels of the page's frame, as
+// many more as the frame is wider (a full screen's hand cuts as wide a path).
 // Locals: 0 a point's address, 1 its row, 2 its column; f32 3 the pointer's
-// x, 4 its y, 5 a distance.
+// x, 4 its y, 5 a distance, 6 the reach squared (64 times the scale squared).
 // -----------------------------------------------------------------------------
 LOCAL_FUNCTION cut, () -> ()
-    .local i32, i32, i32, f32, f32, f32
+    .local i32, i32, i32, f32, f32, f32, f32
+    ADDRESS state
+    i32.load 0
+    f32.convert_i32_s
+    ADDRESS state
+    i32.load 140
+    f32.convert_i32_s
+    f32.div                     // the frame's width over the page's (1 there)
+    local.tee 6
+    local.get 6
+    f32.mul
+    f32.const 64.0
+    f32.mul
+    local.set 6
     ADDRESS state
     f32.load 40
     local.set 3
@@ -981,7 +1000,7 @@ LOCAL_FUNCTION cut, () -> ()
                 local.get 5
                 f32.mul
                 f32.add
-                f32.const 64.0
+                local.get 6
                 f32.le
                 if
                     local.get 0
@@ -1019,7 +1038,7 @@ LOCAL_FUNCTION cut, () -> ()
                 local.get 5
                 f32.mul
                 f32.add
-                f32.const 64.0
+                local.get 6
                 f32.le
                 if
                     local.get 0
@@ -1461,7 +1480,11 @@ ENDFUNCTION collide
 // screen x, 7 its y, 8 rp, 9 dx, 10 dy, 11 nz, 12 the depth, 13 the shade.
 // -----------------------------------------------------------------------------
 LOCAL_FUNCTION ball, () -> ()
-    .local i32, i32, i32, i32, i32, i32, f32, f32, f32, f32, f32, f32, f32, f32
+    .local i32, i32, i32, i32, i32, i32, f32, f32, f32, f32, f32, f32, f32, f32, i32, i32
+    ZBUF                        // the z-buffer's and the frame's addresses, once a call
+    local.set 14
+    FRAME
+    local.set 15
     ADDRESS state
     f32.load 124
     f32.const 0.0
@@ -1590,13 +1613,13 @@ LOCAL_FUNCTION ball, () -> ()
                 i32.shl
                 local.set 5
                 local.get 12
-                ADDRESS zbuf
+                local.get 14
                 local.get 5
                 i32.add
                 f32.load 0
                 f32.lt
                 if
-                    ADDRESS zbuf
+                    local.get 14
                     local.get 5
                     i32.add
                     local.get 12
@@ -1619,7 +1642,7 @@ LOCAL_FUNCTION ball, () -> ()
                     f32.mul
                     f32.add
                     local.set 13
-                    ADDRESS frame
+                    local.get 15
                     local.get 5
                     i32.add
                     ADDRESS state
@@ -1680,7 +1703,11 @@ ENDFUNCTION ball
 // 26 27 28 depths, 29 30 31 shades, 32 33 34 the colour, 35 px, 36 py.
 // -----------------------------------------------------------------------------
 LOCAL_FUNCTION tri, (i32, i32, i32) -> ()
-    .local f32, f32, f32, f32, f32, f32, f32, f32, i32, i32, i32, i32, i32, i32, i32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32
+    .local f32, f32, f32, f32, f32, f32, f32, f32, i32, i32, i32, i32, i32, i32, i32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, i32, i32
+    ZBUF                        // the z-buffer's and the frame's addresses, once a call
+    local.set 37
+    FRAME
+    local.set 38
     local.get 0
     f32.load 380160
     local.set 3
@@ -1949,13 +1976,13 @@ LOCAL_FUNCTION tri, (i32, i32, i32) -> ()
                 f32.mul
                 f32.add
                 local.tee 24
-                ADDRESS zbuf
+                local.get 37
                 local.get 17
                 i32.add
                 f32.load 0
                 f32.lt
                 if              // nearer: its depth, and its colour times the shade
-                    ADDRESS zbuf
+                    local.get 37
                     local.get 17
                     i32.add
                     local.get 24
@@ -1972,7 +1999,7 @@ LOCAL_FUNCTION tri, (i32, i32, i32) -> ()
                     f32.mul
                     f32.add
                     local.set 25
-                    ADDRESS frame
+                    local.get 38
                     local.get 17
                     i32.add
                     local.get 32
@@ -2042,12 +2069,16 @@ ENDFUNCTION tri
 // pixel.
 // -----------------------------------------------------------------------------
 LOCAL_FUNCTION render, () -> ()
-    .local i32, i32, i32, i32, v128, i32, i32, i32, i32, i32
+    .local i32, i32, i32, i32, v128, i32, i32, i32, i32, i32, i32, i32
+    ZBUF                        // the z-buffer's and the frame's addresses, once a call
+    local.set 10
+    FRAME
+    local.set 11
     ADDRESS state
     i32.load 100
     i32x4.splat
     local.set 4
-    ADDRESS frame
+    local.get 11
     local.tee 0
     ADDRESS state
     i32.load 0
@@ -2070,7 +2101,7 @@ LOCAL_FUNCTION render, () -> ()
         i32.lt_u
         br_if 0
     end_loop
-    ADDRESS zbuf
+    local.get 10
     i32.const 0x7f
     ADDRESS state
     i32.load 0
@@ -2207,7 +2238,7 @@ LOCAL_FUNCTION render, () -> ()
                         i32.lt_u
                         i32.and
                         if
-                            ADDRESS frame
+                            local.get 11
                             local.get 6
                             local.get 7
                             i32.add
@@ -2268,15 +2299,27 @@ LOCAL_FUNCTION render, () -> ()
 ENDFUNCTION render
 
 // -----------------------------------------------------------------------------
-// grab(x, y): the point nearest the pointer on screen, if within 30 pixels,
-// becomes the grabbed one: its inverse mass kept aside and set to 0 (so the
-// physics leaves it where pull puts it), its depth kept for pull.
+// grab(x, y): the point nearest the pointer on screen, if within 30 pixels (of
+// the page's frame: as many more as the frame is wider), becomes the grabbed
+// one: its inverse mass kept aside and set to 0 (so the physics leaves it where
+// pull puts it), its depth kept for pull.
 // Locals: 2 the address, 3 the best index, 4 the index, 5 the row, 6 the
 // column; f32 7 the best distance squared, 8 a distance squared, 9 a value.
 // -----------------------------------------------------------------------------
 LOCAL_FUNCTION grab, (f32, f32) -> ()
     .local i32, i32, i32, i32, i32, f32, f32, f32
+    ADDRESS state
+    i32.load 0
+    f32.convert_i32_s
+    ADDRESS state
+    i32.load 140
+    f32.convert_i32_s
+    f32.div                     // the frame's width over the page's (1 there)
+    local.tee 7
+    local.get 7
+    f32.mul
     f32.const 900.0
+    f32.mul
     local.set 7
     i32.const -1
     local.set 3
@@ -2401,29 +2444,132 @@ ENDFUNCTION release
 EXTERN_FUNCTION demo_theme, (i32) -> ()
 
 // -----------------------------------------------------------------------------
-// demo_init(width, height) -> the frame's address, or 0 when the frame would be
-// larger than 1280 x 720, empty, or not a multiple of 4 pixels wide (the
-// background is stored four pixels at a time). A breeze, pinned along the top,
+// fits(width, height) -> 1 for a size the module draws: a width that is a
+// multiple of 4 (the background is stored four pixels at a time) from 4 to
+// 3840, a height from 1 to 2160.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION fits, (i32, i32) -> (i32)
+    local.get 0
+    i32.const 4
+    i32.ge_s
+    local.get 0
+    i32.const 3840
+    i32.le_s
+    i32.and
+    local.get 0
+    i32.const 3
+    i32.and
+    i32.eqz
+    i32.and
+    local.get 1
+    i32.const 1
+    i32.ge_s
+    i32.and
+    local.get 1
+    i32.const 2160
+    i32.le_s
+    i32.and
+ENDFUNCTION fits
+
+// -----------------------------------------------------------------------------
+// layout(width, height) -> 1 when the frame and the z-buffer fit in memory, 0
+// when the memory cannot grow to them (nothing is changed then). They live from
+// the heap (+128): the memory's size at the first call, past every static byte;
+// the frame first, then the z-buffer, each width x height x 4 bytes. The memory
+// grows, whole 64 KiB pages, only when this size needs more than it has (it
+// never shrinks). Sets the width, the height and both addresses, and clears
+// both (render fills them each frame). Locals: 2 one buffer's bytes, 3 their
+// end.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION layout, (i32, i32) -> (i32)
+    .local i32, i32
+    ADDRESS state
+    i32.load 128
+    i32.eqz
+    if                          // the first call: the heap starts where the memory ends
+        ADDRESS state
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.store 128
+    end_if
+    local.get 0
+    local.get 1
+    i32.mul
+    i32.const 2
+    i32.shl
+    local.tee 2
+    i32.const 1
+    i32.shl
+    ADDRESS state
+    i32.load 128
+    i32.add
+    local.tee 3
+    memory.size 0
+    i32.const 16
+    i32.shl
+    i32.gt_u
+    if                          // grow by the pages it lacks; -1 is a refusal
+        local.get 3
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.sub
+        i32.const 65535
+        i32.add
+        i32.const 16
+        i32.shr_u
+        memory.grow 0
+        i32.const -1
+        i32.eq
+        if
+            i32.const 0
+            return
+        end_if
+    end_if
+    ADDRESS state
+    local.get 0
+    i32.store 0
+    ADDRESS state
+    local.get 1
+    i32.store 4
+    ADDRESS state
+    ADDRESS state
+    i32.load 128
+    i32.store 132
+    ADDRESS state
+    ADDRESS state
+    i32.load 128
+    local.get 2
+    i32.add
+    i32.store 136
+    FRAME
+    i32.const 0
+    local.get 2
+    i32.const 1
+    i32.shl
+    memory.fill 0
+    i32.const 1
+ENDFUNCTION layout
+
+// -----------------------------------------------------------------------------
+// demo_init(width, height) -> the frame's address, or 0 when the module does
+// not draw that size (fits) or the memory cannot hold it. A breeze, pinned along the top,
 // the camera 3.2 away with a focal length of 0.9 of the width.
 // -----------------------------------------------------------------------------
 FUNCTION demo_init, (i32, i32) -> (i32)
     local.get 0
-    i32.const 4
-    i32.lt_s
     local.get 1
-    i32.const 1
-    i32.lt_s
-    i32.or
-    local.get 0
-    i32.const 3
-    i32.and
-    i32.or
+    CALL fits
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
     local.get 0
     local.get 1
-    i32.mul
-    i32.const 921600
-    i32.gt_u
-    i32.or
+    CALL layout
+    i32.eqz
     if
         i32.const 0
         return
@@ -2431,7 +2577,10 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     ADDRESS state
     i32.const 0
     i32.const 128
-    memory.fill 0
+    memory.fill 0               // the demo's state; the layout past +128 stays
+    ADDRESS state
+    local.get 0
+    i32.store 140               // the page's width
     ADDRESS state
     local.get 0
     i32.store 0
@@ -2457,8 +2606,48 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     i32.const 0
     CALL demo_theme
     CALL project
-    ADDRESS frame
+    FRAME
 ENDFUNCTION demo_init
+
+// -----------------------------------------------------------------------------
+// demo_resize(width, height) -> the frame's address at the new size (full
+// screen at the screen's own pixels, or back to the page's), or 0 when the
+// module does not draw that size or the memory cannot hold it (the old size
+// stays). The cloth, the scene and the camera's distance stay; the focal
+// length becomes 0.9 of the new width (as demo_init makes it), so the same view
+// fills the larger frame; the points are projected again for the pointer.
+// -----------------------------------------------------------------------------
+FUNCTION demo_resize, (i32, i32) -> (i32)
+    local.get 0
+    local.get 1
+    CALL fits
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    local.get 0
+    local.get 1
+    CALL layout
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    ADDRESS state
+    local.get 0
+    f32.convert_i32_s
+    f32.const 0x1.ccccccp-1      // 0.9
+    f32.mul
+    f32.store 56
+    CALL project
+    FRAME
+ENDFUNCTION demo_resize
+
+// demo_state() -> the state block's address (check.mjs reads it).
+FUNCTION demo_state, () -> (i32)
+    ADDRESS state
+ENDFUNCTION demo_state
 
 // -----------------------------------------------------------------------------
 // demo_theme(dark): the colours, light (0) or dark (1): the cloth's front teal

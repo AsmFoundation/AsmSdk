@@ -1,7 +1,8 @@
 // =============================================================================
 // fluid.wasm.s - the "Fluid you stir" Wasm Demo: Jos Stam's stable fluids on
 // a grid of 480 x 270 cells, stirred by the pointer and carrying coloured dye,
-// in WebAssembly written by hand, drawing itself into a 960 x 540 RGBA frame.
+// in WebAssembly written by hand, drawing itself into an RGBA frame: 960 x 540
+// on the page, the screen's own size in full screen.
 //
 // Each frame (time in frames, distances in cells):
 //   - the pointer's stroke: along its path since the last frame, soft splats
@@ -27,17 +28,33 @@
 // f32x4), and the dye's three channels as one f32x4 (a cell's dye is r, g, b,
 // 0).
 //
+// A fan, when the page puts one out: its jet pulls the fluid in front of it
+// toward the way it faces, every frame; the main button on its knob turns it,
+// on its housing moves it, and the wheel over it sets its power (1 to 9). The
+// module draws it over the fluid: a housing, four curved blades turning with
+// its power, a hub, and the knob on a stem in front.
+//
 // Drawn by the module: every cell's dye mapped once for the theme (dark: the
 // dye added to the background; light: the dye's colour with its strongest
 // channel lifted to white, as ink thins on paper; on both, heavy dye scaled
 // back to a strongest channel of 255, so it keeps its hue), then the frame at
 // twice the grid: even pixels are cells, odd ones halfway between two (rows
-// alike), packed four pixels per store.
+// alike), packed four pixels per store. At any other size (full screen, the
+// owner's request of 2026-12-01: "not just upscale") each pixel is the grid at
+// its own point, interpolated between the four cells round it (rows, then
+// columns from a table made once a size), and the fan is drawn at that size.
+// The frame is not in the BSS: it lives past every static byte, from the
+// memory's size at the first demo_init, and layout() grows the memory only when
+// a size needs more (2 MB for the page, 33 MB for a 3840 x 2160 screen).
 //
-// Exports (demo.map): demo_init (960 x 540 only), demo_theme, demo_pointer,
-// demo_wheel, demo_command (1: clear, 3: pause or resume, 10 / 11 / 12: no
+// Exports (demo.map): demo_init (960 x 540 only: the page's), demo_resize (a
+// width that is a multiple of 4 up to 3840, a height up to 2160: the same fluid
+// drawn at that size), demo_state, demo_theme, demo_pointer (in the drawn
+// frame's pixels), demo_wheel, demo_command (1: clear, 3: pause or resume, 10 /
+// 11 / 12: no
 // curl / swirly / wild, 20 / 21 / 22: rainbow / two inks / fire and ice, 30 /
-// 31 / 32: water / syrup / honey) and demo_frame, which returns the cell
+// 31 / 32: water / syrup / honey, 40: the fan out or away, 41 / 42: its power
+// down / up) and demo_frame, which returns the cell
 // updates (129,600 cells times its passes over them, 0 when paused) for the
 // page's figures.
 // =============================================================================
@@ -66,12 +83,13 @@ blend:                  // an odd frame row's colours, per grid column: halfway 
     .skip 7744          // mapped
 ENDDATA blend
 .p2align 4
-frame:                  // RGBA, 960 x 540, row by row
-    .skip 2073600
-ENDDATA frame
+columns:                // for drawing at a size other than the page's: each frame column's cell
+    .skip 30720         // (the byte offset of its colour from blend's cell 1, i32, +0) and how
+ENDDATA columns         // far it is towards the next one (f32, +15360), up to 3840 columns
 .p2align 4
 state:                  // +0 frames, +4 paused, +8 the curl's strength (f32), +12 the brush's
-    .skip 144           // radius (cells, f32), +16 the pointer's x, +20 y (frame pixels, f32),
+    .skip 256           // radius (cells, f32), +16 the pointer's x, +20 y (the page's frame's
+                        // pixels, f32),
 ENDDATA state           // +24 its buttons, +28 x, +32 y where the last frame left it, +36 frames
                         // without a button, +40 the random state, +44 the viscosity a (f32), +48
                         // its sweeps (even; 0: none), +52 1 / (1 + 4a), +56 the colours (0
@@ -79,7 +97,47 @@ ENDDATA state           // +24 its buttons, +28 x, +32 y where the last frame le
                         // strongest channel lifts (1 on paper, 0 on the dark), +80 B, the
                         // background (and alpha 255), +96 the strongest channel's ceiling
                         // (255), +112 the main button's dye, +128 the secondary button's
-                        // (already times the pour)
+                        // (already times the pour); the fan: +144 out (1) or not, +148 x,
+                        // +152 y (grid, f32), +156 +160 the way it faces (a unit vector),
+                        // +164 its power (1..9), +168 its blades' turn (radians, f32), +172
+                        // the drag (0 a stroke, 1 moving the fan, 2 turning it), +176 +180
+                        // where it was grabbed (the fan less the pointer, grid), +184 its
+                        // colour, +188 its knob's (RGBA words). Past the 192 bytes demo_init
+                        // clears: +192 the heap (where the frame lives: the memory's end at
+                        // the first demo_init), +196 the frame's address, +200 the drawn
+                        // width, +204 height, +208 s (f32: the drawn width over 960)
+
+// FRAME: the frame's address (layout() sets it).
+.macro FRAME
+    ADDRESS state
+    i32.load 196
+.endm
+
+// ANY_PIXEL out, at, fraction_at: in draw_any, one pixel of the four: the colour
+// a + (b - a) f between the two cells its column falls between (the
+// table entry at local 3 + at: the cell's byte offset from blend's cell 1; at
+// + 15360: the fraction f), truncated to i32x4 in local out. Local 14 holds the
+// cell's address, 13 its colour a.
+.macro ANY_PIXEL out, at, fraction_at
+    ADDRESS blend
+    local.get 3
+    i32.load \at
+    i32.add
+    local.tee 14
+    v128.load 16
+    local.tee 13
+    local.get 14
+    v128.load 32
+    local.get 13
+    f32x4.sub
+    local.get 3
+    f32.load \fraction_at
+    f32x4.splat
+    f32x4.mul
+    f32x4.add
+    i32x4.trunc_sat_f32x4_s
+    local.set \out
+.endm
 
 // SPLAT value: an f32x4 of four copies of a constant.
 .macro SPLAT value
@@ -1598,47 +1656,522 @@ LOCAL_FUNCTION draw_row, (i32, i32) -> ()
 ENDFUNCTION draw_row
 
 // -----------------------------------------------------------------------------
-// render(): the frame, at twice the grid: the colours mapped (shade); then
-// for each grid row k + 1 (k = 0..269), frame row 2k is that row, frame row 2k
-// + 1 halfway to the next (blend: (a + b) x 0.5 for columns 1..481; row 271
-// repeats 270, so the last frame row is row 270's own).
-// Locals: 0 k, 1 the frame row's address, 2 the mapped row (its cell 1), 3
-// the column (byte offset); v128 4 0.5 four times.
+// fan_power(step): the fan's power, one step up (1) or down (-1), kept within
+// 1 to 9.
 // -----------------------------------------------------------------------------
-LOCAL_FUNCTION render, () -> ()
-    .local i32, i32, i32, i32, v128
-    CALL shade
-    SPLAT 0.5
-    local.set 4
-    ADDRESS frame
-    local.set 1
-    ADDRESS mapped
-    i32.const 7760
+LOCAL_FUNCTION fan_power, (i32) -> ()
+    .local i32
+    ADDRESS state
+    i32.load 164
+    local.get 0
     i32.add
+    local.tee 1
+    i32.const 1
+    i32.lt_s
+    if
+        i32.const 1
+        local.set 1
+    end_if
+    local.get 1
+    i32.const 9
+    i32.gt_s
+    if
+        i32.const 9
+        local.set 1
+    end_if
+    ADDRESS state
+    local.get 1
+    i32.store 164
+ENDFUNCTION fan_power
+
+// -----------------------------------------------------------------------------
+// fan_blow(): the fan's jet: a splat 9 cells in front of the fan (just past
+// its housing, 8 cells across) of radius 6 that pulls the fluid there toward
+// the fan's direction at its speed, 0.75 cells a frame per power step, and
+// pours no dye (its colour is 0, which adds nothing). The flow round it comes
+// from the projection: fluid drawn in from the sides and from behind.
+// Locals: 0 the speed.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION fan_blow, () -> ()
+    .local f32
+    ADDRESS state
+    i32.load 164
+    f32.convert_i32_s
+    f32.const 0.75
+    f32.mul
+    local.set 0
+    ADDRESS state
+    f32.load 148
+    ADDRESS state
+    f32.load 156
+    f32.const 9.0
+    f32.mul
+    f32.add
+    ADDRESS state
+    f32.load 152
+    ADDRESS state
+    f32.load 160
+    f32.const 9.0
+    f32.mul
+    f32.add
+    ADDRESS state
+    f32.load 156
+    local.get 0
+    f32.mul
+    ADDRESS state
+    f32.load 160
+    local.get 0
+    f32.mul
+    f32.const 6.0
+    v128.const 0.0, 0.0, 0.0, 0.0
+    CALL splat
+ENDFUNCTION fan_blow
+
+// BLADE_PAIR bx, by: in draw_fan, whether the pixel (rel in locals 10, 11,
+// already turned for the blades' curve) is on one of the two opposite blades
+// along the axis (local bx, local by): |rel x b| < 7 / 32 |rel . b| + 1, two
+// narrow wedges widening outward from the hub. Straight wedges drew the
+// radiation sign (three of 53 degrees in the ring) or a notched disc (four);
+// the curve makes them a fan's. Takes the pixel (local 19 = the fan's colour,
+// then br 1 out of draw_fan's test block) when it is.
+.macro BLADE_PAIR bx, by
+    local.get 10
+    local.get \bx
+    f32.mul
+    local.get 11
+    local.get \by
+    f32.mul
+    f32.add
+    f32.abs
+    local.set 17
+    local.get 10
+    local.get \by
+    f32.mul
+    local.get 11
+    local.get \bx
+    f32.mul
+    f32.sub
+    f32.abs
+    local.set 18
+    local.get 18
+    local.get 17
+    f32.const 0x1.cp-3          // 7 / 32
+    f32.mul
+    f32.const 1.0
+    f32.add
+    f32.lt
+    if
+        ADDRESS state
+        i32.load 184
+        local.set 19
+        br 1
+    end_if
+.endm
+
+// -----------------------------------------------------------------------------
+// draw_fan(): the fan over the drawn fluid: its centre in the page's frame (px,
+// py) = ((x - 0.75) 2, (y - 0.75) 2), the grid's point x / 2 + 0.75 read
+// back, times s in the drawn frame. For each pixel of the box 33 s pixels
+// round it, inside the frame, rel = its centre less the fan's, divided by s
+// (the page's pixels: the tests below are in them, so the fan is as large on
+// the screen at any size, drawn at the screen's pixels), and the first of these
+// that holds paints it: the
+// knob, |rel - 26 d| <= 6 (d the direction), in the knob's colour; the
+// housing, 13 <= |rel| <= 16; the stem out to the knob, 16 <= rel . d <= 20
+// and |rel x d| <= 1.5; the hub, |rel| <= 3.5; inside the housing, four
+// curved blades, two opposite pairs a quarter turn apart, turning with the
+// phase (BLADE_PAIR on rel turned by 3 / 512 |rel|^2, to first order: rel +
+// theta perp(rel)), all in the fan's colour. Other pixels keep the fluid.
+// Locals: 0 x, 1 y, 2 the last x, 3 the last y, 4 the first x; f32 5 px, 6
+// py, 7 dx, 8 dy, 9 r^2, 10 rel x, 11 rel y, 12 13 the first pair's axis, 14
+// 15 the second's (the first turned a quarter), 16 t (scratch), 17 a dot, 18
+// a cross; i32 19 the pixel's colour (0: none).
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION draw_fan, () -> ()
+    .local i32, i32, i32, i32, i32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, i32, f32, f32
+    ADDRESS state
+    f32.load 208
+    local.set 20                // s: the drawn frame's pixels per the page's
+    local.get 20
+    f32.const 33.0
+    f32.mul
+    local.set 21                // the box's reach, 33 of the page's pixels
+    ADDRESS state
+    f32.load 148
+    f32.const 0.75
+    f32.sub
+    f32.const 2.0
+    f32.mul
+    local.get 20
+    f32.mul
+    local.set 5                 // the centre in the drawn frame's pixels
+    ADDRESS state
+    f32.load 152
+    f32.const 0.75
+    f32.sub
+    f32.const 2.0
+    f32.mul
+    local.get 20
+    f32.mul
+    local.set 6
+    ADDRESS state
+    f32.load 156
+    local.set 7
+    ADDRESS state
+    f32.load 160
+    local.set 8
+    // The blade pairs' axes: (cos p, sin p), and the same turned a quarter,
+    // (-sin p, cos p).
+    ADDRESS state
+    f32.load 168
+    f32.const 0x1.921fb6p0       // + pi / 2: the cosine
+    f32.add
+    CALL sin_poly
+    local.set 12
+    ADDRESS state
+    f32.load 168
+    CALL sin_poly
+    local.set 13
+    local.get 13
+    f32.neg
+    local.set 14
+    local.get 12
+    local.set 15
+    // The box, kept inside the frame.
+    local.get 5
+    local.get 21
+    f32.sub
+    f32.const 0.0
+    f32.max
+    i32.trunc_sat_f32_s
+    local.set 4
+    local.get 5
+    local.get 21
+    f32.add
+    ADDRESS state
+    i32.load 200
+    i32.const 1
+    i32.sub
+    f32.convert_i32_s
+    f32.min
+    i32.trunc_sat_f32_s
+    local.set 2
+    local.get 6
+    local.get 21
+    f32.sub
+    f32.const 0.0
+    f32.max
+    i32.trunc_sat_f32_s
+    local.set 1
+    local.get 6
+    local.get 21
+    f32.add
+    ADDRESS state
+    i32.load 204
+    i32.const 1
+    i32.sub
+    f32.convert_i32_s
+    f32.min
+    i32.trunc_sat_f32_s
+    local.set 3
+    loop                        // each row of the box
+        local.get 4
+        local.set 0
+        loop                    // each pixel
+            local.get 0
+            f32.convert_i32_s
+            f32.const 0.5
+            f32.add
+            local.get 5
+            f32.sub
+            local.get 20
+            f32.div                     // rel in the page's pixels (/ 1 there)
+            local.set 10
+            local.get 1
+            f32.convert_i32_s
+            f32.const 0.5
+            f32.add
+            local.get 6
+            f32.sub
+            local.get 20
+            f32.div
+            local.set 11
+            i32.const 0
+            local.set 19
+            block               // the tests, the first that holds leaves with the colour
+                local.get 10    // the knob
+                local.get 7
+                f32.const 26.0
+                f32.mul
+                f32.sub
+                local.tee 16
+                local.get 16
+                f32.mul
+                local.get 11
+                local.get 8
+                f32.const 26.0
+                f32.mul
+                f32.sub
+                local.tee 16
+                local.get 16
+                f32.mul
+                f32.add
+                f32.const 36.0
+                f32.le
+                if
+                    ADDRESS state
+                    i32.load 188
+                    local.set 19
+                    br 1
+                end_if
+                local.get 10    // the housing
+                local.get 10
+                f32.mul
+                local.get 11
+                local.get 11
+                f32.mul
+                f32.add
+                local.tee 9
+                f32.const 169.0
+                f32.ge
+                local.get 9
+                f32.const 256.0
+                f32.le
+                i32.and
+                if
+                    ADDRESS state
+                    i32.load 184
+                    local.set 19
+                    br 1
+                end_if
+                local.get 10    // the stem: along d from 16 to 20, 1.5 either side
+                local.get 7
+                f32.mul
+                local.get 11
+                local.get 8
+                f32.mul
+                f32.add
+                local.set 17
+                local.get 10
+                local.get 8
+                f32.mul
+                local.get 11
+                local.get 7
+                f32.mul
+                f32.sub
+                f32.abs
+                local.set 18
+                local.get 17
+                f32.const 16.0
+                f32.ge
+                local.get 17
+                f32.const 20.0
+                f32.le
+                i32.and
+                local.get 18
+                f32.const 1.5
+                f32.le
+                i32.and
+                if
+                    ADDRESS state
+                    i32.load 184
+                    local.set 19
+                    br 1
+                end_if
+                local.get 9     // the hub
+                f32.const 12.25
+                f32.le
+                if
+                    ADDRESS state
+                    i32.load 184
+                    local.set 19
+                    br 1
+                end_if
+                local.get 9     // the blades, inside the housing
+                f32.const 169.0
+                f32.lt
+                i32.eqz
+                br_if 0
+                // The blades curve: rel turns by theta = 3 / 512 r^2 (local 16), to
+                // first order, rel' = (x - theta y, y + theta x); rel is not read
+                // again for this pixel, so rel' takes its locals.
+                local.get 9
+                f32.const 0x1.8p-8      // 3 / 512
+                f32.mul
+                local.set 16
+                local.get 10
+                local.get 16
+                local.get 11
+                f32.mul
+                f32.sub                 // x - theta y (on the stack)
+                local.get 11
+                local.get 16
+                local.get 10
+                f32.mul
+                f32.add                 // y + theta x, from the old x
+                local.set 11
+                local.set 10
+                BLADE_PAIR 12, 13
+                BLADE_PAIR 14, 15
+            end_block
+            local.get 19
+            if                  // a fan pixel: over the fluid
+                FRAME
+                local.get 1
+                ADDRESS state
+                i32.load 200
+                i32.mul
+                local.get 0
+                i32.add
+                i32.const 2
+                i32.shl
+                i32.add
+                local.get 19
+                i32.store 0
+            end_if
+            local.get 0
+            i32.const 1
+            i32.add
+            local.tee 0
+            local.get 2
+            i32.le_s
+            br_if 0
+        end_loop
+        local.get 1
+        i32.const 1
+        i32.add
+        local.tee 1
+        local.get 3
+        i32.le_s
+        br_if 0
+    end_loop
+ENDFUNCTION draw_fan
+
+// -----------------------------------------------------------------------------
+// make_columns(): the table draw_any reads for the drawn width: column x is grid
+// point g = x kW from cell 1 (kW = 480 / width): its cell's byte offset from
+// blend's cell 1, trunc(g) x 16, and its fraction, g - trunc(g). The last
+// column's g is below 480, so its cells are at most 480 and 481 (481 repeats
+// 480). Locals: 0 x, 1 the width; f32 2 kW, 3 g.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION make_columns, () -> ()
+    .local i32, i32, f32, f32
+    ADDRESS state
+    i32.load 200
+    local.set 1
+    f32.const 480.0
+    local.get 1
+    f32.convert_i32_s
+    f32.div
     local.set 2
     i32.const 0
     local.set 0
-    loop                        // each pair of frame rows
+    loop
+        local.get 0
+        f32.convert_i32_s
         local.get 2
+        f32.mul
+        local.set 3
+        ADDRESS columns
+        local.get 0
+        i32.const 2
+        i32.shl
+        i32.add
+        local.get 3
+        i32.trunc_sat_f32_s
+        i32.const 4
+        i32.shl
+        i32.store 0
+        ADDRESS columns
+        local.get 0
+        i32.const 2
+        i32.shl
+        i32.add
+        local.get 3
+        local.get 3
+        i32.trunc_sat_f32_s
+        f32.convert_i32_s
+        f32.sub
+        f32.store 15360
+        local.get 0
+        i32.const 1
+        i32.add
+        local.tee 0
         local.get 1
-        CALL draw_row
+        i32.lt_s
+        br_if 0
+    end_loop
+ENDFUNCTION make_columns
+
+// -----------------------------------------------------------------------------
+// draw_any(): the frame at any size but the page's: frame row y is grid row
+// point gy = y kH from row 1 (kH = 270 / height), its two rows j + 1 and j + 2
+// (j = trunc(gy); row 271 repeats 270) blended at fy = gy - j into blend's
+// cells 1..481, a + (b - a) fy; then each pixel its two cells of blend at its
+// column's fraction (ANY_PIXEL, from make_columns()), four pixels a store, packed
+// by the two saturating narrowings draw_row uses.
+// Locals: 0 y, 1 the output's address, 2 the row's end, 3 the column table's
+// entry (then a cell's byte offset in the blend loop), 4 the mapped row (its
+// cell 1), 5 j, 14 a cell's address in blend; f32 6 kH, 7 gy; v128 8 fy four
+// times, 9 10 11 12 four pixels, 13 a colour.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION draw_any, () -> ()
+    .local i32, i32, i32, i32, i32, i32, f32, f32, v128, v128, v128, v128, v128, v128, i32
+    f32.const 270.0
+    ADDRESS state
+    i32.load 204
+    f32.convert_i32_s
+    f32.div
+    local.set 6
+    FRAME
+    local.set 1
+    i32.const 0
+    local.set 0
+    loop                        // each frame row
+        local.get 0
+        f32.convert_i32_s
+        local.get 6
+        f32.mul
+        local.set 7
+        local.get 7
+        i32.trunc_sat_f32_s
+        local.set 5
+        local.get 7
+        local.get 5
+        f32.convert_i32_s
+        f32.sub
+        f32x4.splat
+        local.set 8
+        ADDRESS mapped
+        local.get 5
+        i32.const 1
+        i32.add
+        i32.const 7744
+        i32.mul
+        i32.add
+        i32.const 16
+        i32.add
+        local.set 4
         i32.const 0
         local.set 3
-        loop                    // the odd row: halfway down, column by column
+        loop                    // blend's cells 1..481: a + (b - a) fy
             ADDRESS blend
             local.get 3
             i32.add
-            local.get 2
+            local.get 4
             local.get 3
             i32.add
             v128.load 0
-            local.get 2
+            local.tee 13
+            local.get 4
             local.get 3
             i32.add
             v128.load 7744
-            f32x4.add
-            local.get 4
+            local.get 13
+            f32x4.sub
+            local.get 8
             f32x4.mul
+            f32x4.add
             v128.store 16
             local.get 3
             i32.const 16
@@ -1648,29 +2181,145 @@ LOCAL_FUNCTION render, () -> ()
             i32.lt_u
             br_if 0
         end_loop
-        ADDRESS blend
-        i32.const 16
-        i32.add
         local.get 1
-        i32.const 3840
-        i32.add
-        CALL draw_row
-        local.get 1
-        i32.const 7680
-        i32.add
-        local.set 1
-        local.get 2
-        i32.const 7744
+        ADDRESS state
+        i32.load 200
+        i32.const 2
+        i32.shl
         i32.add
         local.set 2
+        ADDRESS columns
+        local.set 3
+        loop                    // four pixels a store
+            ANY_PIXEL 9, 0, 15360
+            ANY_PIXEL 10, 4, 15364
+            ANY_PIXEL 11, 8, 15368
+            ANY_PIXEL 12, 12, 15372
+            local.get 1
+            local.get 9
+            local.get 10
+            i16x8.narrow_i32x4_s
+            local.get 11
+            local.get 12
+            i16x8.narrow_i32x4_s
+            i8x16.narrow_i16x8_u
+            v128.store 0
+            local.get 3
+            i32.const 16
+            i32.add
+            local.set 3
+            local.get 1
+            i32.const 16
+            i32.add
+            local.tee 1
+            local.get 2
+            i32.lt_u
+            br_if 0
+        end_loop
         local.get 0
         i32.const 1
         i32.add
         local.tee 0
-        i32.const 270
+        ADDRESS state
+        i32.load 204
         i32.lt_s
         br_if 0
     end_loop
+ENDFUNCTION draw_any
+
+// -----------------------------------------------------------------------------
+// render(): the frame: the colours mapped (shade); at the page's 960 x 540,
+// twice the grid: for each grid row k + 1 (k = 0..269), frame row 2k is that
+// row, frame row 2k + 1 halfway to the next (blend: (a + b) x 0.5 for columns
+// 1..481; row 271 repeats 270, so the last frame row is row 270's own); at any
+// other size, draw_any; then the fan, when it is out.
+// Locals: 0 k, 1 the frame row's address, 2 the mapped row (its cell 1), 3
+// the column (byte offset); v128 4 0.5 four times.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION render, () -> ()
+    .local i32, i32, i32, i32, v128
+    CALL shade
+    ADDRESS state
+    i32.load 200
+    i32.const 960
+    i32.eq
+    ADDRESS state
+    i32.load 204
+    i32.const 540
+    i32.eq
+    i32.and
+    if                          // the page's 960 x 540: the frame at twice the grid
+        SPLAT 0.5
+        local.set 4
+        FRAME
+        local.set 1
+        ADDRESS mapped
+        i32.const 7760
+        i32.add
+        local.set 2
+        i32.const 0
+        local.set 0
+        loop                        // each pair of frame rows
+            local.get 2
+            local.get 1
+            CALL draw_row
+            i32.const 0
+            local.set 3
+            loop                    // the odd row: halfway down, column by column
+                ADDRESS blend
+                local.get 3
+                i32.add
+                local.get 2
+                local.get 3
+                i32.add
+                v128.load 0
+                local.get 2
+                local.get 3
+                i32.add
+                v128.load 7744
+                f32x4.add
+                local.get 4
+                f32x4.mul
+                v128.store 16
+                local.get 3
+                i32.const 16
+                i32.add
+                local.tee 3
+                i32.const 7696      // 481 columns
+                i32.lt_u
+                br_if 0
+            end_loop
+            ADDRESS blend
+            i32.const 16
+            i32.add
+            local.get 1
+            i32.const 3840
+            i32.add
+            CALL draw_row
+            local.get 1
+            i32.const 7680
+            i32.add
+            local.set 1
+            local.get 2
+            i32.const 7744
+            i32.add
+            local.set 2
+            local.get 0
+            i32.const 1
+            i32.add
+            local.tee 0
+            i32.const 270
+            i32.lt_s
+            br_if 0
+        end_loop
+    else                        // any other size: every pixel interpolated
+        CALL draw_any
+    end_if
+    ADDRESS state
+    i32.load 144
+    if
+        CALL draw_fan
+    end_if
 ENDFUNCTION render
 
 // demo_theme is defined below; llvm-mc needs its type before demo_init calls it.
@@ -1679,8 +2328,96 @@ EXTERN_FUNCTION demo_theme, (i32) -> ()
 // -----------------------------------------------------------------------------
 // demo_init(width, height) -> the frame's address, or 0 unless the frame is
 // 960 x 540 (the drawing is twice the grid, pixel for cell). Swirly, water,
-// the rainbow, a brush of 14 cells, the fluid empty and about to stir itself.
+// the rainbow, a brush of 7 cells, no fan, the fluid empty and about to stir
+// itself.
 // -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// layout(width, height) -> 1 when the frame fits in memory, 0 when the memory
+// cannot grow to it (nothing is changed then). The frame lives from the heap
+// (+192): the memory's size at the first call, past every static byte. The
+// memory grows, whole 64 KiB pages, only when this size needs more than it has
+// (it never shrinks). Sets the drawn size (+200, +204), the frame's address
+// (+196) and s (+208, the width over 960), clears the frame, and makes the
+// column table for any size but the page's. Locals: 2 the frame's bytes, 3 its
+// end.
+// -----------------------------------------------------------------------------
+LOCAL_FUNCTION layout, (i32, i32) -> (i32)
+    .local i32, i32
+    ADDRESS state
+    i32.load 192
+    i32.eqz
+    if                          // the first call: the heap starts where the memory ends
+        ADDRESS state
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.store 192
+    end_if
+    local.get 0
+    local.get 1
+    i32.mul
+    i32.const 2
+    i32.shl
+    local.tee 2
+    ADDRESS state
+    i32.load 192
+    i32.add
+    local.tee 3
+    memory.size 0
+    i32.const 16
+    i32.shl
+    i32.gt_u
+    if                          // grow by the pages it lacks; -1 is a refusal
+        local.get 3
+        memory.size 0
+        i32.const 16
+        i32.shl
+        i32.sub
+        i32.const 65535
+        i32.add
+        i32.const 16
+        i32.shr_u
+        memory.grow 0
+        i32.const -1
+        i32.eq
+        if
+            i32.const 0
+            return
+        end_if
+    end_if
+    ADDRESS state
+    local.get 0
+    i32.store 200
+    ADDRESS state
+    local.get 1
+    i32.store 204
+    ADDRESS state
+    ADDRESS state
+    i32.load 192
+    i32.store 196
+    ADDRESS state
+    local.get 0
+    f32.convert_i32_s
+    f32.const 960.0
+    f32.div
+    f32.store 208
+    FRAME
+    i32.const 0
+    local.get 2
+    memory.fill 0
+    local.get 0
+    i32.const 960
+    i32.ne
+    local.get 1
+    i32.const 540
+    i32.ne
+    i32.or
+    if
+        CALL make_columns
+    end_if
+    i32.const 1
+ENDFUNCTION layout
+
 FUNCTION demo_init, (i32, i32) -> (i32)
     local.get 0
     i32.const 960
@@ -1693,15 +2430,23 @@ FUNCTION demo_init, (i32, i32) -> (i32)
         i32.const 0
         return
     end_if
+    local.get 0
+    local.get 1
+    CALL layout
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
     ADDRESS state
     i32.const 0
-    i32.const 144
+    i32.const 192
     memory.fill 0
     ADDRESS state
     f32.const 0.25               // swirly
     f32.store 8
     ADDRESS state
-    f32.const 14.0
+    f32.const 7.0
     f32.store 12
     ADDRESS state
     i32.const 119               // the first frame stirs (see demo_frame)
@@ -1716,13 +2461,64 @@ FUNCTION demo_init, (i32, i32) -> (i32)
     i32.const 0
     CALL demo_theme
     CALL render
-    ADDRESS frame
+    FRAME
 ENDFUNCTION demo_init
+
+// -----------------------------------------------------------------------------
+// demo_resize(width, height) -> the frame's address at the new size (full
+// screen at the screen's own pixels, or back to the page's), or 0 for a width
+// that is not a multiple of 4 from 4 to 3840, a height not from 1 to 2160, or
+// a size the memory cannot hold (the old size stays). The fluid, the dye, the
+// brush and the fan stay; the next demo_frame draws them at the new size.
+// -----------------------------------------------------------------------------
+FUNCTION demo_resize, (i32, i32) -> (i32)
+    local.get 0
+    i32.const 4
+    i32.ge_s
+    local.get 0
+    i32.const 3840
+    i32.le_s
+    i32.and
+    local.get 0
+    i32.const 3
+    i32.and
+    i32.eqz
+    i32.and
+    local.get 1
+    i32.const 1
+    i32.ge_s
+    i32.and
+    local.get 1
+    i32.const 2160
+    i32.le_s
+    i32.and
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    local.get 0
+    local.get 1
+    CALL layout
+    i32.eqz
+    if
+        i32.const 0
+        return
+    end_if
+    FRAME
+ENDFUNCTION demo_resize
+
+// demo_state() -> the state block's address (check.mjs reads it).
+FUNCTION demo_state, () -> (i32)
+    ADDRESS state
+ENDFUNCTION demo_state
 
 // -----------------------------------------------------------------------------
 // demo_theme(dark): the colour mapping, light (0) or dark (1) (see shade): on
 // paper K = 1 and B white, on the dark K = 0 and B #15191c; the strongest
-// channel's ceiling is 255 on both. Takes effect at the next drawing.
+// channel's ceiling is 255 on both. The fan: dark grey with a teal knob on
+// paper, light grey with a mint knob on the dark. Takes effect at the next
+// drawing.
 // -----------------------------------------------------------------------------
 FUNCTION demo_theme, (i32) -> ()
     local.get 0
@@ -1733,6 +2529,12 @@ FUNCTION demo_theme, (i32) -> ()
         ADDRESS state
         v128.const 21.0, 25.0, 28.0, 255.0
         v128.store 80
+        ADDRESS state
+        i32.const 0xFFD2CDC8        // the fan: (200, 205, 210)
+        i32.store 184
+        ADDRESS state
+        i32.const 0xFF8CEA3E        // its knob: mint #3eea8c
+        i32.store 188
     else
         ADDRESS state
         v128.const 1.0, 1.0, 1.0, 0.0
@@ -1740,6 +2542,12 @@ FUNCTION demo_theme, (i32) -> ()
         ADDRESS state
         v128.const 255.0, 255.0, 255.0, 255.0
         v128.store 80
+        ADDRESS state
+        i32.const 0xFF46423C        // the fan: (60, 66, 70)
+        i32.store 184
+        ADDRESS state
+        i32.const 0xFF6D7006        // its knob: teal #06706d
+        i32.store 188
     end_if
     ADDRESS state
     v128.const 255.0, 255.0, 255.0, 255.0
@@ -1749,9 +2557,190 @@ ENDFUNCTION demo_theme
 // -----------------------------------------------------------------------------
 // demo_pointer(x, y, buttons): the pointer as it is now. A button going down
 // starts the stroke where the pointer is, not where the last frame left it
-// (the pointer may have come from outside the frame since).
+// (the pointer may have come from outside the frame since). With the fan out,
+// the main button going down on its knob (within 4.5 cells of it, 13 cells in
+// front of the fan) starts turning the fan, and on its housing (within 9 cells
+// of its centre) starts moving it; such a drag pours and pushes nothing (see
+// demo_frame). While it lasts: turning faces the fan toward the pointer (unless
+// the pointer is within a cell of its centre); moving puts the fan where the
+// pointer is plus where it was grabbed, at least 8 cells inside the grid.
+// Letting the main button go ends it.
+// Locals: f32 3 4 the pointer on the grid (x / 2 + 0.75), 5 6 a difference,
+// 7 a length.
 // -----------------------------------------------------------------------------
 FUNCTION demo_pointer, (f32, f32, i32) -> ()
+    .local f32, f32, f32, f32, f32
+    local.get 0                 // the drawn frame's pixels to the page's (s: 1 there)
+    ADDRESS state
+    f32.load 208
+    f32.div
+    local.set 0
+    local.get 1
+    ADDRESS state
+    f32.load 208
+    f32.div
+    local.set 1
+    local.get 0
+    f32.const 0.5
+    f32.mul
+    f32.const 0.75
+    f32.add
+    local.set 3
+    local.get 1
+    f32.const 0.5
+    f32.mul
+    f32.const 0.75
+    f32.add
+    local.set 4
+    local.get 2                 // the main button going down, with the fan out
+    i32.const 1
+    i32.and
+    ADDRESS state
+    i32.load 24
+    i32.const 1
+    i32.and
+    i32.eqz
+    i32.and
+    ADDRESS state
+    i32.load 144
+    i32.and
+    if
+        local.get 3             // on the knob?
+        ADDRESS state
+        f32.load 148
+        ADDRESS state
+        f32.load 156
+        f32.const 13.0
+        f32.mul
+        f32.add
+        f32.sub
+        local.tee 5
+        local.get 5
+        f32.mul
+        local.get 4
+        ADDRESS state
+        f32.load 152
+        ADDRESS state
+        f32.load 160
+        f32.const 13.0
+        f32.mul
+        f32.add
+        f32.sub
+        local.tee 6
+        local.get 6
+        f32.mul
+        f32.add
+        f32.const 20.25
+        f32.le
+        if
+            ADDRESS state
+            i32.const 2
+            i32.store 172
+        else
+            local.get 3         // on the housing?
+            ADDRESS state
+            f32.load 148
+            f32.sub
+            local.tee 5
+            local.get 5
+            f32.mul
+            local.get 4
+            ADDRESS state
+            f32.load 152
+            f32.sub
+            local.tee 6
+            local.get 6
+            f32.mul
+            f32.add
+            f32.const 81.0
+            f32.le
+            if
+                ADDRESS state
+                i32.const 1
+                i32.store 172
+                ADDRESS state   // where it was grabbed: the fan less the pointer
+                local.get 5
+                f32.neg
+                f32.store 176
+                ADDRESS state
+                local.get 6
+                f32.neg
+                f32.store 180
+            end_if
+        end_if
+    end_if
+    local.get 2
+    i32.const 1
+    i32.and
+    i32.eqz
+    if                          // the main button up: no drag of the fan
+        ADDRESS state
+        i32.const 0
+        i32.store 172
+    end_if
+    ADDRESS state
+    i32.load 172
+    i32.const 1
+    i32.eq
+    if                          // moving it
+        ADDRESS state
+        local.get 3
+        ADDRESS state
+        f32.load 176
+        f32.add
+        f32.const 8.0
+        f32.max
+        f32.const 472.0
+        f32.min
+        f32.store 148
+        ADDRESS state
+        local.get 4
+        ADDRESS state
+        f32.load 180
+        f32.add
+        f32.const 8.0
+        f32.max
+        f32.const 262.0
+        f32.min
+        f32.store 152
+    end_if
+    ADDRESS state
+    i32.load 172
+    i32.const 2
+    i32.eq
+    if                          // turning it toward the pointer
+        local.get 3
+        ADDRESS state
+        f32.load 148
+        f32.sub
+        local.tee 5
+        local.get 5
+        f32.mul
+        local.get 4
+        ADDRESS state
+        f32.load 152
+        f32.sub
+        local.tee 6
+        local.get 6
+        f32.mul
+        f32.add
+        f32.sqrt
+        local.tee 7
+        f32.const 1.0
+        f32.gt
+        if
+            ADDRESS state
+            local.get 5
+            local.get 7
+            f32.div
+            f32.store 156
+            ADDRESS state
+            local.get 6
+            local.get 7
+            f32.div
+            f32.store 160
+        end_if
+    end_if
     local.get 2
     i32.const 3
     i32.and
@@ -1782,9 +2771,64 @@ FUNCTION demo_pointer, (f32, f32, i32) -> ()
     i32.store 24
 ENDFUNCTION demo_pointer
 
-// demo_wheel(x, y, delta): towards you (delta < 0) makes the brush 1.15 times
-// larger, away 1.15 times smaller; its radius stays within 4 to 48 cells.
+// demo_wheel(x, y, delta): over the fan (within 9 cells of its centre, when it
+// is out), its power, one step up towards you (delta < 0) and down away;
+// elsewhere the brush, towards you 1.15 times larger, away 1.15 times smaller,
+// its radius within 4 to 48 cells.
+// Locals: f32 3 4 the pointer's offset from the fan (grid).
 FUNCTION demo_wheel, (f32, f32, f32) -> ()
+    .local f32, f32
+    local.get 0                 // the drawn frame's pixels to the page's (s: 1 there)
+    ADDRESS state
+    f32.load 208
+    f32.div
+    local.set 0
+    local.get 1
+    ADDRESS state
+    f32.load 208
+    f32.div
+    local.set 1
+    ADDRESS state
+    i32.load 144
+    if
+        local.get 0
+        f32.const 0.5
+        f32.mul
+        f32.const 0.75
+        f32.add
+        ADDRESS state
+        f32.load 148
+        f32.sub
+        local.tee 3
+        local.get 3
+        f32.mul
+        local.get 1
+        f32.const 0.5
+        f32.mul
+        f32.const 0.75
+        f32.add
+        ADDRESS state
+        f32.load 152
+        f32.sub
+        local.tee 4
+        local.get 4
+        f32.mul
+        f32.add
+        f32.const 81.0
+        f32.le
+        if
+            local.get 2
+            f32.const 0.0
+            f32.lt
+            if i32
+                i32.const 1
+            else
+                i32.const -1
+            end_if
+            CALL fan_power
+            return
+        end_if
+    end_if
     ADDRESS state
     ADDRESS state
     f32.load 12
@@ -1809,7 +2853,9 @@ ENDFUNCTION demo_wheel
 // seconds), 3 pause or resume, 10 / 11 / 12 the curl's strength (none,
 // swirly 0.25, wild 0.6), 20 / 21 / 22 the colours (rainbow, two inks, fire
 // and ice), 30 / 31 / 32 the viscosity (water: none; syrup: a = 0.5 in 4
-// sweeps; honey: a = 3 in 16). Anything else is ignored.
+// sweeps; honey: a = 3 in 16), 40 the fan out (at (120, 135), facing right,
+// power 4) or away, 41 / 42 its power one step down / up (1 to 9). Anything
+// else is ignored.
 // -----------------------------------------------------------------------------
 FUNCTION demo_command, (i32) -> ()
     local.get 0
@@ -1919,12 +2965,57 @@ FUNCTION demo_command, (i32) -> ()
         f32.div
         f32.store 52
     end_if
+    local.get 0
+    i32.const 40
+    i32.eq
+    if                          // the fan out, where it starts, or away
+        ADDRESS state
+        ADDRESS state
+        i32.load 144
+        i32.const 1
+        i32.xor
+        i32.store 144
+        ADDRESS state
+        f32.const 120.0
+        f32.store 148
+        ADDRESS state
+        f32.const 135.0
+        f32.store 152
+        ADDRESS state
+        f32.const 1.0
+        f32.store 156
+        ADDRESS state
+        f32.const 0.0
+        f32.store 160
+        ADDRESS state
+        i32.const 4
+        i32.store 164
+        ADDRESS state
+        i32.const 0
+        i32.store 172
+    end_if
+    local.get 0
+    i32.const 41
+    i32.eq
+    if
+        i32.const -1
+        CALL fan_power
+    end_if
+    local.get 0
+    i32.const 42
+    i32.eq
+    if
+        i32.const 1
+        CALL fan_power
+    end_if
 ENDFUNCTION demo_command
 
 // -----------------------------------------------------------------------------
 // demo_frame() -> the cell updates: unless paused, the dye for this frame; the
-// stroke while a button is down, or, left alone for 120 frames (two seconds),
-// a burst every 30; the viscosity (when chosen) on u, then v; the curl and its
+// stroke while a button is down (not while the main button drags the fan),
+// or, left alone for 120 frames (two seconds), a burst every 30; the fan's jet
+// and its blades' turn (0.04 radians a frame per power step), when it is out;
+// the viscosity (when chosen) on u, then v; the curl and its
 // push; the divergence, the pressure and its gradient; the carrying. Then the
 // stroke's next start (the pointer as it is) and the drawing. The updates:
 // 129,600 cells times the passes over them (the curl, the divergence, 30
@@ -1950,7 +3041,12 @@ FUNCTION demo_frame, () -> (i32)
         i32.const 3
         i32.and
         if
-            CALL stroke
+            ADDRESS state
+            i32.load 172
+            i32.eqz
+            if                  // a stroke, unless the drag is the fan's
+                CALL stroke
+            end_if
             ADDRESS state
             i32.const 0
             i32.store 36
@@ -1975,6 +3071,21 @@ FUNCTION demo_frame, () -> (i32)
             if
                 CALL stir
             end_if
+        end_if
+        ADDRESS state
+        i32.load 144
+        if                      // the fan blows, and its blades turn
+            CALL fan_blow
+            ADDRESS state
+            ADDRESS state
+            f32.load 168
+            ADDRESS state
+            i32.load 164
+            f32.convert_i32_s
+            f32.const 0x1.47ae14p-5      // 0.04
+            f32.mul
+            f32.add
+            f32.store 168
         end_if
         ADDRESS state
         i32.load 48

@@ -164,24 +164,72 @@ Migration from 0.4.0. Most projects build unchanged; these change:
     kind of hop carries, the publish forms, frameworks, app kinds and NuGet features, and the
     four open limits (OB-3 to OB-6) with their workarounds. CI installs the .NET 8 runtime too,
     for the net8.0 rows.
+- **Wasm Demos: all six in tabs on the overview, a drawing of the controls over each frame, full
+  screen, a fan in the fluid, and a wheel for the swarm** (the owner's requests of 2026-12-01, made
+  twice; the second time also chose the swarm's start, its wheel and how the fan starts):
+  - **Tabs:** the overview opens on the demos themselves, a tab each with all its controls, the
+    particle swarm first ("particle swarm is default"); the address keeps the tab (`#fluid`).
+    Each panel is its page's demo block exactly, and the new
+    `Wasm_demos_overview_tabs_are_the_pages_demos` test fails when a page and its tab differ.
+  - **A drawing of the controls in the middle of the frame** until the reader first uses the demo
+    (a press, click, choice or wheel turn on the frame or its controls; the Full screen buttons
+    excepted, so a demo opened full screen still shows it): per gesture a large mouse whose
+    button, wheel or arrows flash, a trail when the gesture drags, and its sentence (the cloth's
+    are the owner's own, "Hold right click to tear the cloth" and "Hold left click to pinch the
+    cloth"). It is sized in container query units, a tenth of the frame's width a mouse, so full
+    screen shows it as large in proportion. `demo.js` builds it from the gesture row
+    (`data-mouse`, `data-drag`, `data-hint`), so the row and the drawing say the same; each row
+    opens with the word Mouse and names the button ("Left-drag", "Right click"), and the pages
+    name the mouse and the wheel wherever they name controls.
+  - **Full screen:** a button on the frame's top right corner and one in the strip fill the screen
+    with the frame and its strip; Esc or either button leaves ("Exit full screen (Esc)"). Where
+    the browser has no Fullscreen API or refuses it (an iPhone, a frame without
+    `allowfullscreen`), the demo fills the window instead, and Esc leaves that too.
+  - **Full screen at the screen's own resolution** (the owner: "Full screen should increase the
+    render size to full screen and not just upscale"): every module has `demo_resize(width,
+    height)`, the same demo at another size with its simulation kept, and `demo_state()`. In full
+    screen `demo.js` asks for as many device pixels as the frame covers (down to a multiple of 32,
+    up to 3840 by 2160) and sizes the frame to them, one frame pixel on one screen pixel. The
+    frames (and the swarm's density, the galaxy's light, the cloth's z-buffer) left the modules'
+    BSS: they live past every static byte, in memory a module grows only when a size needs more.
+    Life shows more of its board; the ray marcher, the galaxy and the cloth the same view in more
+    pixels; the swarm the same swarm in finer points (its physics stays in the page's frame); the
+    fluid its grid interpolated at every pixel, the fan drawn at the screen's size. The page's 960
+    by 540 draws the same pixels as before, bit for bit. `check.mjs` checks every module at 1920
+    by 1080 too (and at 2560 by 1440 where a scale is not whole): 172 checks.
+  - **A demo starts the first time it is shown** and steps only while it is shown, so six on one
+    page cost what the visible one costs.
+  - **The fluid's fan:** the Fan button puts out a fan the module draws (a housing, four curved
+    blades turning with its power, a hub, a knob on a stem) whose jet pulls the fluid in front of
+    it; drag it to move it, drag its knob to turn it, scroll on it (or Fan − and Fan +) to set its
+    power from 1 to 9. Dragging the fan pours and pushes nothing. No fan until Fan is pressed (the
+    owner's choice). The brush starts at 7 cells, half what it was. `check.mjs` holds the fan's
+    jet and drawing to the reference bit for bit and checks its turns, moves and power (14 more
+    checks).
+  - **The swarm's wheel** (the owner's pick, "Scroll pulls harder or softer"): the swarm was the
+    one demo whose wheel did nothing. Scrolling over it now sets the pull, 1.15 times harder a
+    notch up and softer a notch down, from 15 to 240 (60 at the start); the main button pushes at
+    1.5 times the pull. `check.mjs` steps it pulled and pushed against the reference (6 more
+    checks).
+
 - **Wasm Demos: three more, the owner's picks of 2026-11-27** (after "Wasm demo is not good
   enough" and a search of other WebAssembly projects for ideas): a galaxy collision, a cloth you
   can tear and a fluid you stir. Each is a hand-written `browser-wasm` module in
   `samples/WasmDemos` with a page of its own, on one core like the others (the owner's "One core
   everywhere").
-  - **Galaxy collision** (`galaxy.wasm`, 4.9 KB): two spiral galaxies, every pair of their 2,056
+  - **Galaxy collision** (`galaxy.wasm`, 5.6 KB): two spiral galaxies, every pair of their 2,056
     bodies pulling on each other, one body against four per `f32x4` instruction, drawn as fading
     light. Stars (1,024, 2,048 or 4,096), the encounter (a merger, a flyby, head-on), a drag to
     turn the view, the wheel to zoom, a right-click to drop a black hole. Paused, a frame adds
     0.28 of each colour (1 - 0.72), so the still picture keeps its colours (at the full colour, a
     still star's light settled at 3.6 times it, near white). Under Node on an i9-13900K, about
     1.3 billion pairs a second and 5 ms a frame at 2,048 stars.
-  - **Cloth you can tear** (`cloth.wasm`, 7.6 KB): 128 by 80 points held by 20,352 springs that
+  - **Cloth you can tear** (`cloth.wasm`, 8.3 KB): 128 by 80 points held by 20,352 springs that
     tear past three times their length, solved in four sets that share no point, four springs
     per instruction, in 8 Verlet substeps a frame. The wind, gravity (the moon's, the earth's,
     heavy) and a ball to drop it on; a drag pulls it, a right-drag cuts it; the module rasterizes
     it itself (perspective, a z-buffer, Gouraud shading). About 5 ms a frame, most of it drawing.
-  - **Fluid you stir** (`fluid.wasm`, 7.0 KB): Jos Stam's stable fluids on 480 by 270 cells,
+  - **Fluid you stir** (`fluid.wasm`, 10.1 KB): Jos Stam's stable fluids on 480 by 270 cells,
     drawn at 960 by 540. Strokes push the fluid and pour dye, viscosity is implicit diffusion
     (water, syrup, honey), vorticity confinement feeds the eddies, 30 Jacobi sweeps of the
     pressure go four cells per instruction, and advection carries the velocity and the dye (red,
@@ -573,6 +621,28 @@ Migration from 0.4.0. Most projects build unchanged; these change:
   then we throw an exception", with an AnyCPU app in an Alpine container as the example. That
   example works: the freestanding `linux-x64` build serves musl (tested in
   `mcr.microsoft.com/dotnet/runtime:10.0-alpine`).
+- **Wasm Demos: bigger numbers that still run at 60 frames a second on a 2.5 GHz core** (the
+  owner's requests of 2026-12-01, "put radical numbers that work on 2.5GHz cpus" and "add 1m and 2m
+  to particle swarm", the swarm's taken back the same day: "remove 1m and 2m to particle swarm, too
+  much"). Each figure is cycles a frame, measured under Node on one i9-13900K core
+  pinned by affinity with its clock sampled (about 2.89 GHz: the shell's processes run
+  throttled), and the time that makes at 2.5 GHz:
+  - **Particle swarm:** 500,000 particles at first (the owner's pick), choices 120,000, 240,000
+    and 500,000; a million and two million were tried, at 7.5 and 14.4 ms a frame at 2.5 GHz, and
+    taken out ("too much": the swarm's core filled with white). The density now fades before the
+    step, and each group of four particles adds its shares right after it moves, its four pixels
+    from one `i32x4`, so no position is read twice; the colours go four pixels a loop. The same
+    pixels as before, bit for bit, and 2.2 times as fast at 120,000: 3.7 million cycles a frame
+    there and 10 million at 500,000 (1.5 and 4.1 ms at 2.5 GHz).
+  - **Life:** 8192 by 8192 cells, 67 million (it was 4096 by 4096): about 23 million cycles a
+    frame, 9 ms at 2.5 GHz. `check.mjs` steps the whole board three generations against the
+    cell-by-cell reference.
+  - **Galaxy collision:** 3,072 stars at first (9.5 million pairs a frame, about 24 million cycles,
+    9.5 ms at 2.5 GHz); 4,096 stays a choice (15.4 ms there). Taking two bodies a pass was tried
+    and dropped: a pair's square root and division share the core's one divider, so it ran no
+    faster, and slower at 2,048.
+  - The cloth (about 15 to 18 million cycles, 6 to 7 ms) and the fluid (about 16 million, 6.4 ms)
+    already fit; the ray-marched scene refines as fast as the core allows.
 - **Wasm Demos: the mouse's gestures in a row under each demo** (the owner's pick of 2026-11-27,
   "Gesture row in the strip", after "the controls are not showing properly, mouse interactions
   like scroll to zoom, click left or right"). The gestures worked, checked with real mouse
@@ -600,7 +670,7 @@ Migration from 0.4.0. Most projects build unchanged; these change:
     6.3 ms at 500,000, of which colouring the frame is 1.5 ms at any count.
   - **Checked:** `check.mjs` steps 240,000 and 500,000 particles against the reference, bit for
     bit. It also checks the kept swarm and the newcomers on the ring, the density each frame
-    adds, the way back to 120,000, and six commands that are no count. `swarm.wasm` is 2.8 KB
+    adds, the way back to 120,000, and six commands that are no count. `swarm.wasm` is 3.7 KB
     (it was 2.5).
 - **The supported .NET SDKs are stated: .NET 10, every band, and .NET 11** (the owner's decision
   of 2026-11-26). The "What you need" section of Getting started now says so and names the CLI

@@ -1,7 +1,7 @@
 # Galaxy collision
 
-Two spiral galaxies meet, and every body pulls on every other: 2,048 stars and the two cores make
-4.2 million pairs of gravity a frame. Each WebAssembly instruction takes one body against four.
+Two spiral galaxies meet, and every body pulls on every other: 3,072 stars and the two cores make
+9.5 million pairs of gravity a frame. Each WebAssembly instruction takes one body against four.
 
 <div class="wasm-demo" data-module="galaxy.wasm" data-unit="pairs" data-wheel>
   <canvas width="960" height="540" aria-label="Two spiral galaxies colliding, every star pulling on every other"></canvas>
@@ -11,7 +11,8 @@ Two spiral galaxies meet, and every body pulls on every other: 2,048 stars and t
       <label class="wasm-demo-choice">Stars
         <select data-command>
           <option value="1024">1,024</option>
-          <option value="2048" selected>2,048</option>
+          <option value="2048">2,048</option>
+          <option value="3072" selected>3,072</option>
           <option value="4096">4,096</option>
         </select>
       </label>
@@ -26,9 +27,10 @@ Two spiral galaxies meet, and every body pulls on every other: 2,048 stars and t
       <button type="button" data-command="3">Pause</button>
     </span>
     <div class="wasm-demo-gestures">
-      <span class="wasm-demo-gesture" data-mouse="left"><b>Drag</b> turn the view</span>
-      <span class="wasm-demo-gesture" data-mouse="wheel"><b>Scroll</b> zoom in and out</span>
-      <span class="wasm-demo-gesture" data-mouse="right"><b>Right-click</b> drop a black hole</span>
+      <span class="wasm-demo-gestures-title">Mouse</span>
+      <span class="wasm-demo-gesture" data-mouse="left" data-drag data-hint="Hold left click and drag to turn the view"><b>Left-drag</b> turn the view</span>
+      <span class="wasm-demo-gesture" data-mouse="right" data-hint="Right click to drop a black hole"><b>Right click</b> drop a black hole</span>
+      <span class="wasm-demo-gesture" data-mouse="wheel" data-hint="Scroll to zoom in and out"><b>Scroll</b> zoom in and out</span>
     </div>
   </div>
   <p class="wasm-demo-help">The view turns slowly until you drag it. A black hole lands where you click, on the plane through the middle facing you; there can be six, and a seventh moves the oldest.</p>
@@ -92,11 +94,15 @@ These are the four pairs of one iteration:
             local.set 13
 ```
 
-The whole kernel, with the setup of the encounters, the drawing and the controls, is
+The whole kernel, with the setup of the encounters, the drawing, the mouse, the wheel and the
+controls, is
 [`galaxy.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/WasmDemos/Galaxy/galaxy.wasm.s).
-Under Node on an i9-13900K, a frame takes about 2.2 ms at 1,024 stars, 5 ms at 2,048 and 14 ms
-at 4,096. The gravity runs at about 1.3 billion pairs a second, and drawing takes 1 to 2 ms,
-depending on how much of the sky is lit. The figures under the demo are your browser's.
+Measured under Node on one core of an i9-13900K and counted in cycles, a frame takes about 12
+million at 2,048 stars, 24 million at 3,072 and 38 million at 4,096: at 2.5 GHz, 4.9, 9.5 and 15.4
+ms. 3,072 stars is the most that keeps 60 frames a second there. A pair costs a little over 2
+cycles: each four pairs take one square root and one division, and both wait for the core's one
+divider, so taking two bodies at once does not help (it was tried: the same speed, and slower at
+2,048). The figures under the demo are your browser's.
 
 ## Build one yourself
 
