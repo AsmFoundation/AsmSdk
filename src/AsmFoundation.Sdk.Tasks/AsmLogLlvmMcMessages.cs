@@ -68,7 +68,18 @@ public sealed class AsmLogLlvmMcMessages : Task
     /// <summary>The lines llvm-mc printed, in order (the assemble step's ConsoleOutput); none when it said nothing.</summary>
     public ITaskItem[] Output { get; set; } = [];
 
-    /// <summary>The source as llvm-mc was given it: where a message without a place belongs.</summary>
+    /// <summary>
+    /// The project's source, where a message without a place belongs (llvm-mc's own
+    /// "llvm-mc: error:" lines, and a wasm writer crash's "LLVM ERROR").
+    /// </summary>
+    /// <remarks>
+    /// The targets pass the source's full path, not the file llvm-mc was given: with
+    /// ImplicitUsings, WebAssembly or STRUCT lines that is a generated wrapper in obj/, and a
+    /// message at it would send the user to a file they never wrote (0.5.0's first builds did:
+    /// "obj/.../asm/implicit/sum.wasm.s : error llvm-mc: ... absolute addressing not
+    /// supported!"). Located messages need no help: the wrapper's line marker carries the
+    /// source's full path, which llvm-mc reports them at.
+    /// </remarks>
     [Required]
     public string SourceFile { get; set; } = "";
 

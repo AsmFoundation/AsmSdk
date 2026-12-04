@@ -503,7 +503,13 @@ Migration from 0.4.0. Most projects build unchanged; these change:
   (`mc-fill-size-truncated`, `mc-fill-pattern-truncated`, `mc-fill-negative-count`,
   `mc-fill-negative-size`, `mc-macro-positional`, `mc-user` for a `.warning` directive), every
   other warning and every llvm-mc error the code `llvm-mc`, at its file, line and column; one
-  from a macro's expansion is placed where the source invokes the macro. `NoWarn`,
+  from a macro's expansion is placed where the source invokes the macro, and one without a
+  place of its own (llvm-mc's own `error:` lines, a WebAssembly writer crash's `LLVM ERROR`)
+  at the source, by its full path, as llvm-mc's located messages name it: not at the
+  generated wrapper in `obj/` that `ImplicitUsings`, WebAssembly and `STRUCT` lines have
+  llvm-mc assemble (the release's first builds named that wrapper; found by the asmsdk
+  plugin's evaluation controls, pinned by
+  `WebAssemblyTests.A_wasm_writer_crash_is_reported_at_the_source_not_its_wrapper`). `NoWarn`,
   `WarningsAsErrors` and `WarningsNotAsErrors` take these codes as they take NASM's names, and
   a change to them assembles the `.s` sources again.
 
@@ -589,7 +595,7 @@ Migration from 0.4.0. Most projects build unchanged; these change:
   `labs`, `llabs` and `atof`, and on Linux `realpath`, `opendir`, `readdir`, `closedir` and
   `rewinddir` too (osx-x64 has two versions of those three, as of `stat`). A program calling one
   failed to link for Linux or macOS with "undefined symbol" unless it added an `AsmLibcSymbol`.
-- **Four corrections in the docs:**
+- **Corrections in the docs:**
   - the extending guide said a referencing `.csproj` calls
     `GetTargetPathWithTargetPlatformMoniker`; that target never runs, and the asm project's
     `Build` returns no item;
@@ -597,7 +603,17 @@ Migration from 0.4.0. Most projects build unchanged; these change:
     build to build;
   - the CLI guide now names `-p:UseCurrentRuntimeIdentifier=true` beside `-r <rid>` for
     `dotnet run`, which has no `--ucr`;
-  - the IDE guide says which Visual Studio goes with which SDK and why (`minimumMSBuildVersion`).
+  - the IDE guide says which Visual Studio goes with which SDK and why (`minimumMSBuildVersion`);
+  - seven pages still told users to add `<AsmFlags>-Xvc</AsmFlags>` for NASM's messages to
+    become MSBuild diagnostics (the project reference, the CI, IDE, project, troubleshooting and
+    NASM guides, the toolchain's tools page), which the SDK has passed itself since 0.3.0;
+    they say what the build does now (`-Xvc` and `-Z`, each warning with its code), and the
+    NASM guide silences a warning with `NoWarn`, not `AsmFlags`;
+  - the project reference's warning properties name llvm-mc's codes, `TreatWarningsAsErrors`
+    covers llvm-mc, and its intro says the defaults are 0.5.0's (it said 0.3.0's);
+  - the platforms guide names 0.5.0's RID sources (`--ucr`, a publish profile, a referencing
+    project's own RID) and solution platforms; "seven RIDs" became eight or ten where they
+    were stale (troubleshooting's `ASM0011`, the CI guide, the interop guide's NuGet example).
 
 ### Changed
 

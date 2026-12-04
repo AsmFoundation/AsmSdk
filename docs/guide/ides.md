@@ -68,10 +68,11 @@ them its inputs and outputs:
 So editing a `.asm` file makes the IDE build, and an unchanged project is skipped. Both item
 types carry `Visible="false"`: they name files that are already shown.
 
-**Errors you can click:** NASM prints `file:line: error:` text that MSBuild shows as plain output.
-Add `<AsmFlags>-Xvc</AsmFlags>`: NASM then prints Visual Studio's format, which MSBuild turns
-into diagnostics with a file and line, and the IDE's error list links them. lld's messages are
-already diagnostics.
+**Errors you can click:** NASM's and llvm-mc's errors and warnings are MSBuild diagnostics at
+their file and line, each warning with its name as its code (`label-orphan`,
+`mc-fill-size-truncated`), so the IDE's error list links them: the SDK runs NASM in Visual
+Studio's message format (`-Xvc`) and logs what it writes, and reads llvm-mc's output itself.
+lld's messages are diagnostics too.
 
 ## Per IDE
 

@@ -937,10 +937,15 @@
     <!-- Before ASM0019 and ASM0007, so the build lists llvm-mc's own messages first, at their
          lines. The warning lists are the entries NASM gets too (_AsmNoWarn and the others:
          those shaped like a warning name), so both assemblers read one list the same way and
-         the assemble options above record what the task acts on. -->
+         the assemble options above record what the task acts on. SourceFile is the project's
+         own file (its full path), not AssembledToolPath: with ImplicitUsings, WebAssembly or
+         STRUCT lines llvm-mc is given the wrapper in obj/, and a message without a place of its
+         own (a wasm writer crash's "LLVM ERROR") would then send the user to that generated
+         file; the located messages already name the source, through the wrapper's line marker
+         with its full path. -->
     <AsmLogLlvmMcMessages Condition="'%(_AsmSelectedSource.AsmLanguage)' == 'Gnu'"
                           Output="@(_AsmAssemblerOutput)"
-                          SourceFile="%(_AsmSelectedSource.AssembledToolPath)"
+                          SourceFile="%(_AsmSelectedSource.FullPath)"
                           TreatWarningsAsErrors="$(TreatWarningsAsErrors)"
                           NoWarn="@(_AsmNoWarn)"
                           WarningsAsErrors="@(_AsmWarningAsError)"

@@ -653,6 +653,22 @@ public sealed class WebAssemblyTests(SdkUnderTest sdk)
     }
 
     /// <summary>
+    /// llvm-mc's crash in the wasm object writer has no place of its own ("LLVM ERROR: LIMIT:
+    /// absolute addressing not supported!"), so AsmLogLlvmMcMessages logs it at the source it
+    /// is given. That is the project's limit.wasm.s, by its full path as llvm-mc's located
+    /// messages name it, and not the wrapper in obj/.../asm/implicit/ that llvm-mc assembled
+    /// (which the first 0.5.0 builds named: found by the asmsdk plugin's eval controls).
+    /// </summary>
+    [Fact]
+    public void A_wasm_writer_crash_is_reported_at_the_source_not_its_wrapper()
+    {
+        CommandResult build = sdk.BuildTestProject("WasmConstant");
+        Assert.True(build.ExitCode != 0, $"WasmConstant built, but must fail with ASM0019: {build.Tail()}");
+        Assert.Matches(new Regex(@"WasmConstant[/\\]limit\.wasm\.s : error llvm-mc: LIMIT: absolute addressing not supported!"), build.StdOut);
+        Assert.DoesNotMatch(new Regex(@"implicit[/\\]limit\.wasm\.s : error"), build.StdOut);
+    }
+
+    /// <summary>
     /// The same rules for settings: a program for the browser (ASM0017), a define with a value
     /// (ASM0018, labels have none), a pattern in a module's exports file (ASM0030, wasm-ld takes
     /// exact names). WasmRules builds as it is; each setting alone stops it.
