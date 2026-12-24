@@ -39,6 +39,11 @@ Each SDK release names the one it was tested with.
 
 ### Fixed
 
+- **The guide's example of a code generator started builds without end.** "Extending the build" ran
+  `dotnet run tools/gen_tables.cs` in a target. Beside a project file, that command runs the project
+  and not the C# file, so each build started another one, four at a time for a project with four
+  platforms. The guide now says `dotnet run --file`, and shows how one run serves every platform.
+  If you copied the old example, add `--file`.
 - `llms.txt` said that AsmSdk builds Linux files only. It names all targets now, and the links in the
   site's cards are links in the Markdown copies too (`docs/llms.cs`).
 

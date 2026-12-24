@@ -151,21 +151,34 @@ between releases.
 - **Run it before `AsmPrepare`,** so that the items exist when the include path and the
   dependencies are computed.
 
-**Generate a source file** (for example a table computed by a .NET 10 file-based app):
+**Generate a source file** (for example tables computed by a C# file):
 
 ```xml
-<Target Name="GenerateTables" BeforeTargets="AsmPrepare" Inputs="tools/gen_tables.cs" Outputs="$(IntermediateOutputPath)gen/tables.asm">
-  <MakeDir Directories="$(IntermediateOutputPath)gen" />   <!-- a clean obj/ has no gen/ yet -->
-  <Exec Command="dotnet run tools/gen_tables.cs -- &quot;$(IntermediateOutputPath)gen/tables.asm&quot;" />
+<Target Name="GenerateTables" BeforeTargets="AsmPrepare">
+  <!-- One run for all platforms: without these properties, each of them asks for the same thing. -->
+  <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="WriteTables"
+           RemoveProperties="RuntimeIdentifier;OutputPath;OutDir;PublishDir" />
   <ItemGroup>
-    <Compile Include="$(IntermediateOutputPath)gen/tables.asm" />
-    <FileWrites Include="$(IntermediateOutputPath)gen/tables.asm" />
+    <Compile Include="$(BaseIntermediateOutputPath)gen/tables.asm" />
   </ItemGroup>
+</Target>
+
+<Target Name="WriteTables" Inputs="tools/gen_tables.cs" Outputs="$(BaseIntermediateOutputPath)gen/tables.asm">
+  <MakeDir Directories="$(BaseIntermediateOutputPath)gen" />   <!-- a clean obj/ has no gen/ yet -->
+  <Exec Command="dotnet run --file tools/gen_tables.cs -- &quot;$(BaseIntermediateOutputPath)gen/tables.asm&quot;" />
 </Target>
 ```
 
-With `Inputs` and `Outputs` on a target, MSBuild still runs the target's item groups when
-it skips the target as up to date. The `Compile` item exists either way.
+- **Write `--file`.** Beside a project, `dotnet run tools/gen_tables.cs` runs the project and
+  hands it the name as an argument. From a target, that builds the project again, which runs the
+  target again, and so on without end.
+- **Two targets, because a project with several RIDs builds them side by side.** Each would
+  start the generator, and several runs of one C# file at the same time get in each other's way.
+  Asked for the same target with the same properties, MSBuild runs it once and the others wait.
+- **`Inputs` and `Outputs`** keep the generator quiet until the C# file changes. The `Compile`
+  item is in the other target, so it is there in every build.
+
+The [Cycles example](../examples/cycles.md) works this way.
 
 **Keep tools out of design-time builds.** IDEs run `Compile` and `CoreCompile` on every
 project load with `DesignTimeBuild=true` (see [IDEs](ides.md)). A target hooked to
