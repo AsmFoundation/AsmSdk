@@ -8,6 +8,13 @@ packages. The format follows
 The toolchain packages carry their own version (`toolchain/versions.json`).
 Each SDK release names the one it was tested with.
 
+## [Unreleased]
+
+### Fixed
+
+- `llms.txt` said that AsmSdk builds Linux files only. It names all targets now, and the links in the
+  site's cards are links in the Markdown copies too (`docs/llms.cs`).
+
 ## [0.5.0] — 2026-12-04
 
 .NET projects take asm code the way they take any package. C#, F# and Visual Basic apps and

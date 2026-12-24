@@ -52,6 +52,10 @@ internal static partial class Llms
     [GeneratedRegex(@"(!?\[[^\]]*\]\()([^)\s]+)(\))")]
     private static partial Regex LinkTarget();
 
+    /// <summary>A link or a picture written as HTML, href="target", src="target" or poster="target", as on a page's cards.</summary>
+    [GeneratedRegex("""(\b(?:href|src|poster)=")([^"]+)(")""")]
+    private static partial Regex HtmlTarget();
+
     /// <summary>A DocFX include line: [!include[name](path)].</summary>
     [GeneratedRegex(@"^\[!include\[[^\]]*\]\(([^)]+)\)\]\s*$", RegexOptions.Multiline)]
     private static partial Regex Include();
@@ -136,12 +140,14 @@ internal static partial class Llms
     }
 
     /// <summary>
-    /// The name/href pairs of a toc.yml. Only the flat form the site uses is accepted
-    /// ("- name: X" then "  href: Y"); nested items fail loudly instead of being skipped.
+    /// The name/href pairs of a toc.yml, its groups flattened. Only the two forms the site uses are
+    /// accepted: "- name: X" then "  href: Y", and a group, "- name: X" then "  items:" and its own
+    /// entries two spaces further in. Anything else fails loudly, so that no page drops out of llms.txt
+    /// unnoticed.
     /// </summary>
     /// <param name="path">The toc.yml file.</param>
-    /// <returns>The entries, in file order.</returns>
-    /// <exception cref="InvalidDataException">The file is missing, nests items, or has an entry without both keys.</exception>
+    /// <returns>The entries, in file order. A group's name is not among them: it has no page.</returns>
+    /// <exception cref="InvalidDataException">The file is missing, nests a group in a group, or has an entry without both keys.</exception>
     private static List<(string Name, string Href)> ReadToc(string path)
     {
         if (!File.Exists(path))
@@ -150,7 +156,8 @@ internal static partial class Llms
         }
 
         var entries = new List<(string, string)>();
-        string? name = null;
+        string? name = null;        // the entry whose href or items must come next
+        string indent = "";         // "  " while inside a group
         foreach (string raw in File.ReadLines(path))
         {
             string line = raw.TrimEnd();
@@ -159,22 +166,33 @@ internal static partial class Llms
                 continue;
             }
 
+            // An entry at the margin ends the group before it.
             if (line.StartsWith("- name:", StringComparison.Ordinal))
             {
-                name = Unquote(line["- name:".Length..]);
+                indent = "";
             }
-            else if (line.StartsWith("  href:", StringComparison.Ordinal) && name is not null)
+
+            if (line.StartsWith(indent + "- name:", StringComparison.Ordinal) && name is null)
             {
-                entries.Add((name, Unquote(line["  href:".Length..])));
+                name = Unquote(line[(indent + "- name:").Length..]);
+            }
+            else if (line.StartsWith(indent + "  href:", StringComparison.Ordinal) && name is not null)
+            {
+                entries.Add((name, Unquote(line[(indent + "  href:").Length..])));
+                name = null;
+            }
+            else if (line == "  items:" && indent.Length == 0 && name is not null)
+            {
+                indent = "  ";
                 name = null;
             }
             else
             {
-                throw new InvalidDataException($"{path}: unexpected line \"{line}\" (only flat name/href entries are supported)");
+                throw new InvalidDataException($"{path}: unexpected line \"{line}\" (an entry is a name, then its href or one level of items)");
             }
         }
 
-        return entries;
+        return name is null ? entries : throw new InvalidDataException($"{path}: the last entry, \"{name}\", has neither href nor items");
     }
 
     /// <summary>A YAML scalar without its surrounding quotes.</summary>
@@ -337,7 +355,7 @@ internal static partial class Llms
     }
 
     /// <summary>
-    /// The page's Markdown with its relative links rewritten. For the .html.md copies, a link to
+    /// The page's Markdown with its relative links rewritten, those written as HTML too. For the .html.md copies, a link to
     /// another page becomes a link to that page's copy; for llms-full.txt, every relative link
     /// becomes an absolute URL of the site (pages as .html). Links in code blocks are left alone.
     /// </summary>
@@ -365,44 +383,47 @@ internal static partial class Llms
                 continue;
             }
 
-            lines[i] = LinkTarget().Replace(lines[i], match =>
-            {
-                string target = match.Groups[2].Value;
-                if (target.StartsWith('#') || target.Contains("://", StringComparison.Ordinal)
-                    || target.StartsWith("mailto:", StringComparison.Ordinal) || target.StartsWith('/'))
-                {
-                    return match.Value;     // an anchor on the same page, or already absolute
-                }
-
-                string path = target, anchor = "";
-                int hash = target.IndexOf('#');
-                if (hash >= 0)
-                {
-                    path = target[..hash];
-                    anchor = target[hash..];
-                }
-
-                string resolved = Resolve(folder, path);
-                bool isPage = resolved.EndsWith(".md", StringComparison.Ordinal);
-                if (isPage && !sources.Contains(resolved))
-                {
-                    // A page outside the navigation (the landing page): link its HTML, which exists.
-                    if (resolved != "index.md")
-                    {
-                        throw new InvalidDataException($"{page.Source} links to {target}, which is not a page of the site");
-                    }
-
-                    return match.Groups[1].Value + baseUrl + anchor + match.Groups[3].Value;
-                }
-
-                string rewritten = absolute
-                    ? baseUrl + (isPage ? HtmlPath(resolved) : resolved) + anchor
-                    : isPage ? path[..^3] + ".html.md" + anchor : target;
-                return match.Groups[1].Value + rewritten + match.Groups[3].Value;
-            });
+            lines[i] = HtmlTarget().Replace(LinkTarget().Replace(lines[i], Rewritten), Rewritten);
         }
 
         return string.Join('\n', lines);
+
+        // One link, whichever way it is written: group 1 is what stands before its target, group 3 what follows it.
+        string Rewritten(Match match)
+        {
+            string target = match.Groups[2].Value;
+            if (target.StartsWith('#') || target.Contains("://", StringComparison.Ordinal)
+                || target.StartsWith("mailto:", StringComparison.Ordinal) || target.StartsWith('/'))
+            {
+                return match.Value;     // an anchor on the same page, or already absolute
+            }
+
+            string path = target, anchor = "";
+            int hash = target.IndexOf('#');
+            if (hash >= 0)
+            {
+                path = target[..hash];
+                anchor = target[hash..];
+            }
+
+            string resolved = Resolve(folder, path);
+            bool isPage = resolved.EndsWith(".md", StringComparison.Ordinal);
+            if (isPage && !sources.Contains(resolved))
+            {
+                // A page outside the navigation (the landing page): link its HTML, which exists.
+                if (resolved != "index.md")
+                {
+                    throw new InvalidDataException($"{page.Source} links to {target}, which is not a page of the site");
+                }
+
+                return match.Groups[1].Value + baseUrl + anchor + match.Groups[3].Value;
+            }
+
+            string rewritten = absolute
+                ? baseUrl + (isPage ? HtmlPath(resolved) : resolved) + anchor
+                : isPage ? path[..^3] + ".html.md" + anchor : target;
+            return match.Groups[1].Value + rewritten + match.Groups[3].Value;
+        }
     }
 
     /// <summary>Resolves a relative path against a folder of the site ("guide/" + "../toolchain/x.md").</summary>
@@ -459,10 +480,11 @@ internal static partial class Llms
         text.Append("# AsmSdk\n\n")
             .Append("> ").Append(description).Append("\n\n")
             .Append("AsmSdk is the MSBuild SDK `AsmFoundation.Sdk` on nuget.org (latest release: ").Append(version).Append(").\n")
-            .Append("A project file, `.asmproj`, builds NASM x86-64 assembly into Linux shared libraries, static libraries\n")
-            .Append("or executables with `dotnet build`, shares them as NuGet packages, and sits in the same solution as the\n")
-            .Append("C# projects that call it. Restore downloads the assembler and linker, so nothing else is installed.\n")
-            .Append("The outputs are Linux x86-64 ELF files; the build runs on Windows, Linux and macOS.\n\n")
+            .Append("A project file, `.asmproj`, builds assembly into shared libraries, static libraries, programs and\n")
+            .Append("WebAssembly modules with `dotnet build`, shares them as NuGet packages, and sits in the same solution as\n")
+            .Append("the C# projects that call it. Restore downloads the assembler and linker, so nothing else is installed.\n")
+            .Append("x64 sources are NASM; ARM64 and WebAssembly sources are the syntax of LLVM's assembler. The targets are\n")
+            .Append("Windows, Linux and macOS on x64 and ARM64, and WebAssembly; any build machine builds all of them.\n\n")
             .Append("Start a project with a `global.json` that names the SDK, `{ \"msbuild-sdks\": { \"AsmFoundation.Sdk\": \"")
             .Append(version).Append("\" } }`,\nand a project file that begins `<Project Sdk=\"AsmFoundation.Sdk\">`.\n\n")
             .Append("Every page below is linked as Markdown. [llms-full.txt](").Append(baseUrl)
