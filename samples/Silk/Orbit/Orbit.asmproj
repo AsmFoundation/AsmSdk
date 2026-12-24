@@ -1,0 +1,10 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Orbit: the engine of silk.cs. One function, whose PROTO line gives the script its C# method,
+    Orbit.Orbit.OrbitRun: the script only names this project.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;osx-x64</RuntimeIdentifiers>
+    <AssemblyName>orbit</AssemblyName>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,11 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Guard: one function, guard_call, that calls another and reports the rules of the calling
+    convention it broke. The rules differ between Windows and the rest on x64, and between x64 and
+    ARM64; the two sources know them. ../Check turns the report into sentences.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;linux-musl-x64;linux-musl-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <AssemblyName>guard</AssemblyName>
+  </PropertyGroup>
+</Project>

@@ -8,6 +8,24 @@ WordCount are Linux x64 code (Linux system calls, or glibc), and say so with
 `<RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>`; HexDump is Linux x64 code and a WASI
 command (`linux-x64;wasi-wasm`).
 
+In a clone, `dotnet build` and `dotnet run` work in the folder at once: its `global.json` names a
+published version of the SDK, and nuget.org has it.
+
+**The gallery** opens the [Examples](../examples/index.md): seven small programs, each showing one
+thing that assembly can do with the SDK.
+
+| Sample | Shows | Runs on |
+|---|---|---|
+| [`Colors`](../examples/colors.md) (`Vec`, `App`) | a SQLite extension of a few kilobytes, used from plain SQL: a library whose name, export and function table its host decides, the table as a `STRUCT` line, x64 and ARM64 sources | Windows, Linux and macOS, x64 and ARM64 |
+| [`Postcard`](../examples/postcard.md) | a web server with its pages inside, one static file of about 5 KB, alone in its container: content compressed into the program by a C# file during the build | Linux x64 |
+| [`Live`](../examples/live.md) (`Scene`, `Host`) | a library that is built again and swapped while the program that calls it goes on running | x64 |
+| [`Guard`](../examples/guard.md) (`Guard`, `Suspects`, `Check`, `Guard.Tests`) | a test that sees a broken calling convention: lost registers, flags left set, reads past the end of the data | Windows, Linux and macOS, x64 and ARM64 |
+| [`Cycles`](../examples/cycles.md) (`Probes`, `App`) | assembly written by a C# file during the build, once for all platforms and only when its list changes; the time each instruction takes | x64 |
+| [`Fibers`](../examples/fibers.md), [`consumers/Rain`](../examples/fibers.md) | a package that gives assembly new words: macros in an include file, a static library per platform, used by version | x64 |
+| [`Silk`](../examples/silk.md) (`silk.cs`, `Orbit`) | one C# file with an assembly engine behind it, through `#:project` | x64 |
+
+Where the table says x64 alone, the project builds for Windows, Linux (glibc and musl) and macOS.
+
 **The small `Hello.*` samples** show one kind of project each, in a few lines:
 
 | Sample | Shows |
@@ -32,9 +50,9 @@ command (`linux-x64;wasi-wasm`).
 | [`WordCount`](../examples/wordcount.md) | `wc` on glibc: PLT calls, a libc data object through the GOT, `AsmLibcSymbol`, SSE2 counting |
 | [`HexDump`](../examples/hexdump.md) | `xxd` with no libc: `_start`, raw system calls, a static executable of about 4 KB; and `wasi-wasm` (`main.wasi.s`, a WASI command of about 2.5 KB) |
 
-`Samples.slnx` holds them all except the two under `consumers/`, which sit outside the solution
-because the packages they use must be packed first, and `callers/`, which build with their own
-languages' tools.
+`Samples.slnx` holds them all, with three exceptions: the projects under `consumers/`, because the
+packages they use must be packed first; `callers/`, which build with their own languages' tools; and
+`silk.cs`, which is a file and not a project (its engine is in the solution).
 
 **The [WebAssembly](../guide/webassembly.md) samples** run in a browser, Node or wasmtime:
 
@@ -49,9 +67,9 @@ languages' tools.
 ## How they are checked
 
 [`tests/AsmSdk.Tests`](https://github.com/AsmFoundation/AsmSdk/tree/main/tests/AsmSdk.Tests),
-an xunit v3 project, packs the SDK and the toolchain into a local feed, then builds the
-samples against it, with a fresh `NUGET_PACKAGES`. Each of its tests (712 at 0.5.0, besides 5
-that pin known bugs) checks one expectation:
+an xunit v3 project, packs the SDK and the toolchain, puts them into a fresh NuGet cache of its
+own, and builds the samples with them: with the SDK of the checkout, not the published one. Each of
+its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
 
 - **the eight native RIDs** (`CrossPlatformTests`): one project's object format, exports and
   qualified sources per RID; the C library of each OS; programs that export what their
@@ -78,6 +96,11 @@ that pin known bugs) checks one expectation:
   field kind called from C#, the asm code reading back what C# wrote, packages with their
   bindings and no SDK dependency, and a C program compiled against the header (where a C
   compiler is);
+- **the gallery** (`ExampleGalleryTests`): what its pages say. The names SQLite finds, and every
+  vector length up to 300; Postcard's answers, its size and its container; new code in a program
+  that goes on running, a typo included; the exact mistakes the guard names on each platform; one
+  run of the generator for four platforms; the Fibers package, and Rain's picture, equal on Windows,
+  Linux and macOS; Silk's engine, bit for bit against C#;
 - **the realistic samples** (`ExampleTests`): Crc32C's exports, constants, packages, own unit
   tests and NuGet consumer; WordCount's imports, counts and errors; HexDump's size, output and
   errors (see [Examples](../examples/index.md#how-they-are-checked));

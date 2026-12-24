@@ -1,0 +1,17 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Vec: a SQLite extension in assembly. SQLite loads the shared library this project builds and
+    gets one new SQL function, vec_distance(a, b); see vec.asm.
+
+    What it shows: assembly inside a program somebody else wrote. The host decides everything
+    about the file: its name, its one export, the calling convention and the table of functions it
+    hands over. The project gives each platform exactly that:
+      - vec.dll, libvec.so and libvec.dylib from two sources, vec.asm (x64) and vec.s (ARM64);
+      - a STRUCT line names the fields of the host's table, for both sources;
+      - freestanding, so the library needs nothing beside the SQLite that loads it.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;linux-musl-x64;linux-musl-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <AssemblyName>vec</AssemblyName>
+  </PropertyGroup>
+</Project>

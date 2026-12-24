@@ -1,0 +1,18 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Rain: digital rain in the terminal, a hundred and sixty drops that each run a loop of their own.
+
+    What it shows: an assembly package used by version. The one PackageReference puts fibers.inc
+    on the include path, so rain.asm can say SPAWN and SLEEP, and fibers.lib or libfibers.a on the
+    link line, for each platform. Pack samples/Fibers first; the end-to-end tests do.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>libc</TargetFramework>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;osx-x64</RuntimeIdentifiers>
+    <AssemblyName>rain</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Samples.Fibers" Version="1.0.0" />
+  </ItemGroup>
+</Project>

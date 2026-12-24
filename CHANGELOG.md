@@ -10,6 +10,26 @@ Each SDK release names the one it was tested with.
 
 ## [Unreleased]
 
+### Added
+
+- **Samples: seven small programs, each showing one thing that assembly can do with the SDK.** They
+  open the documentation's Examples section, whose page is new: a card per program with the command,
+  what it shows and one sentence. All of them build with 0.5.0.
+  - `samples/Colors`: a SQLite extension (`vec.asm`, `vec.s`; every native RID) that adds
+    `vec_distance` to SQL, and a C# program that names colors with it.
+  - `samples/Postcard`: a web server for Linux x64 with its pages inside, a static file of about 5 KB
+    for a `FROM scratch` container.
+  - `samples/Live`: a picture in the terminal whose assembly is built again and swapped when its
+    source is saved.
+  - `samples/Guard`: a function that calls another and reports which rules of the calling convention
+    it broke, for xunit tests (every native RID), and eleven functions with planted mistakes.
+  - `samples/Cycles`: the time each instruction takes, measured by loops that a C# file writes during
+    the build.
+  - `samples/Fibers`: a package with `SPAWN`, `YIELD` and `SLEEP` for x64 assembly, and
+    `samples/consumers/Rain`, which uses it.
+  - `samples/Silk`: `silk.cs`, one C# file that names an assembly project with `#:project`.
+  - `ExampleGalleryTests` checks what their pages say, on all five build machines.
+
 ### Changed
 
 - **The samples build from a fresh clone.** `samples/nuget.config` takes the SDK and its toolchain

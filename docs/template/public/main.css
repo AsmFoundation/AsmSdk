@@ -694,3 +694,31 @@ html.wasm-demo-full-open { overflow: hidden; }
   .wasm-demo-mouse *, .wasm-demo-mouse-move, .wasm-demo-mouse-scroll path { animation: none !important; }
   .wasm-demo-hint { transition: none; }
 }
+
+/* ---------------------------------------------------------------- Examples (docs/examples)
+   The index is the owner's pick of 2026-12-24, "Type this, get that": a card is the command, the
+   picture or film of what it prints or serves, and what that shows. Every picture is a real run,
+   recorded from the finished sample. */
+.ex-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 1.6rem; margin: 1rem 0 2.6rem; }
+.ex-card { display: flex; flex-direction: column; border: 1px solid var(--asm-paper-line); border-radius: 10px; overflow: hidden; color: var(--bs-body-color); text-decoration: none; background: var(--bs-body-bg); transition: border-color .15s; }
+.ex-card:hover { border-color: var(--asm-face); }
+.ex-card:focus-visible { outline: 2px solid var(--asm-face); outline-offset: 2px; }
+.ex-cmd { background: var(--asm-night-deep); color: var(--asm-mist); font: 500 min(0.8rem, 3.05vw)/1.5 var(--bs-font-monospace); /* a phone shows the longest command whole */ padding: 0.65rem 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex-cmd b { color: var(--asm-logo-mint); font-weight: 600; }
+.ex-pic { display: block; aspect-ratio: 16 / 9; background: var(--asm-night); overflow: hidden; }
+.ex-pic img, .ex-pic video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ex-pic .ex-top { object-position: left top; }
+.ex-say { padding: 0.95rem 1.05rem 1.15rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.ex-say strong { font-size: 1.22rem; line-height: 1.2; font-weight: 700; font-stretch: 112%; letter-spacing: -0.01em; color: var(--asm-heading); }
+.ex-say > span { font-size: 0.98rem; line-height: 1.5; }
+.ex-depth { list-style: none; padding: 0; margin: 0 0 2rem; max-width: none !important; border-top: 1px solid var(--asm-paper-line); }
+.ex-depth li { display: grid; grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); gap: 0 1.5rem; padding: 0.6rem 0; border-bottom: 1px solid var(--asm-paper-line); }
+.ex-depth a { font-weight: 620; text-decoration: none; }
+.ex-depth a:hover { text-decoration: underline; }
+.ex-depth span { color: var(--bs-secondary-color); }
+@media (max-width: 640px) { .ex-depth li { grid-template-columns: 1fr; } }
+/* A run's picture or film on an example's own page. */
+.ex-shot { margin: 1.2rem 0 1.6rem; }
+.ex-shot img, .ex-shot video { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--asm-paper-line); background: var(--asm-night); }
+.ex-shot figcaption { margin-top: 0.5rem; font-size: 0.92rem; color: var(--bs-secondary-color); }
+.ex-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0 1rem; }

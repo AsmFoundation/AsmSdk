@@ -1,0 +1,34 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Probes: loops that time instructions, written by C# during the build.
+
+    What it shows: a target that generates source. It runs generate.cs, a single C# file, on
+    instructions.txt; what comes out is assembled with probes.asm. Inputs and Outputs keep it
+    quiet until the list changes.
+    Tables, unrolled loops and near-copies of one routine can be made the same way.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;osx-x64</RuntimeIdentifiers>
+    <AssemblyName>probes</AssemblyName>
+  </PropertyGroup>
+
+  <!--
+    The four platforms are built side by side, and all need the same file. A platform's build
+    differs from the others in these properties; without them MSBuild sees one request for
+    WriteLoops, runs it once and lets the others wait. Four runs of one script at the same time would
+    get in each other's way.
+  -->
+  <Target Name="GenerateLoops" BeforeTargets="AsmPrepare">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="WriteLoops" RemoveProperties="RuntimeIdentifier;OutputPath;OutDir;PublishDir" />
+    <ItemGroup>
+      <AsmIncludeDirectory Include="$(BaseIntermediateOutputPath)gen/" />
+      <None Include="$(BaseIntermediateOutputPath)gen/loops.inc" />
+    </ItemGroup>
+  </Target>
+
+  <!-- With its file named by "file": beside a project, `dotnet run generate.cs` would run the project. -->
+  <Target Name="WriteLoops" Inputs="instructions.txt;generate.cs" Outputs="$(BaseIntermediateOutputPath)gen/loops.inc">
+    <MakeDir Directories="$(BaseIntermediateOutputPath)gen" />
+    <Exec Command="dotnet run --file generate.cs -- instructions.txt &quot;$(BaseIntermediateOutputPath)gen/loops.inc&quot;" />
+  </Target>
+</Project>

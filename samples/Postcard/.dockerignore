@@ -1,0 +1,3 @@
+# The image needs one file; without this, bin/ and obj/ would be sent to Docker with it.
+*
+!out/postcard

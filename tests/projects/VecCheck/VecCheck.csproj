@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    VecCheck: plays SQLite for the extension of samples/Colors/Vec, so that its arithmetic and its
+    reads can be checked where a real SQLite would hide them. ExampleGalleryTests runs it on
+    every build machine, with that machine's own build of the library; the real SQLite is in the
+    sample itself.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../samples/Colors/Vec/Vec.asmproj" />
+  </ItemGroup>
+</Project>

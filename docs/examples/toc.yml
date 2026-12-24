@@ -1,14 +1,34 @@
 - name: Overview
   href: index.md
-- name: "Crc32C: an assembly library for .NET"
-  href: crc32c.md
-- name: Shipping to .NET through NuGet
-  href: nuget-for-dotnet.md
-- name: Testing and measuring from C#
-  href: testing-and-benchmarks.md
-- name: Crc32C from C++, Python, Rust, Go and Zig
-  href: callers.md
-- name: "WordCount: a tool on libc"
-  href: wordcount.md
-- name: "HexDump: a tool without libc"
-  href: hexdump.md
+- name: Where assembly can run
+  items:
+  - name: "Colors: add a function to SQLite"
+    href: colors.md
+  - name: "Postcard: ship a website as one file"
+    href: postcard.md
+- name: How assembly is made
+  items:
+  - name: "Live: change it while it runs"
+    href: live.md
+  - name: "Guard: catch a lost register"
+    href: guard.md
+  - name: "Cycles: let C# write the assembly"
+    href: cycles.md
+  - name: "Fibers: new words from a package"
+    href: fibers.md
+  - name: "Silk: give a C# script an engine"
+    href: silk.md
+- name: In depth
+  items:
+  - name: "Crc32C: an assembly library for .NET"
+    href: crc32c.md
+  - name: Shipping to .NET through NuGet
+    href: nuget-for-dotnet.md
+  - name: Testing and measuring from C#
+    href: testing-and-benchmarks.md
+  - name: Crc32C from C++, Python, Rust, Go and Zig
+    href: callers.md
+  - name: "WordCount: a tool on libc"
+    href: wordcount.md
+  - name: "HexDump: a tool without libc"
+    href: hexdump.md

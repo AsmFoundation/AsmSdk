@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Check: runs functions under the guard and says what each one broke. AbiGuard.cs is the part to
+    use from tests of your own, which reference this project (../Guard.Tests does); Program.cs runs
+    it over ../Suspects.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>check</AssemblyName>
+    <RootNamespace>Samples.Guarding</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Guard/Guard.asmproj" />
+    <ProjectReference Include="../Suspects/Suspects.asmproj" />
+  </ItemGroup>
+</Project>

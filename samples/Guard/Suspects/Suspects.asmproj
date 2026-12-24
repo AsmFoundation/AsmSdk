@@ -1,0 +1,10 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Suspects: functions that return the right answer and break the calling convention, one rule each.
+    ../Check finds out which. Each has no PROTO line, because the guard calls them by address.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;linux-musl-x64;linux-musl-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <AssemblyName>suspects</AssemblyName>
+  </PropertyGroup>
+</Project>

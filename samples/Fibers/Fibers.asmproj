@@ -1,0 +1,19 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Fibers: a package for other assembly projects. It holds a static library and an include file
+    whose macros read like new instructions: SPAWN, YIELD, SLEEP (include/fibers.inc).
+
+    "dotnet pack" puts both into Samples.Fibers.1.0.0.nupkg, one library per platform. A project
+    that names the package gets the include file on its path and the library on its link line;
+    samples/consumers/Rain is one.
+  -->
+  <PropertyGroup>
+    <OutputType>StaticLibrary</OutputType>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;osx-x64</RuntimeIdentifiers>
+    <AssemblyName>fibers</AssemblyName>
+    <PackageId>Samples.Fibers</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>AsmFoundation samples</Authors>
+    <Description>Sample: SPAWN, YIELD and SLEEP for x64 assembly, cooperative fibers as macros and a static library for Windows, Linux and macOS.</Description>
+  </PropertyGroup>
+</Project>

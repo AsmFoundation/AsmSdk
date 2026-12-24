@@ -276,7 +276,15 @@ The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.g
   [CI and releases](https://asmfoundation.github.io/AsmSdk/guide/ci-and-release.html) ·
   [Extending the build](https://asmfoundation.github.io/AsmSdk/guide/extending.html) ·
   [Troubleshooting](https://asmfoundation.github.io/AsmSdk/guide/troubleshooting.html)
-- **Examples** -
+- **[Examples](https://asmfoundation.github.io/AsmSdk/examples/index.html)** -
+  [a function for SQLite](https://asmfoundation.github.io/AsmSdk/examples/colors.html) ·
+  [a website in one file](https://asmfoundation.github.io/AsmSdk/examples/postcard.html) ·
+  [code that changes while it runs](https://asmfoundation.github.io/AsmSdk/examples/live.html) ·
+  [a test that catches lost registers](https://asmfoundation.github.io/AsmSdk/examples/guard.html) ·
+  [assembly written by C#](https://asmfoundation.github.io/AsmSdk/examples/cycles.html) ·
+  [new words from a package](https://asmfoundation.github.io/AsmSdk/examples/fibers.html) ·
+  [an engine for a C# script](https://asmfoundation.github.io/AsmSdk/examples/silk.html)
+- **Examples in depth** -
   [Crc32C](https://asmfoundation.github.io/AsmSdk/examples/crc32c.html) ·
   [Shipping to .NET through NuGet](https://asmfoundation.github.io/AsmSdk/examples/nuget-for-dotnet.html) ·
   [Testing and measuring from C#](https://asmfoundation.github.io/AsmSdk/examples/testing-and-benchmarks.html) ·

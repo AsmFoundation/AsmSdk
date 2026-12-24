@@ -9,7 +9,7 @@
     ],
     "resource": [
       {
-        "files": [ "images/**", "demos/*.wasm", "demos/*.js" ]
+        "files": [ "images/**", "demos/*.wasm", "demos/*.js", "examples/media/**" ]
       }
     ],
     "output": "_site",

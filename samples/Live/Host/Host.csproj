@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Host: draws the scene in the terminal and swaps the assembly behind it whenever scene.asm is
+    saved (see Scene.cs).
+
+    There is no ProjectReference to Scene.asmproj. A referenced library would be copied beside this program
+    and loaded from there, and a loaded library cannot be replaced; this program builds the scene
+    itself and loads a copy of each version. All it needs to know is where the project is.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>live</AssemblyName>
+    <RootNamespace>Samples.Live</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="SceneFolder" Value="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '..', 'Scene'))" />
+  </ItemGroup>
+</Project>

@@ -4,6 +4,9 @@ obj/
 artifacts/
 *.binlog
 docs/_site/
+# What two samples make when they are run as their own comments say
+samples/Silk/*.png
+samples/Postcard/out/
 
 # IDE
 .vs/

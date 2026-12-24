@@ -1,88 +1,86 @@
+---
+title: Examples
+_disableAffix: true
+---
 # Examples
 
-Complete programs in the repository's
-[`samples/`](https://github.com/AsmFoundation/AsmSdk/tree/main/samples) folder, each the kind
-of project you would actually write with AsmSdk. Each page walks through one: the project file,
-the assembly that matters, and how the result is tested. Every fact these pages state is checked
-by AsmSdk's own end-to-end tests ([`ExampleTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleTests.cs),
-and [`CallerTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/CallerTests.cs)
-for the other languages).
+Seven small programs. Each one shows something that assembly can do now. The line on top is what you
+type, and the picture under it is what you get.
 
-| Example | What it is | What it shows |
-|---|---|---|
-| [Crc32C](crc32c.md) | CRC-32C (the iSCSI, ext4 and gRPC checksum) as a freestanding shared library for the eight native RIDs and a module for the two WebAssembly ones, called from C# | one x64 source for Windows, Linux and macOS through `asmsdk.inc`, an ARM64 source in GNU syntax, a WebAssembly source, `ExportsFile`, `PROTO` lines and their generated bindings, run-time CPU dispatch on each OS, constants computed by the assemblers, a 3-way kernel (SSE4.2 + PCLMULQDQ, CRC32 + PMULL), `[LibraryImport]` with `SuppressGCTransition`, a .NET WebAssembly app |
-| [Shipping to .NET through NuGet](nuget-for-dotnet.md) | Crc32C as two packages, and a .NET program that uses them by version | a native package with `runtimes/<rid>/native/` for eight RIDs, a managed package that depends on it, a consumer that never mentions assembly |
-| [Testing and measuring from C#](testing-and-benchmarks.md) | Crc32C's xunit tests and BenchmarkDotNet benchmark | every code path against a C# reference, a deliberately broken constant caught, timings against `BitOperations.Crc32C`, the generated binding's call against the hand-written one, one core against four |
-| [Crc32C from C++, Python, Rust, Go and Zig](callers.md) | the same library called from five other languages, one small program each | `crc32c.h`, the header the SDK writes from the `PROTO` lines, read by C++, Go (cgo) and Zig (translate-c); a Python package whose wheel carries the library, tagged for its platform; linking on Linux, macOS and Windows (run paths, `crc32c.dll.lib`) |
-| [WordCount](wordcount.md) | `wc` in assembly, on glibc (`linux-x64`) | `open`, `read` and `printf` through the PLT, a libc data object through the GOT, `AsmLibcSymbol`, two sources sharing a record, SSE2 counting |
-| [HexDump](hexdump.md) | `xxd` in assembly, with no libc at all (`linux-x64`), and as a WASI command (`wasi-wasm`) | `_start`, raw system calls, interrupted calls and short writes handled, a static executable of about 4 KB; the same tool in WebAssembly, about 2.5 KB |
+<h2 id="run">Where assembly can run</h2>
+<div class="ex-cards">
+<a class="ex-card" href="colors.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Colors/App</span><span class="ex-pic"><img src="media/colors.png" alt="" class="ex-top"></span><span class="ex-say"><strong>Add a function to SQLite</strong><span>A new SQL function finds the nearest color, song or text. It comes from a library of 3 KB.</span></span></a>
+<a class="ex-card" href="postcard.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Postcard</span><span class="ex-pic"><img src="media/postcard.png" alt=""></span><span class="ex-say"><strong>Ship a website as one file</strong><span>The server and its pages are one program of 5 KB. Its container holds nothing else.</span></span></a>
+</div>
+<h2 id="make">How assembly is made</h2>
+<div class="ex-cards">
+<a class="ex-card" href="live.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Live/Host</span><span class="ex-pic"><video src="media/live.mp4" poster="media/live.jpg" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>Change it while it runs</strong><span>Save the source, and the running picture takes the new code.</span></span></a>
+<a class="ex-card" href="guard.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Guard/Check</span><span class="ex-pic"><img src="media/guard.png" alt="" class="ex-top"></span><span class="ex-say"><strong>Catch a lost register in a test</strong><span>These functions return the right number and still break your program. The test says why.</span></span></a>
+<a class="ex-card" href="cycles.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Cycles/App</span><span class="ex-pic"><img src="media/cycles.png" alt="" class="ex-top"></span><span class="ex-say"><strong>Let C# write the assembly</strong><span>A line of text per instruction becomes the loops that time it on your processor.</span></span></a>
+<a class="ex-card" href="fibers.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project consumers/Rain</span><span class="ex-pic"><video src="media/rain.mp4" poster="media/rain.jpg" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>Get new words from a package</strong><span>A package adds SPAWN and SLEEP to assembly. A hundred and sixty raindrops use them.</span></span></a>
+<a class="ex-card" href="silk.md"><span class="ex-cmd"><b>&gt;</b> dotnet run silk.cs</span><span class="ex-pic"><img src="media/silk.jpg" alt=""></span><span class="ex-say"><strong>Give a C# script an engine</strong><span>One C# file, one line that names an assembly project, a billion points.</span></span></a>
+</div>
 
-The smaller `Hello.*` samples are still the place to start: [Getting started](../guide/getting-started.md)
-builds the same kinds of project in a few lines each, and [Samples](../ecosystem/samples.md) lists
-them all.
+## Running them
 
-Two of them also build for [WebAssembly](../guide/webassembly.md). Crc32C builds
-`browser-wasm` and `wasi-wasm` from `crc32c.wasm.s`, and `Crc32C.Browser` calls it from a .NET
-WebAssembly app ([In WebAssembly](crc32c.md#in-webassembly)). HexDump builds `wasi-wasm` from
-`main.wasi.s`, a WASI command that wasmtime runs ([The WASI build](hexdump.md#the-wasi-build)).
-
-## A C# gRPC service on an engine in assembly
-
-[GrpcAsm](https://github.com/AsmFoundation/GrpcAsm), built with AsmSdk, is a gRPC server whose
-HTTP/2, HPACK, gRPC and event loops are x86-64 assembly (Linux). It hosts ordinary grpc-dotnet
-service classes, the ones ASP.NET Core maps with `MapGrpcService<T>()`, with one line:
-
-```csharp
-Greeter.BindService(server.ServiceBinder, new GreeterService());
-```
-
-Its `samples/GreeterNet` and `samples/GreeterAspNet` host the same classes on GrpcAsm and on
-ASP.NET Core gRPC, and
-[a measurement in 12 paired rounds](https://github.com/AsmFoundation/GrpcAsm/blob/main/benchmarks/endtoend/2026-11-20-aspnet/README.md)
-compares them. On four vCPUs with both servers saturated, a ~1 KiB order is served at 4.0
-times the calls per second, at 4.0 times less CPU per call. On SayHello, where the server's
-own work dominates, the CPU per call is 12 times lower. That page also covers latency, memory,
-one vCPU, and what GrpcAsm does not do yet.
-
-## Building and running them
-
-The samples build against the SDK of the checkout they are in: the end-to-end tests pack it into
-a local feed first, then build and check every sample.
+All you need is the [.NET 10 SDK](https://dotnet.microsoft.com/download) and a copy of the repository's
+[`samples`](https://github.com/AsmFoundation/AsmSdk/tree/main/samples) folder. The assembler and the
+linker come from nuget.org with the first build.
 
 ```sh
-git clone https://github.com/AsmFoundation/AsmSdk && cd AsmSdk
-dotnet run toolchain/fetch.cs -- --rid linux-x64                 # or win-x64, win-arm64, linux-arm64, osx-arm64
-dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj     # packs, builds every sample, checks them
+git clone --depth 1 https://github.com/AsmFoundation/AsmSdk
+cd AsmSdk/samples
 ```
 
-After that, the outputs are under each sample's `bin/Release/<target framework>/<rid>/`.
-Crc32C's C# programs run on any of its eight native platforms. WordCount and HexDump are Linux x64
-programs: on Windows, run them in WSL or in a container.
+The commands on this page and on each example's page start from there. Rain needs its package first
+(`dotnet pack Fibers`), and `silk.cs` is in the folder `Silk`. Colors and Guard have x64 and ARM64
+sources. The other five are x64 assembly.
 
-**To use a sample in your own repository,** copy its folder (for Crc32C, the four `Crc32C*`
-folders together) next to a `global.json` that names the SDK:
+To use one in a repository of your own, copy its folder next to a `global.json` that names the SDK:
 
 ```json
 { "msbuild-sdks": { "AsmFoundation.Sdk": "0.5.0" } }
 ```
 
-They need nothing else from the AsmSdk repository: restore gets the SDK and its toolchain from
-nuget.org.
+## In depth
+
+Longer walks through complete projects: the project file, the assembly that matters, and how it is
+tested.
+
+<ul class="ex-depth">
+<li><a href="crc32c.md">Crc32C</a><span>one library for ten platforms, called from C#, with a WebAssembly build</span></li>
+<li><a href="nuget-for-dotnet.md">Shipping to .NET through NuGet</a><span>the same library as two packages, and a program that never mentions assembly</span></li>
+<li><a href="testing-and-benchmarks.md">Testing and measuring from C#</a><span>xunit against a C# reference, a broken constant caught, BenchmarkDotNet</span></li>
+<li><a href="callers.md">Crc32C from C++, Python, Rust, Go and Zig</a><span>one small program in each language, over the header that the SDK writes</span></li>
+<li><a href="wordcount.md">WordCount</a><span><code>wc</code> on the C library</span></li>
+<li><a href="hexdump.md">HexDump</a><span><code>xxd</code> without a C library, and as a WASI command</span></li>
+</ul>
+
+The smallest samples are the `Hello.*` projects, with a few lines each:
+[Getting started](../guide/getting-started.md) builds the same kinds, and
+[Samples](../ecosystem/samples.md) lists every project in the folder.
+
+**A whole server in assembly:** [GrpcAsm](https://github.com/AsmFoundation/GrpcAsm), built with AsmSdk,
+hosts ordinary grpc-dotnet service classes on an engine written in x86-64 assembly.
+[In a measurement of 12 paired rounds](https://github.com/AsmFoundation/GrpcAsm/blob/main/benchmarks/endtoend/2026-11-20-aspnet/README.md)
+on four virtual processors, it served a 1 KiB order at 4.0 times the calls per second of ASP.NET Core
+gRPC. That page has the figures for one processor too, and what GrpcAsm does not do yet.
 
 ## How they are checked
 
+Every example runs in AsmSdk's end-to-end tests on every push. Five machines run them, with Windows,
+Linux and macOS, on x64 and ARM64. Each page says at its end what is checked, and where. The tests are
+[`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.cs)
+for the seven above,
 [`ExampleTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleTests.cs)
-runs on every push, on the five build machines. Crc32C's C# programs run on each of them,
-with that machine's own build; the Linux x64 programs run on the Linux x64 one:
+for Crc32C, WordCount and HexDump, and
+[`CallerTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/CallerTests.cs)
+for the other languages.
 
-- **Crc32C:** the exact list of exported names and their version, the constants NASM computed,
-  both package layouts (eight native RIDs, and the two wasm RIDs' module and archive) and the
-  dependency between them, the library's own 21 unit tests, the benchmark's self-check (the
-  generated binding among the calls), and the NuGet consumer's output. `Crc32C.Browser`
-  verifies the library in Node where the `wasm-tools` workload is.
-- **WordCount:** what it imports from glibc, its counts against a C# count of the same files
-  (including a word that spans two reads), and its error messages and exit statuses.
-- **HexDump:** that it is static and under 8 KB, its output against a C# rendering of xxd's
-  format, and its errors. It was also compared with `xxd` itself, byte for byte. Its WASI
-  command runs in wasmtime on every machine that has it: its size, its output from a file,
-  standard input and `-`, its errors, and `dotnet run -r wasi-wasm`.
+A clone needs no test run before it builds the samples. The tests do more: they build the SDK of the
+checkout first, and then every sample with it.
+
+```sh
+dotnet run toolchain/fetch.cs -- --rid linux-x64                 # or win-x64, win-arm64, linux-arm64, osx-arm64
+dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj     # packs the SDK, builds every sample, checks them
+```

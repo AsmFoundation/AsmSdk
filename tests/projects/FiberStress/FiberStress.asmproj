@@ -1,0 +1,17 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    FiberStress: puts the sample samples/Fibers under load, from assembly, the only language it is
+    for: every stack in use at once, fibers that sleep inside nested calls, and new fibers in the
+    stacks of finished ones. It prints one line of numbers, which ExampleGalleryTests compares with the
+    same numbers worked out in C#.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>libc</TargetFramework>
+    <RuntimeIdentifiers>win-x64;linux-x64;osx-x64</RuntimeIdentifiers>
+    <AssemblyName>fiberstress</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../samples/Fibers/Fibers.asmproj" />
+  </ItemGroup>
+</Project>

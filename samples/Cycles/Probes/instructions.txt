@@ -1,0 +1,32 @@
+# What the build times: a line each, and generate.cs turns it into two loops of assembly.
+#
+#   name | chained: its result feeds the next one | on its own: registers no other copy waits for
+#
+# Chained forms carry the result in rax, xmm0 or ymm0. The other forms may use {r}, {x} and {y}, which
+# become a different 64-bit, xmm or ymm register in each copy. Every loop starts with rbx = 3, rsi = the
+# address of a ring of 64 pointers, rdi = 5, and xmm14 and xmm15 (ymm14, ymm15) full of 1.0000001.
+# A slash separates instructions that belong together.
+add r64, r64          | add rax, rbx                        | add {r}, rbx
+lea r64, [r+r*8+5]    | lea rax, [rax + rbx*8 + 5]          | lea {r}, [rbx + rsi*8 + 5]
+imul r64, r64         | imul rax, rbx                       | imul {r}, rbx
+mulx                  | mulx rdx, rdi, rbx                  | mulx r11, rdi, rbx
+div r64 (small)       | xor edx, edx/div rbx                | xor edx, edx/div rbx
+popcnt r64            | popcnt rax, rax                     | popcnt {r}, rbx
+pdep r64              | pdep rax, rax, rbx                  | pdep {r}, rsi, rbx
+pext r64              | pext rax, rax, rbx                  | pext {r}, rsi, rbx
+bswap r64             | bswap rax                           | bswap {r}
+crc32 r64, r64        | crc32 rax, rbx                      | crc32 {r}, rbx
+load [mem]            | mov rax, [rax]                      | mov {r}, [rsi]
+xchg [mem]            | xchg rax, [rsi]                     | xchg rax, [rsi]
+addps xmm             | addps xmm0, xmm15                   | addps {x}, xmm15
+mulps xmm             | mulps xmm0, xmm15                   | mulps {x}, xmm15
+divps xmm             | divps xmm0, xmm15                   | divps {x}, xmm15
+sqrtps xmm            | sqrtps xmm0, xmm0                   | sqrtps {x}, xmm15
+divps ymm             | vdivps ymm0, ymm0, ymm15            | vdivps {y}, ymm14, ymm15
+vfmadd ymm            | vfmadd213ps ymm0, ymm15, ymm15      | vfmadd213ps {y}, ymm15, ymm15
+pshufb xmm            | pshufb xmm0, xmm15                  | pshufb {x}, xmm15
+vperm2i128 ymm        | vperm2i128 ymm0, ymm0, ymm15, 1     | vperm2i128 {y}, ymm14, ymm15, 1
+pclmulqdq             | pclmulqdq xmm0, xmm15, 0            | pclmulqdq {x}, xmm15, 0
+aesenc                | aesenc xmm0, xmm15                  | aesenc {x}, xmm15
+rdtsc                 | rdtsc                               | rdtsc
+cpuid                 | xor eax, eax/mov r9, rbx/mov r10, rcx/cpuid/mov rbx, r9/mov rcx, r10 | xor eax, eax/mov r9, rbx/mov r10, rcx/cpuid/mov rbx, r9/mov rcx, r10

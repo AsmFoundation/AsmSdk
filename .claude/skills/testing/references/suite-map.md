@@ -27,6 +27,7 @@ class runs everywhere the toolchain is staged.
 | `NativeLayoutTests` | 29 | `BinariesCopyPath`: where a .NET output keeps its asm natives, and that the program loads them, in every way .NET deploys | NativeAOT's platform linker for its AOT cases |
 | `ApiTests` | 26 | PROTO lines: the metadata section of each object, the API file per RID | - |
 | `ExampleTests` | 22 | The docs' samples: Crc32C (packages, unit tests, benchmark self-check, NuGet consumer, browser), WordCount, HexDump; the Wasm Demos bit for bit | Linux or WSL to run the Linux programs; Node; the wasm workloads for Crc32C.Browser |
+| `ExampleGalleryTests` | 24 | The seven small programs that open the docs' Examples: Colors (SQL in SQLite, and `tests/projects/VecCheck`: every length to 300 at the edge of a closed page), Postcard (its bytes, HTTP over a raw socket, its container), Live (the page's own suggestions swapped into the running program), Guard (its xunit project and its report), Cycles (the table; one generator run for four RIDs), Fibers (the package; Rain's 300th picture by hash; `tests/projects/FiberStress`), Silk (the script; `tests/projects/OrbitCheck` bit for bit) | x64 .NET for Live, Cycles and Silk (AVX2 for the last two); Linux or WSL for Postcard and the Linux programs; Docker with Linux containers for the container; x64 emulation on the Arm machines for Rain and FiberStress |
 | `ProjectRuleTests` | 18 | `tests/projects` that must build or fail with their code: NU1201/NU1202, the replaced settings ASM0100-ASM0112, ASM0003, ASM0025, ... | - |
 | `StructTests` | 18 | STRUCT lines: constants for the assembler, structs for C# | - |
 | `ScenarioFormatTests` | 17 | The `scenario.json` reader's own rules (stderr, absent, `{version}`, a typo is an error) | - |
@@ -139,6 +140,11 @@ say why each exists.
 | `LinuxRunner` | `RunExecutable`, `RunShell`, `RunDotnetSample`, `RunDotnetProgram`: Linux programs natively, through WSL or in Docker, by `ASMSDK_TEST_RUN` / `ASMSDK_TEST_DOTNET_RUN`, skipping with the reason when neither is there |
 | `Scenario`, `ScenarioRunner` | The strict `scenario.json` reader (placeholders, command splitting, display names) and the runner: a fresh copy in `artifacts/scenarios/<Name>`, a .NET CLI home of its own, services in Docker, `SkipReason(scenario)` |
 | `MachO`, `WasmBinary` | Readers of the suite's own: Mach-O run paths; wasm imports, exports, custom sections and records |
+
+Before it builds the samples, the fixture puts the packages it has just packed into that cache
+(`SeedNuGetCache`) and stops when the cache names another source for them. `samples/nuget.config`
+takes `AsmFoundation.*` from nuget.org, so that a visitor's clone builds, and NuGet asks no source for
+a version that its cache holds. A sample restored with any other cache gets the published SDK.
 
 The test environment `SdkUnderTest` builds: `NUGET_PACKAGES=artifacts/test-nuget`, no
 `MSBUILD*` variable of the host, `DOTNET_CLI_TELEMETRY_OPTOUT=1`, `DOTNET_NOLOGO=1`, and on

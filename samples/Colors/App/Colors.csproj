@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Colors: names a color, by asking SQLite for the nearest of about nine hundred names. SQLite
+    cannot compare colors; Vec.asmproj's library teaches it to (see Program.cs).
+
+    The ProjectReference builds the extension for its eight platforms first and puts every build
+    under runtimes/<rid>/native/, so one output folder runs on Windows, Linux and macOS, x64 and
+    ARM64. SQLite itself comes with Microsoft.Data.Sqlite, for the same platforms.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>colors</AssemblyName>
+    <RootNamespace>Samples.Colors</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <ProjectReference Include="../Vec/Vec.asmproj" />
+    <None Update="colors.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

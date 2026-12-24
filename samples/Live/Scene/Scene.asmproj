@@ -1,0 +1,14 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Scene: one function, scene_frame, that draws a picture. The program in ../Host builds this
+    project again whenever scene.asm is saved, and swaps the new library in between two frames.
+
+    Nothing here is special for that: it is an ordinary shared library, and "dotnet build" is
+    quick enough (well under a second for one platform once everything is restored) to sit
+    between a save and the screen.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;osx-x64</RuntimeIdentifiers>
+    <AssemblyName>scene</AssemblyName>
+  </PropertyGroup>
+</Project>

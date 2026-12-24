@@ -1,0 +1,37 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Postcard: a web server and its pages in one program, for a container that holds nothing else.
+
+    What it shows:
+      - content built into the program: a target runs pack.cs, a C# file, before the assembler. It
+        compresses www/ and writes the finished HTTP answers, which the source takes in with
+        %include and incbin. A changed page builds the program again; an unchanged one does not.
+      - a static executable with no C library (freestanding, _start, raw system calls), which is
+        what lets the Dockerfile say FROM scratch.
+
+    server.linux.asm is named for Linux, whose system calls it makes.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
+    <AssemblyName>postcard</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Page Include="www/**" />
+    <!-- No symbols in the file that ships: they are about a quarter of it. -->
+    <LinkerArg Include="-s" />
+  </ItemGroup>
+
+  <!--
+    With its file named by "file": beside a project, `dotnet run pack.cs` would run the project. This
+    project builds one platform; samples/Cycles shows what a generator needs when there are more.
+  -->
+  <Target Name="PackPages" BeforeTargets="AsmPrepare" Inputs="@(Page);pack.cs" Outputs="$(IntermediateOutputPath)gen/site.inc">
+    <Exec Command="dotnet run --file pack.cs -- www &quot;$(IntermediateOutputPath)gen&quot;" />
+    <ItemGroup>
+      <AsmIncludeDirectory Include="$(IntermediateOutputPath)gen/" />
+      <None Include="$(IntermediateOutputPath)gen/site.inc" />
+      <FileWrites Include="$(IntermediateOutputPath)gen/*" />
+    </ItemGroup>
+  </Target>
+</Project>
