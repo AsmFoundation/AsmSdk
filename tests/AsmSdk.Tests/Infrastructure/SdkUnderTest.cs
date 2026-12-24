@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using AsmSdk.Tests.Infrastructure.TestFramework;
 using Xunit;
 
@@ -71,7 +72,7 @@ public sealed class SdkUnderTest : IAsyncLifetime
     /// <summary>
     /// Packs the SDK, the staged toolchains and the templates, after removing everything a
     /// previous run left (the NuGet cache, test packages, every sample's and test project's bin/
-    /// and obj/), then builds the samples.
+    /// and obj/), puts them into that cache (<see cref="SeedNuGetCache"/>), then builds the samples.
     /// </summary>
     /// <returns>A completed task (the work is synchronous).</returns>
     /// <exception cref="InvalidOperationException">
@@ -157,8 +158,72 @@ public sealed class SdkUnderTest : IAsyncLifetime
         PackToolchains = StagedRids.ToDictionary(rid => rid, rid =>
             Dotnet("pack", "toolchain/AsmFoundation.Toolchain.csproj", "-c", "Release", $"-p:ToolchainRid={rid}"));
         PackTemplates = Dotnet("pack", "src/AsmFoundation.Templates/AsmFoundation.Templates.csproj", "-c", "Release");
+        SeedNuGetCache();
         SamplesBuild = Dotnet("build", "samples/Samples.slnx", "-c", "Release", "-v:n");
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Puts the SDK and this machine's toolchain, as just packed, into the run's NuGet cache before
+    /// anything restores the samples.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The cache does not hold the packages of this checkout. Going on would build the samples with
+    /// the published SDK of the same version, and every test of them would pass or fail for the
+    /// wrong code.
+    /// </exception>
+    /// <remarks>
+    /// samples/nuget.config names nuget.org as the SDK's source, so that a visitor's fresh clone
+    /// builds without a test run before it. NuGet looks into its cache first and asks no source for
+    /// a version it finds there, so what this method puts there is what the samples get. The other
+    /// projects' nuget.config files name the local feed, and get the same packages either way.
+    /// </remarks>
+    private void SeedNuGetCache()
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(Repo.Artifacts, "test-run", "nuget-seed")).FullName;
+        string feed = Path.Combine(Repo.Artifacts, "packages");
+        using JsonDocument versions = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repo.Root, "toolchain", "versions.json")));
+        (string Id, string Version)[] packages =
+        [
+            ("AsmFoundation.Sdk", Version),
+            ($"AsmFoundation.Toolchain.{Repo.HostRid}", versions.RootElement.GetProperty("packageVersion").GetString()!),
+        ];
+
+        // The folder is inside the repository: without files of its own it would get the root's settings.
+        File.WriteAllText(Path.Combine(folder, "Directory.Build.props"), "<Project />");
+        File.WriteAllText(Path.Combine(folder, "Directory.Build.targets"), "<Project />");
+        File.WriteAllText(Path.Combine(folder, "nuget.config"),
+            $"""<configuration><packageSources><clear /><add key="local" value="{feed}" /></packageSources></configuration>""");
+
+        // PackageDownload fetches a package and references nothing. Without the implicit framework
+        // reference, no targeting pack is asked for either, which the local feed does not have.
+        string downloads = string.Concat(packages.Select(p => $"""<PackageDownload Include="{p.Id}" Version="[{p.Version}]" />"""));
+        File.WriteAllText(Path.Combine(folder, "Seed.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+              </PropertyGroup>
+              <ItemGroup>{downloads}</ItemGroup>
+            </Project>
+            """);
+        CommandResult restore = Dotnet("restore", Path.Combine(folder, "Seed.csproj"));
+        foreach ((string id, string version) in packages)
+        {
+            // NuGet notes beside each package which source it came from.
+            string note = Path.Combine(_environment["NUGET_PACKAGES"]!, id.ToLowerInvariant(), version, ".nupkg.metadata");
+            string? source = null;
+            if (File.Exists(note))
+            {
+                using JsonDocument metadata = JsonDocument.Parse(File.ReadAllText(note));
+                source = metadata.RootElement.GetProperty("source").GetString();
+            }
+
+            if (source is null || !Path.GetFullPath(source).Equals(feed, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"{id} {version} in the tests' NuGet cache comes from {source ?? "nowhere"}, not from {feed}: {restore.Tail()}");
+            }
+        }
     }
 
     /// <summary>Nothing to release: the build outputs stay for inspection.</summary>

@@ -45,9 +45,8 @@ On Windows the linker takes the import library `crc32c.dll.lib`, and the program
 - C++ with MSVC: `cl /std:c++17 /I<folder> main.cpp /link <folder>\crc32c.dll.lib`.
 - Rust: `build.rs` links the import library by that name.
 
-The samples build against the SDK of this checkout, through the local feed the end-to-end tests
-fill (see [`samples/nuget.config`](../nuget.config)). To build Crc32C against the published SDK
-instead, copy its folder next to a `global.json` that names `AsmFoundation.Sdk` and its version.
+Crc32C builds with the published SDK that [`samples/global.json`](../global.json) names, from
+nuget.org. The end-to-end tests build it with the SDK of the checkout.
 
 `tests/AsmSdk.Tests` (`CallerTests`) builds and runs all five on every CI run on Linux x64. Other
 machines run the callers whose tools they have.

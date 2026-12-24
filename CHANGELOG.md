@@ -10,6 +10,13 @@ Each SDK release names the one it was tested with.
 
 ## [Unreleased]
 
+### Changed
+
+- **The samples build from a fresh clone.** `samples/nuget.config` takes the SDK and its toolchain
+  from nuget.org. Until now it named the folder the end-to-end tests fill, so a clone had to run
+  them first. The tests put the packages of the checkout into their own NuGet cache before they
+  build the samples, and check there that the packages are theirs.
+
 ### Fixed
 
 - `llms.txt` said that AsmSdk builds Linux files only. It names all targets now, and the links in the
