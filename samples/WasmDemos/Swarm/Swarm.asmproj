@@ -1,6 +1,6 @@
 <Project Sdk="AsmFoundation.Sdk">
   <!--
-    Swarm: the kernel of the "Particle swarm" Wasm Demo (docs/demos/swarm.md). 120,000 particles
+    Swarm: the kernel of the "Particle swarm" Wasm Demo (docs/demos/swarm.md). Up to 500,000 particles
     pulled towards the pointer (or a slow figure of eight when the pointer is away), four per
     f32x4 instruction, each splatted into a fading density image that the module colours into
     the RGBA frame the page shows. Everything the demo does is in swarm.wasm.s, sine and cosine

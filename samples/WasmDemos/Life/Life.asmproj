@@ -1,7 +1,7 @@
 <Project Sdk="AsmFoundation.Sdk">
   <!--
-    Life: the kernel of the "Life, 16 million cells" Wasm Demo (docs/demos/life.md). Conway's Life
-    on a 4096 by 4096 board that wraps around, stepped by bit-sliced SIMD (one v128 holds 128
+    Life: the kernel of the "Life, 67 million cells" Wasm Demo (docs/demos/life.md). Conway's Life
+    on an 8192 by 8192 board that wraps around, stepped by bit-sliced SIMD (one v128 holds 128
     cells, and the neighbour counts are added as bit-planes with full adders), and drawn by the
     module itself into an RGBA frame the page copies to its canvas. Everything the demo does is
     in life.wasm.s; the page only starts the module and hands it the pointer (docs/demos/demo.js).

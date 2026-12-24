@@ -45,7 +45,7 @@ public enum Crc32CPath
 /// The library picks its fastest path for this CPU on its first call; <see cref="Path"/> says which.
 /// A portable .NET app carries every platform's build under runtimes/&lt;rid&gt;/native/ and the .NET
 /// host loads the right one; loading throws <see cref="DllNotFoundException"/> on a platform none
-/// of the seven builds serves (32-bit x86, for example), at the first call rather than at type load.
+/// of the eight builds serves (32-bit x86, for example), at the first call rather than at type load.
 /// </para>
 /// </remarks>
 public static unsafe partial class Crc32C

@@ -69,7 +69,7 @@ The project sets only what a package needs:
   <PackageId>Samples.Crc32C</PackageId>
   <Version>1.0.0</Version>
   <Authors>AsmFoundation samples</Authors>
-  <Description>Sample: CRC-32C in assembly (x64: SSE4.2 + PCLMULQDQ; ARM64: CRC32 + PMULL), a freestanding shared library for Windows, Linux and macOS.</Description>
+  <Description>Sample: CRC-32C in assembly (x64: SSE4.2 + PCLMULQDQ; ARM64: CRC32 + PMULL; WebAssembly: slicing-by-8), a freestanding shared library for Windows, Linux and macOS, and a WebAssembly module.</Description>
 </PropertyGroup>
 ```
 

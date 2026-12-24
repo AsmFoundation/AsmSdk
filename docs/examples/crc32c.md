@@ -423,6 +423,6 @@ at 1 MiB:
   the exact exported names and their version, no `DT_NEEDED` and no text relocation, the
   constants NASM computed (`0x170076FA`, `0xDD7E3B0C`, `0x0D3B6092`, `0x9E4ADDF8` and the
   table's first entries), the packages with their eight native RIDs, and the library's tests and
-  benchmark check on the machine running them. On main, the package also carries the two wasm
-  RIDs' module and archive, and `Crc32C.Browser` runs `verify` in Node wherever the
-  `wasm-tools` workload is (CI: Linux x64 and Windows x64).
+  benchmark check on the machine running them. The package also carries the two wasm RIDs' module
+  and archive, and `Crc32C.Browser` runs `verify` in Node wherever the `wasm-tools` workload is
+  (CI: Linux x64 and Windows x64).

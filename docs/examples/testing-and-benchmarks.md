@@ -108,8 +108,8 @@ next to the project, as `samples/global.json` has.
 ## The benchmark
 
 The benchmark times the library's three paths and its dispatcher against the CRC-32C a C#
-developer writes first, `BitOperations.Crc32C` over 8-byte words, at 64 B, 1 KiB, 64 KiB and
-1 MiB:
+developer writes first, `BitOperations.Crc32C` over 8-byte words, at 64 B, 256 B, 1 KiB,
+64 KiB and 1 MiB:
 
 ```csharp
 [Benchmark(Baseline = true, Description = "C# BitOperations.Crc32C")]
