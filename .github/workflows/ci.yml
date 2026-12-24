@@ -171,7 +171,10 @@ jobs:
           if command -v sha256sum >/dev/null; then check="sha256sum -c -"; else check="shasum -a 256 -c -"; fi
           echo "${{ matrix.wasmtime-sha256 }}  $dir/${{ matrix.wasmtime }}" | $check
           case "${{ matrix.wasmtime }}" in
-            *.zip) unzip -q "$dir/${{ matrix.wasmtime }}" -d "$dir" ;;
+            # Windows' own tar (bsdtar), which reads zip files. Its images had an unzip until
+            # December 2026, and Git Bash's tar, first on PATH, knows no zip. Relative names, because of
+            # the "D:" in a Windows path.
+            *.zip) (cd "$dir" && "$SYSTEMROOT/System32/tar.exe" -xf "${{ matrix.wasmtime }}") ;;
             *) tar -xJf "$dir/${{ matrix.wasmtime }}" -C "$dir" ;;
           esac
           folder="$dir/$(basename "${{ matrix.wasmtime }}" | sed -E 's/\.(zip|tar\.xz)$//')"
