@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -167,7 +168,7 @@ public sealed partial class ExampleGalleryTests
             for (const end = Date.now() + 60_000; ; await wait(20)) {
               const got = await done();
               if (got) return got;
-              if (Date.now() > end) throw new Error(`${what} took more than a minute. The page says: ${document.querySelector(`.ex-${what} figcaption`)?.textContent}`);
+              if (Date.now() > end) throw new Error(`${what} took more than a minute. Figures that gave up said: ${said.join("; ") || "nothing"}`);
             }
           };
           const figures = Object.fromEntries([...document.querySelectorAll(".ex-live")].map((figure) => [figure.classList[2].slice(3), figure])), told = {};
@@ -277,9 +278,10 @@ public sealed partial class ExampleGalleryTests
         RequireSamples();
         string? program = Browser.Find();
         if (program is null) Assert.Skip("No Chrome, Chromium or Edge to open the example pages with here");
-        // Some machines ask for less motion, GitHub's Macs for example. Nothing moves by itself then, and this test waits for
-        // things that move. So its page gives the answer to that question.
-        var page = new StringBuilder("<!doctype html><meta charset=\"utf-8\"><title>The live figures</title><script>matchMedia = () => ({ matches: false });</script><article>\n");
+        // Some machines ask for less motion, such as GitHub's Macs and Windows servers. Nothing moves by itself then, and this
+        // test waits for things that move. So its page gives the answer to that question. It also keeps the reasons of
+        // figures that give up, because nobody reads the console here.
+        var page = new StringBuilder("<!doctype html><meta charset=\"utf-8\"><title>The live figures</title><script>matchMedia = () => ({ matches: false }); const said = []; console.warn = (...what) => said.push(what.join(' '));</script><article>\n");
         var names = new List<string>();
         foreach (string file in Directory.GetFiles(Page(), "*.md").Order(StringComparer.Ordinal))
         {
@@ -378,6 +380,12 @@ public sealed partial class ExampleGalleryTests
     /// The folder docs/ on a port of this machine, the way GitHub Pages has it: files with their types, and none of the
     /// headers that some pages would like to have.
     /// </summary>
+    /// <remarks>
+    /// On plain sockets. HttpListener is easier to write, but on Linux and macOS it dropped up to 14 of 3,000 requests of a
+    /// client that breaks off films as a browser does, and it answered nobody for ten seconds while other tests held the
+    /// threads of the pool. The figure whose file was missing then stayed a picture. Here every connection has a thread
+    /// of its own and one request.
+    /// </remarks>
     private sealed class DocsServer : IDisposable
     {
         private static readonly Dictionary<string, string> Types = new()
@@ -386,59 +394,67 @@ public sealed partial class ExampleGalleryTests
             [".svg"] = "image/svg+xml", [".png"] = "image/png", [".jpg"] = "image/jpeg", [".mp4"] = "video/mp4", [".txt"] = "text/plain; charset=utf-8", [".asm"] = "text/plain; charset=utf-8",
         };
 
-        private readonly HttpListener _listener = new();
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly Dictionary<string, string> _made;
 
-        /// <summary>Starts it.</summary>
+        /// <summary>Starts it, on a port that the system chooses.</summary>
         /// <param name="made">Pages that are no files, by their path.</param>
-        /// <exception cref="HttpListenerException">The port was taken in the meantime.</exception>
+        /// <exception cref="SocketException">No port was free.</exception>
         public DocsServer(Dictionary<string, string> made)
         {
             _made = made;
-            Address = new Uri($"http://127.0.0.1:{FreePort()}/");
-            _listener.Prefixes.Add(Address.AbsoluteUri);
             _listener.Start();
-            _ = Task.Run(async () =>
-            {
-                // Each request on a thread of its own: a browser asks for several files at once.
-                while (_listener.IsListening)
-                {
-                    try
-                    {
-                        HttpListenerContext context = await _listener.GetContextAsync();
-                        _ = Task.Run(() => Answer(context));
-                    }
-                    catch (Exception e) when (e is HttpListenerException or ObjectDisposedException)
-                    {
-                        return;     // Dispose ended the wait
-                    }
-                }
-            });
+            Address = new Uri($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/");
+            new Thread(Listen) { IsBackground = true, Name = "docs server" }.Start();
         }
 
         /// <summary>Where it listens.</summary>
         public Uri Address { get; }
 
-        /// <summary>Ends it.</summary>
-        public void Dispose() => _listener.Close();
+        /// <summary>Ends it. Answers that are on their way go on until the browser is gone.</summary>
+        public void Dispose() => _listener.Dispose();
 
-        /// <summary>Sends one file, or 404.</summary>
-        /// <param name="context">The request.</param>
-        private void Answer(HttpListenerContext context)
+        /// <summary>Takes connections until <see cref="Dispose"/>.</summary>
+        private void Listen()
         {
-            string path = context.Request.Url!.AbsolutePath, file = Path.Combine(Repo.Root, "docs", path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
-            byte[]? body = _made.TryGetValue(path, out string? text) ? Encoding.UTF8.GetBytes(text) : File.Exists(file) ? File.ReadAllBytes(file) : null;
-            using HttpListenerResponse response = context.Response;
-            try
+            while (true)
             {
-                response.StatusCode = body is null ? 404 : 200;
-                response.ContentType = Types.GetValueOrDefault(Path.GetExtension(path), "application/octet-stream");
-                response.Headers["Cache-Control"] = "no-store";
-                response.Close(body ?? [], willBlock: true);
+                TcpClient client;
+                try
+                {
+                    client = _listener.AcceptTcpClient();
+                }
+                catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException)
+                {
+                    return;     // Dispose ended the wait
+                }
+
+                new Thread(() => Answer(client)) { IsBackground = true, Name = "docs server's answer" }.Start();
             }
-            catch (HttpListenerException)
+        }
+
+        /// <summary>Reads a request and sends the file, or 404. The connection ends with the answer.</summary>
+        /// <param name="client">The connection, which this closes.</param>
+        private void Answer(TcpClient client)
+        {
+            using (client)
             {
-                // The browser went away: it asks for a film, takes the beginning and hangs up.
+                try
+                {
+                    NetworkStream stream = client.GetStream();
+                    using var request = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                    if (request.ReadLine() is not { } line) return;         // a browser also opens connections in advance
+                    while (request.ReadLine() is { Length: > 0 }) { }       // to its end: unread headers would reset the connection
+                    string path = line.Split(' ')[1].Split('?')[0], file = Path.Combine(Repo.Root, "docs", path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+                    byte[]? body = _made.TryGetValue(path, out string? text) ? Encoding.UTF8.GetBytes(text) : File.Exists(file) ? File.ReadAllBytes(file) : null;
+                    stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 {(body is null ? "404 Not Found" : "200 OK")}\r\nContent-Type: {Types.GetValueOrDefault(Path.GetExtension(path), "application/octet-stream")}\r\n" +
+                        $"Content-Length: {body?.Length ?? 0}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"));
+                    stream.Write(body ?? []);
+                }
+                catch (IOException)
+                {
+                    // The browser went away: it asks for a film, takes the beginning and hangs up.
+                }
             }
         }
     }
