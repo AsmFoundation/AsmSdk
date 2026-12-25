@@ -32,6 +32,12 @@ seconds of [NEEMO XVII B Roll](https://commons.wikimedia.org/wiki/File:NEEMO_XVI
 by NASA Analogs, scaled down. The film is in the public domain. The films and the pictures on that
 sample's page and on Turbo's in the documentation come from it too.
 
+The documentation's page about Colors brings SQLite: `docs/examples/media/colors/sqlite3.wasm` is the file
+`dist/sqlite3.wasm` of the npm package [`@sqlite.org/sqlite-wasm`](https://www.npmjs.com/package/@sqlite.org/sqlite-wasm)
+3.53.4-build2, unchanged. SQLite is in the public domain, and the package is under the Apache License 2.0. The names of
+colors next to it (`colors.txt`, also in `samples/Colors/App`) come from the [XKCD color survey](https://xkcd.com/color/rgb/),
+CC0 1.0.
+
 `samples/Turbo` brings no part of FFmpeg or x264. Its tools and its page load published builds of FFmpeg
 from npm's packages on the jsDelivr CDN: `@ffmpeg/core`, which contains x264 and is under the GPL 2.0 or
 later, and two of `@libav.js`, under the LGPL 2.1.

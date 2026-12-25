@@ -6,7 +6,7 @@
  * does not let a page's own thread sleep. And in first gear a picture takes most of a second, in which the page still
  * has to answer a click.
  *
- * From the page: { canvas } once, and then any of { gear, count, preference } whenever it changes.
+ * From the page: { canvas } once, and then any of { gear, count, preference, seen } whenever it changes.
  * To the page:   { gears } once everything is there, and again when the graphics chip changes; { failed } when it
  *                cannot be; and { gear, count, ms, off } with every picture.
  */
@@ -20,7 +20,7 @@ const ARRAY = 0x20000;
 const ENCORE = 2400;
 
 /** What the page wants at the moment. */
-const wanted = { gear: 0, count: 16384, preference: "high-performance" };
+const wanted = { gear: 0, count: 16384, preference: "high-performance", seen: true };
 let context;
 onmessage = ({ data }) => {
   if (data.canvas) context = data.canvas.getContext("2d");
@@ -220,6 +220,8 @@ async function run() {
     exports.move(count);
     postMessage({ gear, count, ms, off });
     await new Promise(requestAnimationFrame);
+    // Nobody looks: in a frame that is scrolled away, every core would work for nothing.
+    while (!wanted.seen) await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
 

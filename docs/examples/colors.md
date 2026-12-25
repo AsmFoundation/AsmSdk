@@ -1,20 +1,33 @@
 # Colors: add a function to SQLite
 
-SQLite cannot tell how close two colors are. A small library in assembly teaches it: it adds one
-SQL function, `vec_distance`, and any table can then be searched for the nearest color. The same
-function finds the nearest song, picture or piece of text, because programs compare all of those
-as lists of numbers.
+SQLite cannot tell how close two colors are. A small library in assembly teaches it: it adds one SQL
+function, `vec_distance`, and any table can then be searched for the nearest color. Here SQLite runs in
+this page, with that function in it. Move across the colors, and it finds their names.
 
-In the repository's `samples` folder ([how to get it](index.md#running-them)):
+<figure class="ex-shot ex-live ex-colors">
+<div class="ex-stage">
+<img src="media/colors.png" width="1200" height="805" alt="Eight colors in a terminal. Each has the name nearest to it, such as cocoa or mustard yellow, and the next three names with their own colors">
+<div class="ex-paint" hidden>
+<p class="ex-name"><code>#8c5a3c</code><strong>cocoa</strong></p>
+<ol><li></li><li></li><li></li></ol>
+<div class="ex-field"><canvas width="720" height="150" role="img" aria-label="A field with every hue from left to right, light at the top and dark at the bottom"></canvas><span class="ex-ring"></span></div>
+</div>
+</div>
+<div class="wasm-demo-bar" hidden>
+<span class="wasm-demo-numbers ex-numbers"></span>
+<span class="wasm-demo-controls"><label class="wasm-demo-choice">A color of your own <input type="color" value="#8c5a3c"></label></span>
+</div>
+<figcaption>SQLite's own WebAssembly build, and one function of 1.3 KB that it did not have.</figcaption>
+</figure>
+<script type="module" src="media/colors/colors.js"></script>
+
+The same function finds the nearest song, picture or piece of text, because programs compare all of
+those as lists of numbers. On your computer it is a library that any SQLite can load. In the repository's
+`samples` folder ([how to get it](index.md#running-them)):
 
 ```sh
 dotnet run --project Colors/App
 ```
-
-<figure class="ex-shot">
-<img src="media/colors.png" width="1200" height="805" alt="Eight colors in a terminal. Each has the name nearest to it, such as cocoa or mustard yellow, and the next three names with their own colors">
-<figcaption>Eight colors, the name nearest to each, and the next three.</figcaption>
-</figure>
 
 The names are 916 rows of an ordinary table. They come from the survey in which
 [readers of XKCD named colors](https://xkcd.com/color/rgb/). The search is ordinary SQL:
@@ -91,6 +104,23 @@ db.enable_load_extension(True)
 db.load_extension("./vec")          # "./libvec" on Linux and macOS
 ```
 
+## SQLite in this page
+
+A web page cannot load a library. Here it does not have to.
+[SQLite's own WebAssembly build](https://www.npmjs.com/package/@sqlite.org/sqlite-wasm) takes its memory from
+the page and shows its table of functions, and that is all a guest needs.
+[`vec.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Colors/Page/vec.wasm.s) works in SQLite's memory, calls SQLite's functions by name, and
+the page puts it into the table:
+
+```js
+  const table = sqlite.__indirect_function_table, number = table.grow(1);
+  table.set(number, exports.distance);
+  database.check(exports.sqlite3_vec_init(database.address, number));
+```
+
+From then on SQLite calls it for each row, like a function of its own. [Turbo](turbo.md) enters FFmpeg the same
+way.
+
 ## How it is checked
 
 By [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.cs),
@@ -101,3 +131,6 @@ on five build machines, x64 and ARM64, each with its own build of the library:
 - **On its own:** every length from 1 to 300 numbers against the same sum in 64-bit C#. Each
   vector ends right before a page that nobody may read, so one byte read too many ends the test.
 - **At the edges:** `NULL` gives `NULL`, and two vectors of different lengths give an SQL error.
+
+The version in this page gets vectors of up to 400 floats. In a browser, SQLite has to find the same names with it
+as the C# program finds with the library ([`ExampleGalleryTests.Pages`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Pages.cs)).

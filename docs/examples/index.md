@@ -5,7 +5,8 @@ _disableAffix: true
 # Examples
 
 Thirteen small programs. Each one shows something that assembly can do now. The line on top is what you
-type, and the picture under it is what you get.
+type, and the picture under it is what you get. Open one to try it: ten of them run right there, in your
+browser.
 
 <h2 id="run">Where assembly can run</h2>
 <div class="ex-cards">
@@ -41,7 +42,8 @@ cd AsmSdk/samples
 The commands on this page and on each example's page start from there. Rain needs its package first
 (`dotnet pack Fibers`). `flame.cs` and `silk.cs` are in the folders `Flame` and `Silk`, Turbo's race
 is in `Turbo`, and [ffmpeg has to be told](clear.md) where its effect is. Colors and Guard have x64 and
-ARM64 sources, and Gears and Turbo are WebAssembly. The other nine are x64 assembly.
+ARM64 sources, and Gears and Turbo are WebAssembly. The other nine are x64 assembly. What runs at the top
+of an example's page is its WebAssembly version, and most samples keep that in a folder called `Page`.
 
 To use one in a repository of your own, copy its folder next to a `global.json` that names the SDK:
 

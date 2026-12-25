@@ -32,6 +32,23 @@ thing that assembly can do with the SDK.
 
 Where the table says x64 alone, the project builds for Windows, Linux (glibc and musl) and macOS.
 
+**A WebAssembly version** of most of them runs at the top of their page. It is a small project in the sample's
+folder `Page`, and shows one more way for a module to meet its host:
+
+| Sample | Its WebAssembly version |
+|---|---|
+| `Clear/Page` | the whole effect, in a memory that the page brings |
+| `Colors/Page` | a guest in SQLite's own memory and table of functions (`--import-memory`, no data) |
+| `Postcard/Page` | the server's half that reads requests, with the pages packed in by the same C# file (`.incbin`) |
+| `Sprint/Page` | the chart function, started from nothing for every call |
+| `Live/Page` | a picture, one of whose functions the page replaces while it runs |
+| `Cycles/Page` | 48 functions that a C# file writes from a list during the build |
+| `Fibers/Page` | routines that sleep in the middle of a loop (`--export-table`, and a function of JavaScript's that answers with a promise) |
+| `Silk/Orbit` | the engine itself: `browser-wasm` is one more platform in its project |
+
+Three of these folders are inside the folder of the sample's own project. As in .NET, a project takes every file below
+its folder, so `Clear`, `Fibers` and `Postcard` leave `Page` out with `DefaultItemExcludes`.
+
 **The small `Hello.*` samples** show one kind of project each, in a few lines:
 
 | Sample | Shows |
@@ -112,7 +129,8 @@ its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
   bit against C#; the calls that Flame's profiler notes, against a program whose calls are known;
   Sprint's zip, and its pictures against C#; Clear's pictures, byte for byte against C#; the line
   that Tracer names, and every register it saw; Turbo's functions against the ones they replace in
-  four builds of FFmpeg, and a film converted with both;
+  four builds of FFmpeg, and a film converted with both; the WebAssembly versions against the same
+  references as the originals, and every example's page tried in a browser without a window;
 - **the realistic samples** (`ExampleTests`): Crc32C's exports, constants, packages, own unit
   tests and NuGet consumer; WordCount's imports, counts and errors; HexDump's size, output and
   errors (see [Examples](../examples/index.md#how-they-are-checked));

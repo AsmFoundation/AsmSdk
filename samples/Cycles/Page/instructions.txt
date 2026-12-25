@@ -1,0 +1,32 @@
+# What the page about Cycles times in the reader's browser: a line each, and generate.cs turns it into two functions.
+#
+#   instruction | the type that it takes and gives back | its second value, when it takes one: k or other
+#
+# k is always the same, and a compiler cannot know it: 5 for an i32 or i64, a little above 1 for an f64 or each float of a v128.
+# "other" is another one of the values that the function works on. Adding the same k again and again may be done in one step,
+# and multiplying by it too. Safari's compiler does that, and then there is nothing left to time.
+# The first line is the clock: additions that wait for each other take one cycle each on every processor.
+i32.add                   | i32  | other
+i32.mul                   | i32  | other
+i32.div_u                 | i32  | k
+i32.rotl                  | i32  | k
+i32.popcnt                | i32  |
+i32.clz                   | i32  |
+i64.mul                   | i64  | other
+i64.div_u                 | i64  | k
+f64.add                   | f64  | k
+f64.mul                   | f64  | k
+f64.div                   | f64  | k
+f64.sqrt                  | f64  |
+f32x4.add                 | v128 | k
+f32x4.mul                 | v128 | k
+f32x4.div                 | v128 | k
+f32x4.sqrt                | v128 |
+f32x4.min                 | v128 | k
+f32x4.pmin                | v128 | k
+f32x4.nearest             | v128 |
+i32x4.trunc_sat_f32x4_s   | v128 |
+i32x4.add                 | v128 | k
+i32x4.mul                 | v128 | k
+i64x2.mul                 | v128 | k
+i8x16.swizzle             | v128 | k

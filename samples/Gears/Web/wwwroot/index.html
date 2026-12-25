@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gears</title>
@@ -32,6 +33,14 @@
   output { font-size: 2rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: #eef7f4; }
   i { height: 4px; border-radius: 2px; background: #3eea8c; width: 0; margin: 4px 0 6px; }
   small { font-size: 0.875rem; }
+  /* A narrow window, or a frame in another page: the four gears stay side by side and leave the picture free. */
+  @media (max-width: 1040px) {
+    header { padding: 16px 20px; font-size: 0.9rem; }
+    #gears { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 14px 14px; }
+    button { padding: 9px 12px 10px; font-size: 0.9rem; }
+    output { font-size: 1.45rem; }
+    small { font-size: 0.78rem; }
+  }
   /* A phone: the whole picture instead of its middle, and the gears in two columns, so that it has room. */
   @media (max-width: 560px) {
     canvas { object-fit: contain; }
@@ -42,6 +51,8 @@
     kbd { display: none; }
   }
 </style>
+</head>
+<body>
 <canvas width="1280" height="720" role="img" aria-label="Two galaxies of stars that run into each other"></canvas>
 <header>
   <h1><select id="count" aria-label="How many stars">
@@ -171,9 +182,11 @@ $("count").onchange = () => {
   worker.postMessage({ count: Number($("count").value) });
   takeOver();
 };
+new IntersectionObserver(([entry]) => worker.postMessage({ seen: entry.isIntersecting })).observe(document.body);
 $("saving").onchange = () => {
   forget([3]);
   worker.postMessage({ preference: $("saving").checked ? "low-power" : "high-performance" });
 };
 </script>
+</body>
 </html>

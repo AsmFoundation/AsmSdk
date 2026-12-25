@@ -1,19 +1,28 @@
 # Cycles: let C# write the assembly
 
-How long does an instruction take on your processor? This program measures it, one line per
-instruction. You add an instruction by adding a line to a text file. The assembly that times it is
+How long does an instruction take on your processor? This table was measured on it a moment ago, one line
+per instruction. You add an instruction by adding a line to a text file. The assembly that times it is
 written during the build, by a C# file.
 
-In the repository's `samples` folder ([how to get it](index.md#running-them)):
+<figure class="ex-shot ex-live ex-cycles">
+<div class="ex-stage">
+<img src="media/cycles.png" width="1200" height="749" alt="A table in a terminal with 24 instructions. Each has two numbers and two dots on a scale from 0 to 15 cycles: orange when every instruction waits for the one before, green when none waits">
+<div class="ex-times" hidden><table><thead><tr><th scope="col">WebAssembly</th><th scope="col">chained</th><th scope="col">alone</th><th class="ex-scale" aria-hidden="true"><div><b>0</b><b>5</b><b>10</b><b>15</b></div></th></tr></thead><tbody></tbody></table></div>
+</div>
+<div class="wasm-demo-bar" hidden>
+<span class="wasm-demo-numbers ex-numbers" role="status"></span>
+<span class="wasm-demo-controls"><button type="button">Measure again</button></span>
+</div>
+<figcaption>Cycles of one core. Orange: each waits for the one before. Green: none waits. On an x64 processor, Chrome makes eight instructions of <code>f32x4.min</code>, and one of <code>f32x4.pmin</code>.</figcaption>
+</figure>
+<script type="module" src="media/cycles/cycles.js"></script>
+
+A page can only time WebAssembly. On your computer the program times the processor's own instructions. In
+the repository's `samples` folder ([how to get it](index.md#running-them)):
 
 ```sh
 dotnet run --project Cycles/App
 ```
-
-<figure class="ex-shot">
-<img src="media/cycles.png" width="1200" height="749" alt="A table in a terminal with 24 instructions. Each has two numbers and two dots on a scale from 0 to 15 cycles: orange when every instruction waits for the one before, green when none waits">
-<figcaption>On a performance core of an Intel Core i9-13900K. An arrow means more than fits on the scale.</figcaption>
-</figure>
 
 Each instruction has two numbers. *Chained* is the time until its result can be used, when each one
 waits for the one before. *Alone* is its share of the core when none waits. An `imul` takes three
@@ -82,9 +91,22 @@ When the two readings of the clock differ by more than half a percent, something
 measurement is thrown away. What is left goes into a median of 41. The whole table takes about half a
 second, even while other programs are busy.
 
+## In this page
+
+The table at the top has [a list of its own](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Cycles/Page/instructions.txt), and
+[another C# file](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Cycles/Page/generate.cs) writes 48 WebAssembly functions from it. A page cannot read
+the time stamp counter. It takes the time in milliseconds and compares it with a chain of additions in the same
+way.
+
+Your browser turns these instructions into the processor's, and not always one into one. That is what makes some
+of them expensive.
+
 ## How it is checked
 
 By [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.cs)
 on x64 Windows and Linux: the table has a line for every instruction of the list, and the clock measures
 itself as one cycle. The build is checked too. The generator has to run once for the four platforms, not
 at all when nothing changed, again after a new line, and it has to name the place of a wrong one.
+
+The table in this page is filled in a browser without a window, with a line for each instruction of its list. There
+too, the clock has to measure itself as one cycle ([`ExampleGalleryTests.Pages`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Pages.cs)).

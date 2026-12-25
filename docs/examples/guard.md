@@ -2,18 +2,34 @@
 
 These eleven functions count a byte in a buffer, and all eleven return the right number. Even so,
 most of them break the program that calls them. An ordinary test cannot see that, because it looks
-at the result and at nothing else. This one also looks at the registers.
+at the result and at nothing else. This one also looks at the registers. Choose a function to see its
+mistake.
 
-In the repository's `samples` folder ([how to get it](index.md#running-them)):
+<figure class="ex-shot ex-live ex-guard">
+<div class="ex-stage">
+<img src="media/guard.png" width="1200" height="685" alt="A list of eleven functions in a terminal. Each counted 59, which is right. Nine are marked CAUGHT, with a sentence that names the mistake, such as: rbx came back changed">
+<div class="ex-suspects" hidden>
+<ul></ul>
+<div>
+<p class="ex-about"></p>
+<pre class="ex-listing"></pre>
+<p class="ex-says" role="status"></p>
+</div>
+</div>
+</div>
+<div class="wasm-demo-bar" hidden>
+<span class="wasm-demo-numbers ex-numbers"></span>
+<span class="wasm-demo-controls"><button type="button" data-system="windows">Windows x64</button><button type="button" data-system="linux">Linux x64</button></span>
+</div>
+<figcaption>What the test said on both systems. <code>COUNT</code> is the loop that they share, and it is right.</figcaption>
+</figure>
+<script type="module" src="media/guard/guard.js"></script>
+
+To run it yourself, in the repository's `samples` folder ([how to get it](index.md#running-them)):
 
 ```sh
 dotnet run --project Guard/Check
 ```
-
-<figure class="ex-shot">
-<img src="media/guard.png" width="1200" height="685" alt="A list of eleven functions in a terminal. Each counted 59, which is right. Nine are marked CAUGHT, with a sentence that names the mistake, such as: rbx came back changed">
-<figcaption>On Windows x64. Each function counted right, and nine of them broke a rule.</figcaption>
-</figure>
 
 On Linux and macOS the same functions get another list. Losing `xmm6` or `rsi` is allowed there, and
 borrowing the stack is not. This is how a mistake passes on the machine where it was written and
@@ -107,3 +123,6 @@ By [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tes
 on five build machines, x64 and ARM64. On each, the guard has to name exactly the mistakes that count
 there, and find nothing wrong with the function that has none, nor with one that the C# compiler
 made.
+
+The two lists at the top of this page are the program's output on Windows and Linux. A test compares them with what
+it prints there now ([`ExampleGalleryTests.Pages`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Pages.cs)).

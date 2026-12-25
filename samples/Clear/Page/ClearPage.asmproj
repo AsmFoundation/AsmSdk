@@ -1,0 +1,13 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    ClearPage: the effect of .. as a WebAssembly module, for the page about Clear (docs/examples/clear.md). The page has to
+    bring the memory, because the pictures and the effect both lie in it.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>clear</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <LinkerArg Include="--import-memory" />
+  </ItemGroup>
+</Project>

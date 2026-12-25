@@ -1,6 +1,8 @@
 // pack.cs - puts www/ into the program: every file compressed, its HTTP answer in front of it.
 //
-//   dotnet run --file pack.cs -- <the pages' folder> <the folder to write>
+//   dotnet run --file pack.cs -- <the pages' folder> <the folder to write> [wasm]
+//
+// With "wasm" the table is written for Page/server.wasm.s, the server's part that also runs in a browser.
 //
 // Postcard.asmproj runs it before the assembler. It writes one N.http per file, the bytes that will
 // travel to the browser, and site.inc, which places them in the program with a table of paths. The
@@ -9,11 +11,14 @@
 using System.IO.Compression;
 using System.Text;
 
-if (args is not [string www, string output])
+if (args is not ([_, _] or [_, _, "wasm"]))
 {
-    Console.Error.WriteLine("usage: pack.cs <the pages' folder> <the folder to write>");
+    Console.Error.WriteLine("usage: pack.cs <the pages' folder> <the folder to write> [wasm]");
     return 2;
 }
+
+string www = args[0], output = args[1];
+bool wasm = args.Length == 3;
 
 var types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
 {
@@ -47,7 +52,26 @@ string missing = Path.Combine(www, "404.html");
 Add("", "404 Not Found", types[".html"], File.Exists(missing) ? File.ReadAllBytes(missing) : "Not found"u8.ToArray());
 Add("", "405 Method Not Allowed\r\nAllow: GET, HEAD\r\nConnection: close", types[".txt"], "This page can only be read.\n"u8.ToArray());
 
-File.WriteAllText(Path.Combine(output, "site.inc"), $"""
+// WebAssembly's assembler places data at addresses that it knows, so there the table holds addresses.
+if (wasm)
+{
+    File.WriteAllText(Path.Combine(output, "site.inc"), $"""
+        // site.inc - written by pack.cs from www/; edits here are lost at the next build.
+
+        // ROUTE_COUNT: how many files there are. In the table, two rows follow them: the answer to a path that
+        // is not there, and the one to a request that wants to write.
+        .macro ROUTE_COUNT
+            i32.const {routes}
+        .endm
+        RODATA
+        .p2align 2
+        routes:             // a path and its length, an answer and its length, the length of the answer's head
+        {table}
+        ENDDATA routes
+        {data}
+        """.ReplaceLineEndings("\n"));
+}
+else File.WriteAllText(Path.Combine(output, "site.inc"), $"""
     ; site.inc - written by pack.cs from www/; edits here are lost at the next build.
 
     struc ROUTE                             ; one file; places are distances from `routes`
@@ -82,9 +106,18 @@ void Add(string path, string status, string type, byte[] body)
     File.WriteAllBytes(name, [.. head, .. small.ToArray()]);
 
     // A quote or a percent sign in a file's name would end the string or start a macro.
-    string bytes = path.Length == 0 ? "db 0" : "db " + string.Join(", ", Encoding.UTF8.GetBytes(Uri.EscapeDataString(path).Replace("%2F", "/")));
-    data.Append($"path_{count}: {bytes}\nanswer_{count}: incbin \"{name}\"\nanswer_{count}_end:\n");
-    table.Append($"    dd path_{count} - routes, answer_{count} - path_{count}{(path.Length == 0 ? " - 1" : "")}, answer_{count} - routes, answer_{count}_end - answer_{count}, {head.Length}    ; {(path.Length == 0 ? status[..3] : path)}\n");
+    byte[] coded = Encoding.UTF8.GetBytes(Uri.EscapeDataString(path).Replace("%2F", "/"));
+    if (wasm)
+    {
+        data.Append($"path_{count}:\n    .byte {(coded.Length == 0 ? "0" : string.Join(", ", coded))}\nENDDATA path_{count}\nanswer_{count}:\n    .incbin \"{name}\"\nENDDATA answer_{count}\n");
+        table.Append($"    .int path_{count}, {coded.Length}, answer_{count}, {head.Length + small.Length}, {head.Length}    // {(path.Length == 0 ? status[..3] : path)}\n");
+    }
+    else
+    {
+        data.Append($"path_{count}: {(coded.Length == 0 ? "db 0" : "db " + string.Join(", ", coded))}\nanswer_{count}: incbin \"{name}\"\nanswer_{count}_end:\n");
+        table.Append($"    dd path_{count} - routes, answer_{count} - path_{count}{(path.Length == 0 ? " - 1" : "")}, answer_{count} - routes, answer_{count}_end - answer_{count}, {head.Length}    ; {(path.Length == 0 ? status[..3] : path)}\n");
+    }
+
     raw += body.Length;
     packed += head.Length + (int)small.Length;
     count++;

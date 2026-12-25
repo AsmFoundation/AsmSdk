@@ -1,7 +1,22 @@
 # Silk: give a C# script an engine
 
-This is one C# file, and it draws a billion points. Its first line names an assembly project, and
-`dotnet run` builds both.
+Assembly draws this picture, point by point, while you look at it. In the browser it runs as WebAssembly.
+On your computer the same engine runs inside one C# file, and there it draws a billion points in about a
+second.
+
+<figure class="ex-shot ex-live ex-silk">
+<div class="ex-stage">
+<img src="media/silk.jpg" width="1200" height="675" alt="A shape like folded silk in mint and teal on a dark ground, made of very many fine points">
+<canvas width="1200" height="675" role="img" aria-label="A shape like folded silk, made of very many fine points. It changes when you drag across it" hidden></canvas>
+</div>
+<div class="wasm-demo-bar" hidden>
+<span class="wasm-demo-numbers ex-numbers"></span>
+<span class="wasm-demo-controls"><button type="button" data-look="silk">silk</button><button type="button" data-look="veil">veil</button><button type="button" data-look="ember">ember</button><button type="button" data-look="reef">reef</button></span>
+<span class="ex-sliders"><label>a <input type="range" min="-3" max="3" step="0.01"></label><label>b <input type="range" min="-3" max="3" step="0.01"></label><label>c <input type="range" min="-3" max="3" step="0.01"></label><label>d <input type="range" min="-3" max="3" step="0.01"></label></span>
+</div>
+<figcaption>Drag across the picture to pull the shape. Four numbers make it. On your computer, <code>dotnet run silk.cs</code> draws the same one.</figcaption>
+</figure>
+<script type="module" src="media/silk/silk.js"></script>
 
 In the repository's `samples` folder ([how to get it](index.md#running-them)):
 
@@ -10,12 +25,9 @@ cd Silk
 dotnet run silk.cs
 ```
 
-<figure class="ex-shot">
-<img src="media/silk.jpg" width="1200" height="675" alt="A shape like folded silk in mint and teal on a dark ground, made of very many fine points">
-<figcaption><code>silk.png</code>, 1920 by 1080. On an Intel Core i9-13900K the billion points take about a second with eight threads, and under three seconds with one.</figcaption>
-</figure>
-
-It needs an x64 processor with AVX2, from 2013 or later.
+The first line of the file names an assembly project, and `dotnet run` builds both. The picture is
+`silk.png`, 1920 by 1080. On an Intel Core i9-13900K its billion points take about a second with eight
+threads, and under three seconds with one. It needs an x64 processor with AVX2, from 2013 or later.
 
 ## Other pictures
 
@@ -85,9 +97,19 @@ far smaller than a pixel, to every step.
 [`orbit.asm`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Silk/Orbit/orbit.asm) has all of
 it, in 165 lines.
 
+## In this page
+
+The engine at the top is [`orbit.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Silk/Orbit/orbit.wasm.s): the same function, with four points
+in a register instead of eight. The project builds it for the browser beside the other platforms, because
+`browser-wasm` stands in its list. [`painter.js`](https://github.com/AsmFoundation/AsmSdk/blob/main/docs/examples/media/silk/painter.js) does around it what
+`silk.cs` does, and shows every step.
+
 ## How it is checked
 
 By [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.cs)
 on x64 Windows and Linux. The script runs as above and has to write a PNG of the size asked for. The
 engine is also compared with the same steps in plain C#, one point at a time, on 17 pictures: every
 counter and the last bit of every point have to be equal.
+
+The engine in this page draws all four shapes, and each picture has to be the one that the two formulas make in double
+precision ([`ExampleGalleryTests.Pages`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Pages.cs)).

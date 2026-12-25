@@ -23,14 +23,19 @@
   </Folder>
   <!-- The gallery of docs/examples: small programs, each showing one thing assembly can do with
        the SDK. Rain, which uses the Fibers package, is under consumers/; silk.cs is a file and not
-       a project, so only its engine is here. -->
+       a project, so only its engine is here. A project in a folder Page is an example's WebAssembly
+       version, which runs at the top of its page. -->
   <Folder Name="/Gallery/">
     <Project Path="Clear/Clear.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Clear/Page/ClearPage.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Colors/Vec/Vec.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Colors/Page/ColorsPage.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Colors/App/Colors.csproj" />
     <Project Path="Cycles/Probes/Probes.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Cycles/Page/CyclesPage.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Cycles/App/Cycles.csproj" />
     <Project Path="Fibers/Fibers.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Fibers/Page/FibersPage.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Flame/Profiler/Profiler.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Flame/Shop/Shop.csproj" />
     <Project Path="Gears/Gravity/Gravity.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
@@ -41,11 +46,14 @@
     <Project Path="Guard/Check/Check.csproj" />
     <Project Path="Guard/Guard.Tests/Guard.Tests.csproj" />
     <Project Path="Live/Scene/Scene.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Live/Page/LivePage.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Live/Host/Host.csproj" />
     <Project Path="Postcard/Postcard.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Postcard/Page/PostcardPage.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Silk/Orbit/Orbit.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Sprint/Lambda/Lambda.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Sprint/Bars/Bars.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Sprint/Page/SprintPage.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Tracer/Tracer/Tracer.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Tracer/Sort/Sort.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Tracer/Slip/Slip.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />

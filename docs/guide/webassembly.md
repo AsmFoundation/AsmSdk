@@ -187,6 +187,16 @@ server. The graphics chip has no instruction in WebAssembly, and a page reaches 
 [Gears](../examples/gears.md) is the guide to both, and to SIMD: one page that runs them side by
 side, and what each asks of your project.
 
+Two more things that a module can do with its host's help, each in a small example:
+
+- **Sleep in the middle of a loop.** An imported function may answer with a promise, and the browser sets the
+  whole call stack aside until it is kept. [Fibers](../examples/fibers.md#in-this-page) starts 161 routines
+  that way.
+- **Be a guest in another module.** With `--import-memory` and no data of its own, a module works in the memory of
+  a program that is already there, and its functions go into that program's table.
+  [Colors](../examples/colors.md#sqlite-in-this-page) does it with SQLite, [Turbo](../examples/turbo.md) with
+  FFmpeg.
+
 
 ### PROTO: the C# bindings
 

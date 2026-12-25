@@ -2,19 +2,19 @@
 
 A profiler, written in assembly. It sits inside .NET and writes down every method that is called and
 every one that returns. Then it draws one request of a web application: what ran, in which order, and
-for how long.
+for how long. Point at a call to read it. Click it to look closer, and click again to go back.
 
-In the repository's `samples` folder ([how to get it](index.md#running-them)):
+<figure class="ex-shot">
+<iframe src="media/flame.html" title="A flame chart of one web request. Time runs to the right, and every call sits under the one that made it" height="440" loading="lazy"></iframe>
+<figcaption>One request to a small shop, recorded on a PC. This is the page that the program writes, <code>flame.html</code>.</figcaption>
+</figure>
+
+For a chart of your own, in the repository's `samples` folder ([how to get it](index.md#running-them)):
 
 ```sh
 cd Flame
 dotnet run flame.cs
 ```
-
-<figure class="ex-shot">
-<iframe src="media/flame.html" title="A flame chart of one web request. Time runs to the right, and every call sits under the one that made it" height="440" loading="lazy"></iframe>
-<figcaption>The page it writes, <code>flame.html</code>. Point at a call to read it. Click it to look closer, and click again to go back.</figcaption>
-</figure>
 
 The command builds the shop next to it, an ordinary ASP.NET Core application. It asks the shop for one
 page 5,000 times, and draws the last request.

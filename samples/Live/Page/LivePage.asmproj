@@ -1,0 +1,15 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    LivePage: the scene of ../Scene as a WebAssembly module, for the page about Live in the documentation.
+
+    "import-memory" lets the page make the memory. The balls, the clock and the pixels are in it, so they
+    stay when the page swaps the module for a new version. 34 pages of 64 KiB hold 960 x 540 pixels.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>scene</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <LinkerArg Include="--import-memory" />
+  </ItemGroup>
+</Project>

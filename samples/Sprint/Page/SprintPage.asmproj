@@ -1,0 +1,7 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!-- SprintPage: the chart function of ../Bars as a WebAssembly module, for the page about Sprint (docs/examples/sprint.md). -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>bars</AssemblyName>
+  </PropertyGroup>
+</Project>

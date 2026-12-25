@@ -1,0 +1,19 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    CyclesPage: loops that time WebAssembly's instructions, written by C# during the build, for the page about Cycles
+    (docs/examples/cycles.md). ../Probes does the same for x64, and says more about the target. This one is shorter,
+    because there is one platform to build.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>probes</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <AsmIncludeDirectory Include="$(BaseIntermediateOutputPath)gen/" />
+    <None Include="instructions.txt;generate.cs" />
+  </ItemGroup>
+  <Target Name="WriteLoops" BeforeTargets="AsmPrepare" Inputs="instructions.txt;generate.cs" Outputs="$(BaseIntermediateOutputPath)gen/loops.inc">
+    <MakeDir Directories="$(BaseIntermediateOutputPath)gen" />
+    <Exec Command="dotnet run --file generate.cs -- instructions.txt &quot;$(BaseIntermediateOutputPath)gen/loops.inc&quot;" />
+  </Target>
+</Project>

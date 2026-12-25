@@ -15,6 +15,11 @@
     <OutputType>Exe</OutputType>
     <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
     <AssemblyName>postcard</AssemblyName>
+    <!--
+      Page is a project of its own. Every file below this folder would be this project's too, also the site.inc that a
+      build of the other one writes to Page/obj. As an include file it would assemble this program again.
+    -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Page/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Page Include="www/**" />

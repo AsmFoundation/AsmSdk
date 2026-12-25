@@ -1,20 +1,29 @@
 # Fibers: get new words from a package
 
 In assembly, "wait a moment, then go on" usually means writing down where you were. With this package
-it is one word. `SPAWN` starts a routine, and `SLEEP` lets it wait in the middle of a loop while the
-others run.
+it is one word. Every drop here is a routine of its own: `SPAWN` starts it, and `SLEEP` lets it wait in
+the middle of its loop while the others run.
 
-In the repository's `samples` folder ([how to get it](index.md#running-them)):
+<figure class="ex-shot ex-live ex-rain">
+<div class="ex-stage">
+<video src="media/rain.mp4" poster="media/rain.jpg" width="960" height="540" autoplay muted loop playsinline controls aria-label="Green digits fall down a terminal in many columns at different speeds and fade away"></video>
+<canvas width="1200" height="680" role="img" aria-label="Green digits fall in many columns at different speeds and fade away. Where the pointer goes, new ones start" hidden></canvas>
+</div>
+<div class="wasm-demo-bar" hidden>
+<span class="wasm-demo-numbers ex-numbers"></span>
+<span class="wasm-demo-controls"><span>Move the pointer across: each place it crosses is one more <code>SPAWN</code>.</span></span>
+</div>
+<figcaption>The same rain in WebAssembly, in your browser. The digits are machine code.</figcaption>
+</figure>
+<script type="module" src="media/fibers/rain.js"></script>
+
+It rains in a terminal too. In the repository's `samples` folder
+([how to get it](index.md#running-them)):
 
 ```sh
 dotnet pack Fibers
 dotnet run --project consumers/Rain
 ```
-
-<figure class="ex-shot">
-<video src="media/rain.mp4" poster="media/rain.jpg" width="960" height="540" autoplay muted loop playsinline controls aria-label="Green digits fall down a terminal in many columns at different speeds and fade away"></video>
-<figcaption>A hundred and sixty drops, each a routine of its own. The digits are machine code.</figcaption>
-</figure>
 
 This is a drop's whole life, written the way one thinks of it: pick a column, fall, wait, start again.
 
@@ -102,13 +111,32 @@ does in `pause`, and goes on exactly there.
 `HIDDEN_FUNCTION` means that other projects can link the function, but no library that contains it
 exports it.
 
+## In this page
+
+WebAssembly cannot move its stack, so the package has no half for it. The browser can: a function in JavaScript
+may answer with a promise, and until that is kept, the browser sets the whole call stack aside. So the two words
+exist there as well, and a drop in [`rain.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Fibers/Page/rain.wasm.s) reads like the one above:
+
+```asm
+        loop
+            local.get 3
+            local.get 1
+            CALL write_letter
+            local.get 2
+            SLEEP
+```
+
+Behind them is [`fibers.js`](https://github.com/AsmFoundation/AsmSdk/blob/main/docs/examples/media/fibers/fibers.js), which lets the routines take turns in the
+same order as the package does. It needs Chrome or Edge 137, Firefox 153 or Safari 27. An older browser shows the
+film.
+
 ## What to know before using it
 
 - 4,096 fibers can be alive at once. `SPAWN` answers -1 when there is no room.
 - A stack is 4 KB. Call the C library from the function you give to `fibers_run`, which runs on the
   program's own stack between two ticks.
 - `SLEEP` keeps `rbx`, `rbp`, `rsi`, `rdi` and `r12` to `r15`. Everything else is lost, as after a call.
-- It is x64 only: Windows, Linux and macOS.
+- The package is x64 only: Windows, Linux and macOS.
 
 ## How it is checked
 
@@ -120,3 +148,5 @@ By [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tes
 - **Under load:** another program fills all 4,096 places, starts 1,365 more fibers in the stacks of
   finished ones, and lets each sleep two calls deep with a value of its own in every register. Not one
   may come back changed.
+- **In this page:** after 300 ticks in a browser, the rain has to be the picture that `rain 300` prints, again to the
+  last character ([`ExampleGalleryTests.Pages`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Pages.cs)).

@@ -2,17 +2,24 @@
 
 Under water everything turns blue and gray. This effect takes the tint out of a video, and gives each
 part of the picture its contrast back. It is one file of 3 KB. ffmpeg loads it like the effects that it
-came with.
+came with. Here it runs in your browser, on every picture of the film, or of one of yours.
 
-<figure class="ex-shot ex-wipe">
-<canvas width="960" height="480" role="img" aria-label="Divers at work under water. Left of the line as the camera filmed them, blue and hazy. Right of it with the effect, in clear colors"></canvas>
-<video src="media/clear-both.mp4" muted loop playsinline preload="metadata" aria-hidden="true"></video>
-<label>Move the line <input type="range" min="0" max="1000" value="500"></label>
-<figcaption>Left as filmed, right with the effect. Film: NASA, NEEMO 17, public domain.</figcaption>
+<figure class="ex-shot ex-live ex-clear">
+<div class="ex-stage">
+<img src="media/clear.jpg" width="1200" height="675" alt="Divers at work under water. Left of the line as the camera filmed them, blue and hazy. Right of it with the effect, in clear colors">
+<canvas width="1024" height="576" role="img" aria-label="Divers at work under water. Left of the line as the camera filmed them, blue and hazy. Right of it with the effect, in clear colors. The line follows the pointer" hidden></canvas>
+</div>
+<div class="wasm-demo-bar" hidden>
+<span class="wasm-demo-numbers ex-numbers"></span>
+<span class="wasm-demo-controls"><label class="wasm-demo-choice">A film or photo of yours <input type="file" accept="video/*,image/*"></label></span>
+<span class="ex-sliders"><label>contrast <input type="range" min="0" max="1" step="0.01" value="0.3"></label><label>color <input type="range" min="0" max="1" step="0.01" value="0.5"></label></span>
+</div>
+<figcaption>Left as filmed, right with the effect. What you choose stays on your computer. Film: NASA, NEEMO 17, public domain.</figcaption>
 </figure>
-<script src="media/wipe.js"></script>
+<script type="module" src="media/clear/clear.js"></script>
 
-In the repository's `samples` folder ([how to get it](index.md#running-them)), build the effect:
+For ffmpeg it is a library. In the repository's `samples` folder ([how to get it](index.md#running-them)),
+build it:
 
 ```sh
 cd Clear
@@ -111,6 +118,12 @@ two agree in every byte.
 390 lines without the comments. A picture of 1920 by 1080 takes 6.7 ms on one core of an Intel Core
 i9-13900K, called directly and not through ffmpeg. Pictures can be up to 4K, 3840 by 2160.
 
+## In this page
+
+[`clear.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Clear/Page/clear.wasm.s) has the same steps in WebAssembly, and makes the same
+bytes. For every picture of the film, the page copies the pixels into the module's memory, calls one function
+and shows what comes out.
+
 ## How it is checked
 
 By [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Clear.cs)
@@ -126,3 +139,6 @@ By hand, on 2026-12-25:
 - **ffmpeg 6.1 on Ubuntu** wrote the same bytes as ffmpeg 7.0 on Windows.
 - **MLT 7.22** listed the effect with both sliders and played it. Kdenlive and Shotcut themselves were not
   tried.
+
+The version in this page is held against the same C# rules, on every build machine: another 160 pictures, byte
+for byte ([`ExampleGalleryTests.Pages`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Pages.cs)).

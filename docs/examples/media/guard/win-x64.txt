@@ -1,0 +1,21 @@
+ok     count_right                  counted 59, right
+CAUGHT count_loses_rbx              counted 59, right
+         rbx came back changed: 0xCA11ED5AFE000000 went in, 0x13C3589D4B8 came out
+CAUGHT count_loses_xmm6             counted 59, right
+         xmm6 came back changed
+CAUGHT count_loses_rsi              counted 59, right
+         rsi came back changed: 0xCA11ED5AFE000003 went in, 0x3C came out
+ok     count_borrows_the_stack      counted 59, right
+CAUGHT count_runs_backwards         counted 59, right
+         the direction flag is set: string instructions run backwards from here on
+CAUGHT count_rounds_down            counted 59, right
+         MXCSR went from 0x1FA0 to 0x3FA0: floats round differently from here on
+CAUGHT count_forgets_vzeroupper     counted 59, right
+         the upper halves of the ymm registers are still in use: vzeroupper is missing
+CAUGHT count_forgets_emms           counted 59, right
+         the x87 registers are still in use: emms is missing
+CAUGHT count_reads_past_the_end     counted 59, right
+         it read past the end of the buffer, into a page that ends the process
+CAUGHT count_trusts_the_upper_half  counted 59, right
+         counted 0, not 59, once there was garbage above its 8-bit argument
+11 functions with the right answer, 9 with a mistake on win-x64

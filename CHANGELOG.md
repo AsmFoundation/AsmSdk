@@ -43,6 +43,13 @@ Each SDK release names the one it was tested with.
     `samples/consumers/Rain`, which uses it.
   - `samples/Silk`: `silk.cs`, one C# file that names an assembly project with `#:project`.
   - `ExampleGalleryTests` checks what their pages say, on all five build machines.
+- **The examples run in their pages.** Where a page of the gallery had a picture, there is now something to
+  try. Eight samples got a WebAssembly version for that, most of them in a folder `Page`: Clear works on the
+  reader's own film, Colors is a guest in SQLite's own module, Postcard answers real requests in a service
+  worker, Sprint starts again for every letter, Live takes new lines while it runs, Cycles measures the
+  reader's processor, the drops of Rain are functions that sleep in the middle of a loop, and Silk draws
+  while somebody pulls at it. Gears runs with its threads inside the page. A browser that cannot run one
+  of them shows the picture as before.
 
 ### Changed
 

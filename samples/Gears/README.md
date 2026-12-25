@@ -4,7 +4,10 @@ One web page moves the same stars in four gears. First gear computes one pull at
 uses SIMD, third gear every core of the processor, and fourth gear the graphics chip. The page shows
 what each of them takes. This guide shows how to build each of them into a module of your own.
 
-In the repository's `samples` folder
+[![Two galaxies of stars run into each other. Under them are four gears, each with the milliseconds that it needs for a picture](https://asmfoundation.github.io/AsmSdk/examples/media/gears.jpg)](https://asmfoundation.github.io/AsmSdk/examples/gears.html)<br>
+Click the picture to run it on AsmSdk's site.
+
+To have it on your own computer, start it in the repository's `samples` folder
 ([how to get it](https://asmfoundation.github.io/AsmSdk/examples/index.html#running-them)):
 
 ```sh
@@ -12,8 +15,6 @@ dotnet run --project Gears/Web
 ```
 
 Then open `http://localhost:5210`.
-
-![Two galaxies of stars run into each other. Under them are four gears, each with the milliseconds that it needs for a picture](https://asmfoundation.github.io/AsmSdk/examples/media/gears.jpg)
 
 The arithmetic is hand-written WebAssembly, one file that AsmSdk builds into a module of 2.7 KB. SIMD
 is all in that file. Threads and the graphics chip also need some JavaScript in the page. The SDK does
@@ -202,10 +203,10 @@ to the pages that need threads:
   header of their own. Chrome and Firefox also take `credentialless` instead of `require-corp`: then such
   files load without permission, and without your cookies. Safari does not know that value.
 - A window of another site, for a login or a payment, can no longer talk to the page that opened it.
-- GitHub Pages sends neither header and has no setting for it. That is why this example does not run live
-  on AsmSdk's site. A
-  [service worker can add them in the browser](https://blog.tomayac.com/2025/03/08/setting-coop-coep-headers-on-static-hosting-like-github-pages/),
-  which we have not tried.
+- GitHub Pages sends neither header and has no setting for it. On AsmSdk's site,
+  [a service worker of a few lines](https://github.com/AsmFoundation/AsmSdk/blob/main/docs/examples/media/gears/headers.js)
+  adds them in the browser. It adds a third one too, `Document-Isolation-Policy`. With that, Chrome and
+  Edge give threads to a frame inside an ordinary page. Firefox and Safari want a page of its own.
 
 ### What a thread may not do
 

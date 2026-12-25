@@ -1,0 +1,20 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    PostcardPage: the website and the server's part that finds the answers, as one WebAssembly module, for the page about
+    Postcard (docs/examples/postcard.md). ../Postcard.asmproj makes the program for Linux from the same pages, and
+    says more about the target. Both run pack.cs, perhaps at the same moment, and .NET builds a C# file in one
+    folder, whoever runs it. So this project runs a copy.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>postcard</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <WebPage Include="../www/**" />
+    <AsmIncludeDirectory Include="$(BaseIntermediateOutputPath)gen/" />
+  </ItemGroup>
+  <Target Name="PackPages" BeforeTargets="AsmPrepare" Inputs="@(WebPage);../pack.cs" Outputs="$(BaseIntermediateOutputPath)gen/site.inc">
+    <Copy SourceFiles="../pack.cs" DestinationFolder="$(BaseIntermediateOutputPath)" />
+    <Exec Command="dotnet run --file &quot;$(BaseIntermediateOutputPath)pack.cs&quot; -- ../www &quot;$(BaseIntermediateOutputPath)gen&quot; wasm" />
+  </Target>
+</Project>

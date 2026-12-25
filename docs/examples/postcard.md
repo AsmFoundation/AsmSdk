@@ -1,18 +1,30 @@
 # Postcard: ship a website as one file
 
 The program is 5 KB, and it is the whole website: a web server with its pages inside. A container
-needs nothing else around it. There is no Linux distribution in there, no shell and no other file.
+needs nothing else around it. There is no Linux distribution in there, no shell and no other file. Even
+your browser can be the server's computer: this card comes from it, and not from the network.
 
-In the repository's `samples` folder ([how to get it](index.md#running-them)):
+<figure class="ex-shot ex-live ex-postcard">
+<div class="ex-stage">
+<img src="media/postcard.png" width="1200" height="675" alt="A web page that looks like a postcard: mountains at dusk on the left, a short letter and a stamp on the right">
+<iframe title="A web page that looks like a postcard: mountains at dusk on the left, a short letter and a stamp on the right" hidden></iframe>
+</div>
+<div class="wasm-demo-bar" hidden>
+<form class="wasm-demo-controls"><label class="wasm-demo-choice">GET <input type="text" value="/nothing" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The path to ask for"></label><button>Ask the server</button></form>
+</div>
+<ol class="ex-log" aria-label="What the server was asked" hidden></ol>
+<figcaption>The server's WebAssembly version, 4 KB with the pages in it. A service worker hands it each request, and shows what it was asked.</figcaption>
+</figure>
+<script type="module" src="media/postcard/postcard.js"></script>
+
+For a container it is a program for Linux. In the repository's `samples` folder
+([how to get it](index.md#running-them)):
 
 ```sh
 dotnet run --project Postcard
 ```
 
-<figure class="ex-shot">
-<img src="media/postcard.png" width="1200" height="675" alt="A web page that looks like a postcard: mountains at dusk on the left, a short letter and a stamp on the right">
-<figcaption>What it serves at <code>http://localhost:8080</code>.</figcaption>
-</figure>
+The card is at `http://localhost:8080` then.
 
 The program runs on Linux x64. On Windows, `dotnet run` starts it in WSL. With Docker, it also runs as
 a container:
@@ -78,6 +90,15 @@ several platforms.
 It leaves three things to a proxy in front of it, which a public site has anyway: TLS, HTTP/2, and
 time limits for visitors who connect and then say nothing.
 
+## In this page
+
+The server has two halves. One talks to Linux. The other reads a request and finds its answer, and that one is
+also [`server.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Postcard/Page/server.wasm.s), with the same pages packed into it.
+
+A service worker stands between a page and the network.
+[The one here](https://github.com/AsmFoundation/AsmSdk/blob/main/docs/examples/media/postcard/server.js) answers for one folder. It writes each request down as
+HTTP, hands it to the module, and gives the browser what comes back.
+
 ## Stopping at once
 
 In a container the program is process number 1, and Linux drops a stop signal for that process
@@ -103,3 +124,5 @@ on Linux x64:
   come back in order, and so does one that arrives letter by letter.
 - **The container:** made with the publish command and the Dockerfile above, it holds one file with
   something in it, serves the page, and stops without being killed.
+- **In this page:** the module answers whole requests, halves of requests, wrong addresses and wrong words, and each
+  page has to be the file in `www/` ([`ExampleGalleryTests.Pages`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Pages.cs)).

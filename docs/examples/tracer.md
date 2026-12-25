@@ -4,16 +4,16 @@ Sixteen numbers go into a sorting routine on the left. Each ribbon is the way th
 through the registers of the processor. One digit of this routine is wrong: four ribbons end, and the
 tracer names the line that wrote over them.
 
-In the repository's `samples` folder ([how to get it](index.md#running-them)):
+<figure class="ex-shot">
+<iframe src="media/tracer-slip.html" title="Sixteen colored ribbons run from left to right through seven registers. Four of them end at a cross, beside the words: line 49 wrote over 4 numbers" height="770" loading="lazy"></iframe>
+<figcaption>Drag the slider to walk through the run, and click a number to follow it alone. This is one of the two pages that the tracer writes, <code>slip.html</code>.</figcaption>
+</figure>
+
+To trace it yourself, in the repository's `samples` folder ([how to get it](index.md#running-them)):
 
 ```sh
 dotnet run --project Tracer/App
 ```
-
-<figure class="ex-shot">
-<iframe src="media/tracer-slip.html" title="Sixteen colored ribbons run from left to right through seven registers. Four of them end at a cross, beside the words: line 49 wrote over 4 numbers" height="770" loading="lazy"></iframe>
-<figcaption>One of the two pages it writes, <code>slip.html</code>. Drag the slider to walk through the run, and click a number to follow it alone.</figcaption>
-</figure>
 
 In the terminal it says the same in words:
 

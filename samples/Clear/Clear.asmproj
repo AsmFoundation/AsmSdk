@@ -4,5 +4,7 @@
     <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64</RuntimeIdentifiers>
     <!-- ffmpeg finds an effect by its file's name: clear.dll or clear.so, without the "lib" in front. -->
     <TargetName>clear</TargetName>
+    <!-- Page is a project of its own. Its files, and what its builds leave in Page/obj, are not this one's. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Page/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

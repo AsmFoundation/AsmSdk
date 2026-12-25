@@ -4,7 +4,7 @@
     Orbit.Orbit.OrbitRun: the script only names this project.
   -->
   <PropertyGroup>
-    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;osx-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;osx-x64;browser-wasm</RuntimeIdentifiers>
     <AssemblyName>orbit</AssemblyName>
   </PropertyGroup>
 </Project>

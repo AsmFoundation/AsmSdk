@@ -1,0 +1,17 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    ColorsPage: the SQLite extension of ../Vec for SQLite in a web page (docs/examples/colors.md).
+
+    A project of its own, because ../Vec names the fields of SQLite's function table in a STRUCT line, which
+    WebAssembly sources do not have yet. This one needs no table: a module imports SQLite's functions by name.
+
+    "import-memory" makes it work in SQLite's memory, where the vectors are.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>vec</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <LinkerArg Include="--import-memory" />
+  </ItemGroup>
+</Project>

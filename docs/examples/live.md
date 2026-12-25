@@ -1,18 +1,28 @@
 # Live: change it while it runs
 
-The picture below is drawn by assembly. Save its source, and about a second later the running
-program uses the new code. Nothing restarts: what moves goes on moving.
+Assembly draws this picture, in your browser. Change the lines under it, and the running picture takes
+the new code. Nothing restarts: what moves goes on moving.
 
+<figure class="ex-shot ex-live ex-scene">
+<div class="ex-stage">
+<video src="media/live.mp4" poster="media/live.jpg" width="960" height="540" autoplay muted loop playsinline controls aria-label="Five glowing balls drift in a terminal. After a save they turn into rings that travel outward, a typo is reported while the rings go on, and after another save the balls have one glowing skin"></video>
+<canvas width="960" height="540" role="img" aria-label="Five glowing balls drift across a dark field. One of them follows the pointer" hidden></canvas>
+</div>
+<div class="wasm-demo-bar" hidden>
+<span class="wasm-demo-numbers ex-numbers" role="status"></span>
+<span class="wasm-demo-controls"><button type="button" data-look="soft">soft balls</button><button type="button" data-look="rings">rings</button><button type="button" data-look="skin">one skin</button></span>
+</div>
+<textarea class="ex-editor" rows="11" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The assembly that decides what the picture looks like" hidden></textarea>
+<figcaption>WebAssembly's own assembly language, for four pixels at a time. Local 0 is how near the balls are, local 1 is the time, and 2 to 5 are free. What is left at the end is the light.</figcaption>
+</figure>
+<script type="module" src="media/live/scene.js"></script>
+
+On your computer it is a file that you save. About a second later the running program uses the new code.
 In the repository's `samples` folder ([how to get it](index.md#running-them)):
 
 ```sh
 dotnet run --project Live/Host
 ```
-
-<figure class="ex-shot">
-<video src="media/live.mp4" poster="media/live.jpg" width="960" height="540" autoplay muted loop playsinline controls aria-label="Five glowing balls drift in a terminal. After a save they turn into rings that travel outward, a typo is reported while the rings go on, and after another save the balls have one glowing skin"></video>
-<figcaption>Filmed in a terminal. The source is saved three times: with rings, with a typo, and with a glowing skin.</figcaption>
-</figure>
 
 It needs an x64 processor and a terminal with 24-bit color, such as Windows Terminal. A small font
 gives a finer picture. Ctrl+C ends it.
@@ -90,6 +100,14 @@ goes on where the old one was.
 From the save to the new picture it takes 0.6 to 0.9 seconds on an Intel Core i9-13900K. Nearly all
 of that is `dotnet build`.
 
+## In this page
+
+The function that you change at the top is one of two in [`scene.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Live/Page/scene.wasm.s). The
+page keeps the module that AsmSdk built. It assembles your lines with
+[a small assembler of its own](https://github.com/AsmFoundation/AsmSdk/blob/main/docs/examples/media/live/assembler.js), and puts them in the place of that
+function. The balls, the clock and the pixels are in a memory that belongs to the page, so a new version finds
+them as the last one left them.
+
 ## In a program of your own
 
 This works for anything you tune by looking or listening: an image filter, a synthesizer, the inner
@@ -103,3 +121,6 @@ on x64 Windows and Linux. The test starts the program on a copy of the sample an
 three times: with the rings above, with a typo, and with the glowing skin. The picture has to change,
 the typo has to be reported with its line while the drawing goes on, and the scene's clock may not
 start again.
+
+For the three looks at the top of this page, AsmSdk builds the same lines, and the page's assembler has to make the
+same module, byte for byte. Wrong lines have to be named while the picture goes on ([`ExampleGalleryTests.Pages`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Pages.cs)).

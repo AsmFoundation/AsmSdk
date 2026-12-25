@@ -1,0 +1,16 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    FibersPage: the rain of samples/consumers/Rain as a WebAssembly module, for the page about Fibers in the
+    documentation. fibers.js (docs/examples/media/fibers) is what SPAWN and SLEEP call there.
+
+    The table is what makes SPAWN work: it holds the functions that the module names as numbers,
+    and exported, it lets the page find the one that is to start.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>rain</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <LinkerArg Include="--export-table" />
+  </ItemGroup>
+</Project>

@@ -2,8 +2,26 @@
 
 AWS Lambda starts a function's program when somebody calls it, and the caller waits until it is ready.
 This one is ready in 0.4 milliseconds. It turns a link into a bar chart, for a README or an email.
+Type something into the link: here the function runs in your browser, and starts again for every letter.
 
-In the repository's `samples` folder ([how to get it](index.md#running-them)):
+<figure class="ex-shot ex-live ex-sprint">
+<div class="ex-stage">
+<img src="media/sprint/chart.svg" width="720" height="146" alt="A bar chart with four bars: Tea 12, Coffee 30.5, Cocoa 21 and Water 44">
+<div class="ex-cloud" hidden>
+<label class="ex-link"><span>https://…/?</span><input type="text" value="Tea=12&amp;Coffee=30.5&amp;Cocoa=21&amp;Water=44" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The link's part after the question mark"></label>
+<div class="ex-chart"></div>
+</div>
+</div>
+<div class="wasm-demo-bar" hidden>
+<span class="wasm-demo-numbers ex-numbers"></span>
+<span class="wasm-demo-controls"><span>Each part is a name, <code>=</code> and a number.</span></span>
+</div>
+<figcaption>The function itself in WebAssembly, 2.3 KB. What it answers is the picture, as SVG.</figcaption>
+</figure>
+<script type="module" src="media/sprint/sprint.js"></script>
+
+For AWS it is a program for Linux. In the repository's `samples` folder
+([how to get it](index.md#running-them)):
 
 ```sh
 dotnet publish Sprint/Bars
@@ -33,6 +51,12 @@ curl -d '{"rawQueryString":"Tea=12&Coffee=30.5"}' http://localhost:8080/2015-03-
 
 The answer is JSON with a picture in it, as SVG. A web browser would get the picture itself, through the
 function's own address: `https://.../?Tea=12&Coffee=30.5`.
+
+## In this page
+
+[`bars.wasm.s`](https://github.com/AsmFoundation/AsmSdk/blob/main/samples/Sprint/Page/bars.wasm.s) is the function without the part that talks to Lambda. It takes
+the same event and gives the same answer. For each letter that you type, the page compiles the module, starts it in
+an empty memory, asks it once and throws it away.
 
 ## Assembly and C# in one file
 
@@ -93,3 +117,5 @@ By [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tes
   exactly what the C# code draws.
 - **The C# function,** compiled there too. It gets an event of 5.9 MB, and an exception in it has to reach
   Lambda as an error. The assembly function takes events up to 64 KB, and answers a longer one with an error.
+- **In this page:** 2,000 more random links, whose pictures have to be the C# ones too
+  ([`ExampleGalleryTests.Pages`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.Pages.cs)).
