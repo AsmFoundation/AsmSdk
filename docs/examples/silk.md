@@ -39,8 +39,8 @@ A word after two dashes picks another shape: `dotnet run silk.cs -- veil`.
 <figure class="ex-shot"><img src="media/reef.jpg" width="1200" height="675" alt="A blue and green shape"><figcaption>reef</figcaption></figure>
 </div>
 
-Four numbers from -3 to 3 make a shape of your own. Two more set the millions of points and the
-width, here four billion points in 4K:
+Four numbers from -3 to 3 make a shape of your own. Some shrink to a few dots: change one of the four a
+little then. Two more numbers set the millions of points and the width, here four billion points in 4K:
 
 ```sh
 dotnet run silk.cs -- 1.5,-1.8,1.6,0.9 4000 3840

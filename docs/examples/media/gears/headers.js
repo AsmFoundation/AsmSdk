@@ -4,6 +4,7 @@
 // worker stands between a page and the server. This one passes everything on, and adds the headers on the way back:
 //   - Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy, for a page of its own, in every browser;
 //   - Document-Isolation-Policy, which does the same for a frame inside an ordinary page, in Chrome and Edge since 137.
+//     In Safari 27.2 a worker in such a frame may share its memory without it. In Firefox 162 none may.
 // It works for the pages in its own folder and for no others, so the rest of the site stays as it is.
 
 addEventListener("install", () => skipWaiting());

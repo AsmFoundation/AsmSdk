@@ -756,7 +756,8 @@ html.wasm-demo-full-open { overflow: hidden; }
    Wasm Demos'. The picture stays where the browser cannot run it. */
 .ex-stage { position: relative; }
 .ex-live canvas { display: block; width: 100%; height: auto; border: 1px solid var(--asm-paper-line); border-radius: 8px; background: var(--asm-night); }
-.ex-on .ex-stage :is(img, video) { display: none; }
+/* With the link that DocFX puts around a wide picture: an empty one would still take the keyboard's focus. */
+.ex-on .ex-stage :is(img, video, a:has(> img)) { display: none; }
 .ex-on .ex-stage canvas { border-radius: 4px 4px 0 0; }
 .ex-live button[aria-pressed="true"] { border-color: var(--asm-face); box-shadow: inset 0 -2px 0 var(--asm-face); }
 .ex-silk canvas { touch-action: pan-y; cursor: grab; }
@@ -848,6 +849,7 @@ html.wasm-demo-full-open { overflow: hidden; }
 [data-bs-theme="light"] .ex-wrong { color: #b3401a; }
 .ex-live .wasm-demo-controls { font-size: 0.92rem; }
 .ex-sliders { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; }
-.ex-sliders label { flex: 1 1 8rem; display: flex; align-items: center; gap: 0.5rem; margin: 0; font: 600 0.86rem var(--bs-font-monospace); color: var(--asm-heading); }
+/* All in one row, or two in each: below 30rem of room the wished width is enormous, and the largest allowed is a half. */
+.ex-sliders label { flex: 1 1 calc((30rem - 100%) * 999); min-width: 0; max-width: calc(50% - 0.75rem); display: flex; align-items: center; gap: 0.5rem; margin: 0; font: 600 0.86rem var(--bs-font-monospace); color: var(--asm-heading); }
 .ex-sliders input { flex: 1; min-width: 0; accent-color: var(--asm-face); }
 .ex-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0 1rem; }

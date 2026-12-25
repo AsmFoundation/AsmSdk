@@ -2,8 +2,10 @@
 // it started. Here that happens for every letter that the reader types.
 import { begin, giveUp } from "../live.js";
 
-/** How many cold starts one time is measured over. A browser's clock has steps of a tenth of a millisecond. */
+/** The most cold starts that a time is measured over: a browser's clock has steps of a tenth of a millisecond, or of a whole one. */
 const STARTS = 40;
+/** The milliseconds after which fewer are enough. Safari can take several for one start, and typing may not have to wait for it. */
+const PATIENCE = 12;
 
 /**
  * Starts the function from nothing, asks it once and forgets it.
@@ -33,11 +35,14 @@ async function sprint(figure) {
     // A link that is typed by hand has letters that a browser would code before it sends them.
     const query = new URL(`https://example.com/?${input.value.replaceAll("#", "%23")}`).search.slice(1).replace(/%(?![0-9a-f]{2})/gi, "%25");
     const event = new TextEncoder().encode(JSON.stringify({ version: "2.0", rawPath: "/", rawQueryString: query }));
-    let reply;
-    const begun = performance.now();
-    for (let i = 0; i < STARTS; i++) reply = call(file, event);
-    const ms = (performance.now() - begun) / STARTS;
-    const { body } = JSON.parse(reply);
+    // The first start after a pause wakes the browser up as well. It gives the answer, and the ones after it the time.
+    const { body } = JSON.parse(call(file, event)), begun = performance.now();
+    let starts = 0, all;
+    do {
+      call(file, event);
+      all = performance.now() - begun;
+    } while (++starts < STARTS && all < PATIENCE);
+    const ms = all / starts;
     picture.src = `data:image/svg+xml,${encodeURIComponent(body)}`;
     numbers.textContent = `started and answered in ${ms < 0.01 ? "under 0.01" : ms.toFixed(2)} ms`;
   };

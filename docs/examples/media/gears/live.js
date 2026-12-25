@@ -21,8 +21,8 @@ if (picture) {
   figure.className = "ex-shot ex-live ex-gears";
   figure.innerHTML = `
     <div class="ex-stage"><button type="button" class="ex-start">Run it in this page</button></div>
-    <figcaption>Third gear uses every core of your computer. In Firefox and Safari it needs
-      <a target="_blank">a page of its own</a>.</figcaption>`;
+    <figcaption>Third gear uses every core of your computer. If it stays empty here, as in Firefox, open the example
+      <a target="_blank">on a page of its own</a>.</figcaption>`;
   const stage = figure.querySelector(".ex-stage"), start = figure.querySelector("button"), alone = figure.querySelector("a");
   const page = new URL("index.html", import.meta.url), headers = new URL("headers.js", import.meta.url);
   place.replaceWith(figure);

@@ -244,7 +244,7 @@ public sealed partial class ExampleGalleryTests
                 await until(name, () => million() > 20);
                 const [slider] = all("input");
                 change(slider, "1.25");
-                await until(name, () => million() < 20);
+                await until(name, () => numbers.textContent.includes("pixels: pull on"));  // with these numbers it shrinks to a few dots
                 return find("code").textContent;
               },
             }[name]();

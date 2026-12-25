@@ -3,7 +3,8 @@
 // into light. The difference is that it shows every step, and starts over when the shape changes.
 //
 // From the page: { canvas } once; { shape, inks, moving, chosen } for another shape; { seen } when the figure comes and goes.
-// To the page:   { points } after every picture; { error } when it cannot run.
+// To the page:   { points, lit } after every picture: how many were thrown, and on how many pixels they fell; { error }
+//                when it cannot run.
 
 /** The picture is finished after this many points, as silk.png is. Nothing runs from then on. */
 const ENOUGH = 1e9;
@@ -106,9 +107,14 @@ async function paint() {
     steps = Math.max(1000, Math.min(2e6, Math.round(steps * Math.min(2, BUSY / Math.max(ms, 0.1)))));
 
     const table = lights(held / pixels, shown.inks), last = table.length - 1;
-    for (let i = 0; i < pixels; i++) out[i] = table[counts[i] < last ? counts[i] : last];
+    let lit = 0;
+    for (let i = 0; i < pixels; i++) {
+      const count = counts[i];
+      out[i] = table[count < last ? count : last];
+      if (count) lit++;
+    }
     pen.putImageData(picture, 0, 0);
-    postMessage({ points: total });
+    postMessage({ points: total, lit });
     await new Promise(requestAnimationFrame);
   }
 }

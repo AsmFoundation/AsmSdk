@@ -206,7 +206,8 @@ to the pages that need threads:
 - GitHub Pages sends neither header and has no setting for it. On AsmSdk's site,
   [a service worker of a few lines](https://github.com/AsmFoundation/AsmSdk/blob/main/docs/examples/media/gears/headers.js)
   adds them in the browser. It adds a third one too, `Document-Isolation-Policy`. With that, Chrome and
-  Edge give threads to a frame inside an ordinary page. Firefox and Safari want a page of its own.
+  Edge give threads to a frame inside an ordinary page. They ran in Safari 27.2 there too. Firefox wants
+  a page of its own.
 
 ### What a thread may not do
 
@@ -292,8 +293,9 @@ The first version that has it:
 
 From [webassembly.org](https://webassembly.org/features/), [MDN](https://developer.mozilla.org/en-US/docs/Web/API/WebGPU_API#browser_compatibility)
 and the [WebGPU group's list](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status) in December 2026.
-We tried this example in Chrome 159 and in Firefox 162 on Windows. Firefox ran without a window, where it
-offers no graphics chip, so its fourth gear is untried. So is Safari.
+We tried this example in Chrome 159 and in Firefox 162 on Windows, and in Safari 27.2 on a Mac. Firefox ran
+without a window, and the Mac was a virtual one. Neither offers a graphics chip then, so fourth gear is
+untried in both.
 
 Threads and WebGPU also need an address that the browser trusts: `localhost`, or HTTPS.
 

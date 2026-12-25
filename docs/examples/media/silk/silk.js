@@ -11,6 +11,8 @@ const LOOKS = {
 };
 /** How far a drag across the whole picture moves a number. */
 const REACH = 1.6;
+/** With some numbers all points fall onto a few places, and the picture seems to be gone. Below this many pixels, the page says so. */
+const FEW = 500;
 
 /**
  * Starts the picture in one figure.
@@ -40,7 +42,8 @@ async function silk(figure) {
   worker.onmessage = ({ data }) => {
     if (data.error) return giveUp(figure, data.error);
     if (canvas.hidden) begin(figure);                     // with the first picture, and not with an empty frame
-    numbers.textContent = `${Math.round(data.points / 1e6).toLocaleString("en")} million points, one core`;
+    const points = `${Math.round(data.points / 1e6).toLocaleString("en")} million points`;
+    numbers.textContent = data.lit < FEW ? `${points} on ${data.lit} pixels: pull on` : `${points}, one core`;
   };
   worker.onerror = (event) => giveUp(figure, event.message);
   const surface = canvas.transferControlToOffscreen();
