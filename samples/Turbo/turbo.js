@@ -17,7 +17,7 @@ import { places } from "./places.js";
  * @param {string | URL | BufferSource} module Where turbo.wasm is, or its bytes.
  * @returns {Promise<number>} How many functions were replaced. 0 for a build that places.js does not know: it stays as
  * it is, and works as before.
- * @throws {TypeError} turbo.wasm is not at that address.
+ * @throws {Error} turbo.wasm is not at that address, or it is another file.
  */
 export async function install(memory, table, module) {
   const known = places[table.length];
@@ -25,25 +25,45 @@ export async function install(memory, table, module) {
   // The name of a function in a table is its number in the file that it comes from. One wrong number means another
   // build with a table of the same size. The functions would be somewhere else there, so nothing is touched.
   for (const spots of Object.values(known)) for (const [place, number] of spots) if (table.get(place)?.name !== String(number)) return 0;
-  const own = { env: { memory } };
-  const { instance } = module instanceof ArrayBuffer || ArrayBuffer.isView(module)
-    ? await WebAssembly.instantiate(module, own)
-    : await WebAssembly.instantiateStreaming(fetch(module), own);
+  let bytes = module;
+  if (!(module instanceof ArrayBuffer || ArrayBuffer.isView(module))) {
+    // Not with instantiateStreaming: it refuses a file that the server does not call "application/wasm".
+    const answer = await fetch(module);
+    if (!answer.ok) throw new Error(`turbo.wasm did not load from ${module}: ${answer.status}`);
+    bytes = await answer.arrayBuffer();
+  }
+  const { instance } = await WebAssembly.instantiate(bytes, { env: { memory } });
   for (const [name, spots] of Object.entries(known)) {
     for (const [place] of spots) table.set(place, instance.exports[name]);
   }
   return Object.keys(known).length;
 }
 
+/** The start before the next one. Two at the same time would catch each other's module, so each waits for the last. */
+let before = Promise.resolve();
+
 /**
  * Starts a build, and catches its memory and its table on the way. Its JavaScript shows them to nobody, but both are
- * exports of its WebAssembly module, and that has to come through one of two functions of the browser.
+ * exports of its WebAssembly module, and that has to come through one of two functions of the browser. Several may be
+ * asked for at once; they start one after the other.
  * @param {(options?: object) => Promise<object>} create What the build's JavaScript exports.
  * @param {object} [options] What to give it.
  * @returns {Promise<{core: object, memory?: WebAssembly.Memory, table?: WebAssembly.Table}>} What "create" gave. A build
  * that keeps its table inside, as some of libav.js do, comes without one.
  */
-export async function open(create, options) {
+export function open(create, options) {
+  const mine = before.then(() => start(create, options));
+  before = mine.catch(() => { });                                       // one that fails must not stop the next
+  return mine;
+}
+
+/**
+ * Does what "open" says, for one build. Nothing else that this file started may be starting meanwhile.
+ * @param {(options?: object) => Promise<object>} create What the build's JavaScript exports.
+ * @param {object} [options] What to give it.
+ * @returns {Promise<{core: object, memory?: WebAssembly.Memory, table?: WebAssembly.Table}>} As "open" returns it.
+ */
+async function start(create, options) {
   const { instantiate, instantiateStreaming } = WebAssembly, seen = [];
   const watched = (original) => async (...given) => {
     const result = await original.apply(WebAssembly, given);

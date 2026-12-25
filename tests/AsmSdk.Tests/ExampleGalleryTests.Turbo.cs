@@ -72,6 +72,34 @@ public sealed partial class ExampleGalleryTests
     }
 
     /// <summary>
+    /// Two builds that start at the same time get Turbo's functions each: turbo.js catches a module on its
+    /// way through the browser, and once caught the first one for both. And turbo.wasm may come from a server
+    /// that does not call it application/wasm.
+    /// </summary>
+    [Fact]
+    public void Turbo_gets_into_every_core_that_starts()
+    {
+        RequireSamples();
+        NeedNodeForTurbo();
+        string Address(params string[] path) => new Uri(Repo.Sample(["Turbo", .. path])).AbsoluteUri;
+        string script = $$"""
+            import { load } from "{{Address("tools", "builds.mjs")}}";
+            import { open, turbo } from "{{Address("turbo.js")}}";
+            const create = await load("ffmpeg.wasm 0.13.0");
+            const both = await Promise.all([open(create), open(create)]);
+            const core = await turbo(create, "data:text/plain;base64,{{Convert.ToBase64String(File.ReadAllBytes(TurboModule))}}")();
+            console.log(new Set(both.map((one) => one.memory)).size, "memories,", core.turbo, "functions");
+            process.exit(0);
+            """;
+        // Through a file: the module in it is longer than a command line may be on Windows.
+        string file = Path.Combine(Directory.CreateDirectory(Path.Combine(RunFolder, "turbo-cores")).FullName, "cores.mjs");
+        File.WriteAllText(file, script);
+        CommandResult run = Command.Run("node", [file]);
+        Assert.True(run.ExitCode == 0, run.Output);
+        Assert.Equal("2 memories, 84 functions", run.StdOut.Trim());
+    }
+
+    /// <summary>
     /// The race on the documentation's page runs copies of the sample's files. They have to be the sample's
     /// present ones, and the module the one that this build made.
     /// </summary>

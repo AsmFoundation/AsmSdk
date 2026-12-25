@@ -68,7 +68,7 @@ A film of 640 by 360 pixels as H.264, which is what FFmpeg makes of an `.mp4`:
 | `-preset ultrafast` | 1.6 times | 1.7 times |
 
 Medians of three races each, on an Intel Core i9-13900K with Node.js 22. The race at the top of this page
-came out at 2.1 to 2.3 in Chrome there, and at 2.2 in Firefox.
+came out at 2.1 to 2.3 in Chrome and in Firefox there.
 
 Making a picture larger or smaller is faster for every format. Reading a video, its sound, and writing
 other formats take as long as before, or nearly so.
@@ -157,6 +157,7 @@ in Node.js:
 - **Each function** against the one it replaces, in all four builds: 900 calls with noise, with black and
   white, and with a soft ramp. The results have to be equal, and so has every byte around them.
 - **A second of film** in both versions of ffmpeg.wasm. The file has to be the same with Turbo and without.
+- **Two cores that start at the same time** have to get the functions each.
 - **The race on this page** has to run the sample's present files.
 
 By hand, on 2026-12-25:
