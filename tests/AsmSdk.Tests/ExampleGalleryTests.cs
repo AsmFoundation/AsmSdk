@@ -984,7 +984,9 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
         }
 
         /// <summary>Evaluates JavaScript in the page, once that has loaded, and waits for what it promises.</summary>
-        /// <param name="expression">The JavaScript. Its value has to be one that JSON can hold.</param>
+        /// <param name="expression">
+        /// The JavaScript, as one expression. Its value has to be one that JSON can hold, and not null, which means "not yet" here.
+        /// </param>
         /// <param name="cancel">Ends the wait when the test run is stopped.</param>
         /// <returns>The value.</returns>
         /// <exception cref="OperationCanceledException">The run was stopped, or five minutes were over.</exception>
@@ -994,21 +996,19 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
             using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             patience.CancelAfter(TimeSpan.FromMinutes(5));      // a browser that hangs answers nothing at all
             using var client = new HttpClient();
+            // The browser says that it listens before it has opened the page. Until then an empty page answers, and that
+            // one is "complete" too. So the expression begins behind a look at where it is, in the same question: between
+            // two questions the page can arrive, and the expression would begin before the page has any of its elements.
+            string question = $"location.href === {JsonSerializer.Serialize(_page)} && document.readyState === \"complete\" ? ({expression}) : null";
             while (true)
             {
-                // The browser says that it listens before it has opened the page. What is evaluated in the empty page
-                // before it would be thrown away with that page, and between the two there is nobody to ask.
                 using JsonDocument tabs = JsonDocument.Parse(await client.GetStringAsync(_tabs, patience.Token));
                 JsonElement tab = tabs.RootElement.EnumerateArray().FirstOrDefault(tab => tab.GetProperty("type").GetString() == "page" && tab.GetProperty("url").GetString() == _page);
                 if (tab.ValueKind == JsonValueKind.Object)
                 {
                     using var socket = new ClientWebSocket();
                     await socket.ConnectAsync(new Uri(tab.GetProperty("webSocketDebuggerUrl").GetString()!), patience.Token);
-                    if (await Ask(socket, "document.readyState", patience.Token) is { } state && state.GetString() == "complete"
-                        && await Ask(socket, expression, patience.Token) is { } value)
-                    {
-                        return value;
-                    }
+                    if (await Ask(socket, question, patience.Token) is { ValueKind: not JsonValueKind.Null } value) return value;
                 }
 
                 await Task.Delay(50, patience.Token);
