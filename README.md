@@ -283,6 +283,7 @@ The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.g
   [a function for SQLite](https://asmfoundation.github.io/AsmSdk/examples/colors.html) ·
   [a website in one file](https://asmfoundation.github.io/AsmSdk/examples/postcard.html) ·
   [a function for AWS Lambda](https://asmfoundation.github.io/AsmSdk/examples/sprint.html) ·
+  [the whole computer from a web page](https://asmfoundation.github.io/AsmSdk/examples/gears.html) ·
   [a picture of where every number goes](https://asmfoundation.github.io/AsmSdk/examples/tracer.html) ·
   [code that changes while it runs](https://asmfoundation.github.io/AsmSdk/examples/live.html) ·
   [a test that catches lost registers](https://asmfoundation.github.io/AsmSdk/examples/guard.html) ·

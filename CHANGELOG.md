@@ -12,7 +12,7 @@ Each SDK release names the one it was tested with.
 
 ### Added
 
-- **Samples: twelve small programs, each showing one thing that assembly can do with the SDK.** They
+- **Samples: thirteen small programs, each showing one thing that assembly can do with the SDK.** They
   open the documentation's Examples section, whose page is new: a card per program with the command,
   what it shows and one sentence. All of them build with 0.5.0.
   - `samples/Clear`: a video effect of 3 KB for ffmpeg and MLT, a frei0r plugin that takes the haze
@@ -28,6 +28,9 @@ Each SDK release names the one it was tested with.
     for a `FROM scratch` container.
   - `samples/Sprint`: a function for AWS Lambda in assembly, one in C# with the same assembly library
     linked in by Native AOT, and a comparison of seven versions.
+  - `samples/Gears`: a web page that moves the same stars one at a time, with SIMD, with every core and
+    on the graphics chip. Its README is the guide to using each of them from a WebAssembly module, and
+    the site shows the same text.
   - `samples/Tracer`: a library that steps through a function and keeps the registers after each
     instruction, and a C# program that draws each number's way and names the line that lost one.
   - `samples/Live`: a picture in the terminal whose assembly is built again and swapped when its

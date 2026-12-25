@@ -14,6 +14,8 @@
     href: postcard.md
   - name: "Sprint: a cloud function ready at once"
     href: sprint.md
+  - name: "Gears: SIMD, threads and the GPU"
+    href: gears.md
 - name: How assembly is made
   items:
   - name: "Tracer: see where every number goes"

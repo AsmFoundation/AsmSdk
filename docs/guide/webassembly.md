@@ -18,10 +18,11 @@ machine builds both RIDs with nothing to install. What runs the outputs:
 - **JavaScript** (a browser, Node, Deno, Bun) instantiates the module and calls its exports.
 - **A WASI host** (wasmtime, edge platforms) runs the program, or the module's exports.
 
-Two of the [examples](../examples/index.md) show it in full: Crc32C builds its library for both
+Three of the [examples](../examples/index.md) show it in full: Crc32C builds its library for both
 wasm RIDs and `Crc32C.Browser` calls it from a .NET WebAssembly app
-([In WebAssembly](../examples/crc32c.md#in-webassembly)), and HexDump is also a WASI command
-([The WASI build](../examples/hexdump.md#the-wasi-build)).
+([In WebAssembly](../examples/crc32c.md#in-webassembly)), HexDump is also a WASI command
+([The WASI build](../examples/hexdump.md#the-wasi-build)), and [Gears](../examples/gears.md) is a web
+page that uses SIMD, every core and the graphics chip.
 
 ## A first library
 
@@ -180,6 +181,11 @@ default CPU, wasm sources may use:
 
 `<AsmLlvmMcFlags>-mattr=+relaxed-simd</AsmLlvmMcFlags>` adds a feature, and `-mattr=-simd128`
 takes one away. .NET's own WebAssembly runtime is built with SIMD.
+
+Threads take more than a feature: a memory that the page makes, workers, and two headers from the
+server. The graphics chip has no instruction in WebAssembly, and a page reaches it through WebGPU.
+[Gears](../examples/gears.md) is the guide to both, and to SIMD: one page that runs them side by
+side, and what each asks of your project.
 
 
 ### PROTO: the C# bindings
@@ -369,6 +375,8 @@ plus its memory. wasm-ld takes exact names only, so a pattern in the file is **A
 - `--initial-memory=<bytes>`;
 - `-z stack-size=<bytes>` (64 KiB by default);
 - `--import-memory`, for a memory the host provides;
+- `--shared-memory`, for [threads](../examples/gears.md#threads), with `--import-memory` and
+  `--extra-features=atomics,bulk-memory`;
 - `--allow-undefined`, to import every undefined function from `env`.
 
 ### WASI programs

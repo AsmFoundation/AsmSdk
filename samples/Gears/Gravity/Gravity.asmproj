@@ -1,0 +1,27 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Gravity: the module of the Gears example. It computes how stars pull on each other, moves them and
+    draws them (gravity.wasm.s). The page in ../Web loads it.
+
+    SIMD needs nothing here: the SDK turns it on. Threads need the rest of this file:
+      - "+atomics" lets the assembler take the instructions that threads wait and count with.
+      - "shared-memory" makes the memory one that several threads may use, and "import-memory" lets the
+        page create it, because the page is what hands it to every thread.
+      - "initial-memory" is its size, 20 MiB, which is 320 pages of 64 KiB. A shared memory needs an upper limit
+        too, and the linker takes the same number: this one never grows. ("max-memory" would let it.)
+        gears.mjs creates the memory with these numbers, and a browser refuses the module when they differ.
+      - The linker asks every object file whether it was made for threads. llvm-mc writes no such note, so
+        "extra-features" says it for all of them.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>gravity</AssemblyName>
+    <AsmLlvmMcFlags>-mattr=+atomics</AsmLlvmMcFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <LinkerArg Include="--shared-memory" />
+    <LinkerArg Include="--import-memory" />
+    <LinkerArg Include="--initial-memory=20971520" />
+    <LinkerArg Include="--extra-features=atomics,bulk-memory" />
+  </ItemGroup>
+</Project>

@@ -4,7 +4,7 @@ _disableAffix: true
 ---
 # Examples
 
-Twelve small programs. Each one shows something that assembly can do now. The line on top is what you
+Thirteen small programs. Each one shows something that assembly can do now. The line on top is what you
 type, and the picture under it is what you get.
 
 <h2 id="run">Where assembly can run</h2>
@@ -15,6 +15,7 @@ type, and the picture under it is what you get.
 <a class="ex-card" href="colors.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Colors/App</span><span class="ex-pic"><img src="media/colors.png" alt="" class="ex-top"></span><span class="ex-say"><strong>Add a function to SQLite</strong><span>A new SQL function finds the nearest color, song or text. It comes from a library of 3 KB.</span></span></a>
 <a class="ex-card" href="postcard.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Postcard</span><span class="ex-pic"><img src="media/postcard.png" alt=""></span><span class="ex-say"><strong>Ship a website as one file</strong><span>The server and its pages are one program of 5 KB. Its container holds nothing else.</span></span></a>
 <a class="ex-card" href="sprint.md"><span class="ex-cmd"><b>&gt;</b> dotnet publish Sprint/Bars</span><span class="ex-pic"><video src="media/sprint.mp4" poster="media/sprint.png" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>Start a cloud function at once</strong><span>A function for AWS Lambda that is ready in 0.4 milliseconds, alone or inside a C# one.</span></span></a>
+<a class="ex-card" href="gears.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Gears/Web</span><span class="ex-pic"><video src="media/gears.mp4" poster="media/gears.jpg" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>Use the whole computer from a web page</strong><span>SIMD, every core and the graphics chip move the same stars. A guide shows how to use each.</span></span></a>
 </div>
 <h2 id="make">How assembly is made</h2>
 <div class="ex-cards">
@@ -38,9 +39,9 @@ cd AsmSdk/samples
 ```
 
 The commands on this page and on each example's page start from there. Rain needs its package first
-(`dotnet pack Fibers`). `flame.cs` and `silk.cs` are in the folders `Flame` and `Silk`, and
-[ffmpeg has to be told](clear.md) where its effect is. Colors and Guard have x64 and ARM64 sources.
-Turbo is WebAssembly, and its race is in the folder `Turbo`. The other nine are x64 assembly.
+(`dotnet pack Fibers`). `flame.cs` and `silk.cs` are in the folders `Flame` and `Silk`, Turbo's race
+is in `Turbo`, and [ffmpeg has to be told](clear.md) where its effect is. Colors and Guard have x64 and
+ARM64 sources, and Gears and Turbo are WebAssembly. The other nine are x64 assembly.
 
 To use one in a repository of your own, copy its folder next to a `global.json` that names the SDK:
 
@@ -77,7 +78,7 @@ gRPC. That page has the figures for one processor too, and what GrpcAsm does not
 Every example runs in AsmSdk's end-to-end tests on every push. Five machines run them, with Windows,
 Linux and macOS, on x64 and ARM64. Each page says at its end what is checked, and where. The tests are
 [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.cs)
-for the twelve above,
+for the thirteen above,
 [`ExampleTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleTests.cs)
 for Crc32C, WordCount and HexDump, and
 [`CallerTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/CallerTests.cs)

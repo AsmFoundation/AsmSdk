@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gears</title>
+<link rel="icon" href="data:,">
+<!--
+  The page of the Gears example. It shows the picture and the figures, and hands every choice to gears.mjs, the
+  worker that does the work.
+
+  Nothing here comes from another site. Under the two headers that threads need (Program.cs), the browser refuses
+  every file whose site does not allow it.
+-->
+<style>
+  :root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; color: #eef7f4; background: #030909; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+  header { padding: 28px 36px; text-shadow: 0 1px 12px #030909; }
+  h1 { margin: 0 0 4px; font-size: 1.05rem; font-weight: 600; }
+  p { margin: 0; color: #b5c9c4; }
+  select, label { font: inherit; color: inherit; }
+  select { background: #0c1b1a; border: 1px solid #2c4a46; border-radius: 6px; padding: 2px 6px; }
+  #gears { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; padding: 0 36px 32px; }
+  button { font: inherit; color: #b5c9c4; text-align: left; cursor: pointer; padding: 14px 18px 16px; border-radius: 12px;
+    border: 1px solid #ffffff1f; background: #071413cc; backdrop-filter: blur(6px); display: grid; gap: 2px; }
+  button:hover:enabled { border-color: #3eea8c88; }
+  button:disabled { cursor: default; opacity: 0.55; }
+  button[aria-pressed="true"] { border-color: #3eea8c; background: #0b2521e6; }
+  :focus-visible { outline: 2px solid #3eea8c; outline-offset: 2px; }
+  b { font-weight: 600; color: #eef7f4; }
+  kbd { font: inherit; color: #3eea8c; margin-right: 8px; }
+  output { font-size: 2rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: #eef7f4; }
+  i { height: 4px; border-radius: 2px; background: #3eea8c; width: 0; margin: 4px 0 6px; }
+  small { font-size: 0.875rem; }
+  /* A phone: the whole picture instead of its middle, and the gears in two columns, so that it has room. */
+  @media (max-width: 560px) {
+    canvas { object-fit: contain; }
+    header { padding: 18px 16px; }
+    #gears { grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 12px; }
+    button { padding: 10px 12px; }
+    output { font-size: 1.5rem; }
+    kbd { display: none; }
+  }
+</style>
+<canvas width="1280" height="720" role="img" aria-label="Two galaxies of stars that run into each other"></canvas>
+<header>
+  <h1><select id="count" aria-label="How many stars">
+    <option value="4096">4,096</option>
+    <option value="8192">8,192</option>
+    <option value="16384" selected>16,384</option>
+    <option value="32768">32,768</option>
+  </select> stars, and each one is pulled by all the others</h1>
+  <p id="say">Loading</p>
+  <p><label><input type="checkbox" id="saving"> Ask for the graphics chip that saves power</label></p>
+</header>
+<div id="gears">
+  <button disabled><b><kbd>1</kbd>One at a time</b><span><output>–</output> ms a picture</span><i></i><small></small></button>
+  <button disabled><b><kbd>2</kbd>SIMD</b><span><output>–</output> ms a picture</span><i></i><small></small></button>
+  <button disabled><b><kbd>3</kbd>Threads</b><span><output>–</output> ms a picture</span><i></i><small></small></button>
+  <button disabled><b><kbd>4</kbd>GPU</b><span><output>–</output> ms a picture</span><i></i><small></small></button>
+</div>
+<script type="module">
+/** Milliseconds in each gear before the page shifts up by itself. It stops doing so at the first click or key. */
+const SHIFT = 3000;
+
+const $ = (id) => document.getElementById(id);
+const buttons = [...document.querySelectorAll("#gears button")];
+
+/** The last times of each gear. Their median stands still long enough to be read. */
+const times = buttons.map(() => []);
+/** The timer that shifts up. Undefined until the worker has said which gears there are. */
+let shifting;
+
+// What the page's own address says after "?" goes to the worker: ?threads=4 is for gears.mjs.
+const worker = new Worker(`gears.mjs${location.search}`, { type: "module" });
+const canvas = document.querySelector("canvas").transferControlToOffscreen();
+worker.postMessage({ canvas }, [canvas]);
+
+/**
+ * Says how much work one picture is.
+ * @param {string} [more] a sentence to put behind it.
+ * @returns {void}
+ */
+function describe(more = "") {
+  const millions = Math.round(Number($("count").value) ** 2 / 1e6).toLocaleString("en");
+  $("say").textContent = `That makes ${millions} million pulls for every picture. ${more}`;
+}
+
+/**
+ * Asks for a gear and marks its button.
+ * @param {number} gear 0 to 3.
+ * @returns {void}
+ */
+function shift(gear) {
+  worker.postMessage({ gear });
+  buttons.forEach((button, other) => { button.ariaPressed = String(other === gear); });
+}
+
+/** Begins in first gear and shifts up every few seconds, past the gears that this browser does not have. */
+function start() {
+  let gear = 0;
+  shift(gear);
+  describe("It shifts up by itself until you choose a gear.");
+  shifting = setInterval(() => {
+    do gear++; while (buttons[gear]?.disabled);
+    if (gear < buttons.length) shift(gear); else clearInterval(shifting);
+  }, SHIFT);
+}
+
+/** Ends the shifting by itself, because somebody has taken over. */
+function takeOver() {
+  clearInterval(shifting);
+  describe();
+}
+
+/**
+ * Forgets what some gears took, because from now on a picture is different work for them.
+ * @param {number[]} gears their numbers.
+ * @returns {void}
+ */
+function forget(gears) {
+  for (const gear of gears) {
+    times[gear] = [];
+    buttons[gear].querySelector("output").textContent = "–";
+    delete buttons[gear].dataset.ms;
+    delete buttons[gear].dataset.off;
+  }
+}
+
+/**
+ * Shows what a picture took, and how it compares with the slowest gear.
+ * @param {{gear: number, ms: number, off?: number}} picture from gears.mjs. `off` comes with a gear's first picture.
+ * @returns {void}
+ */
+function show({ gear, ms, off }) {
+  times[gear] = [...times[gear].slice(-20), ms];
+  const middle = times.map((list) => list.toSorted((a, b) => a - b)[list.length >> 1] ?? 0);
+  const digits = middle[gear] < 10 ? 1 : 0;
+  buttons[gear].querySelector("output").textContent =
+    middle[gear].toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  buttons.forEach((button, other) => { button.querySelector("i").style.width = `${100 * middle[other] / Math.max(...middle)}%`; });
+  // For whoever reads the page with a program: AsmSdk's tests do.
+  buttons[gear].dataset.ms = middle[gear];
+  if (off !== undefined) buttons[gear].dataset.off = off;
+}
+
+worker.onmessage = ({ data }) => {
+  if (data.failed) {
+    $("say").textContent = data.failed;
+  } else if (data.gears) {
+    data.gears.forEach(({ note, missing }, gear) => {
+      buttons[gear].disabled = Boolean(missing);
+      buttons[gear].querySelector("small").textContent = missing || note;
+    });
+    $("saving").disabled = buttons[3].disabled;
+    if (shifting === undefined) start();
+  } else if (data.count === Number($("count").value)) {       // and not of the number of stars before
+    show(data);
+  }
+};
+worker.onerror = ({ message }) => { $("say").textContent = `gears.mjs stopped. ${message ?? ""}`; };
+
+buttons.forEach((button, gear) => {
+  button.onclick = () => { takeOver(); shift(gear); };
+});
+addEventListener("keydown", ({ key, target }) => {
+  if (target !== $("count")) buttons[Number(key) - 1]?.click();       // the list has digits of its own
+});
+$("count").onchange = () => {
+  forget([0, 1, 2, 3]);
+  worker.postMessage({ count: Number($("count").value) });
+  takeOver();
+};
+$("saving").onchange = () => {
+  forget([3]);
+  worker.postMessage({ preference: $("saving").checked ? "low-power" : "high-performance" });
+};
+</script>
+</html>
