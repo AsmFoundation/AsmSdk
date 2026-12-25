@@ -26,12 +26,12 @@ onmessage = async ({ data }) => {
     core.setLogger(({ message }) => {
       rate ||= Number(/ ([\d.]+) fps/.exec(message)?.[1] ?? 0);
       if (/^\[libx264.*frame= *\d+ QP=/.test(message)) return postMessage({ done: ++pictures / (rate || 30) });
-      last.push(message);
-      if (last.length > 4) last.shift();
+      if (message.trim() && !message.startsWith("Exiting")) last.push(message.trim());
+      if (last.length > 2) last.shift();
     });
     const status = await core.exec("-loglevel", "debug", "-i", "film", ...data.options, "out.mp4");
     const took = performance.now() - begin;
-    if (status) throw new Error(last.join(" "));
+    if (status) throw new Error(`FFmpeg stopped. Its last words: ${last.join(" ")}`);
     const file = core.FS.readFile("out.mp4");
     postMessage({ took, file }, [file.buffer]);
   } catch (e) {

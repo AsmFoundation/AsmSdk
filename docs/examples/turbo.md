@@ -27,8 +27,8 @@ node race.mjs ../Clear/dive.mp4
 
 ```text
 dive.mp4 in ffmpeg.wasm 0.13.0, twice at the same time:
-  as published   32.6 s
-  with Turbo     13.3 s, 2.5 times as fast
+  as published   29.2 s
+  with Turbo     12.1 s, 2.4 times as fast
   Both wrote the same file, byte for byte: out.mp4, 796,857 bytes
 ```
 
