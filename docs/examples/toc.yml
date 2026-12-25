@@ -6,6 +6,8 @@
     href: colors.md
   - name: "Postcard: ship a website as one file"
     href: postcard.md
+  - name: "Gears: SIMD, threads and the GPU"
+    href: gears.md
 - name: How assembly is made
   items:
   - name: "Live: change it while it runs"

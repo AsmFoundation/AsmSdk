@@ -1,0 +1,25 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Relaxed: the module of ../Gravity once more, from the same source, with relaxed SIMD in it.
+
+    It has to be a module of its own. A browser checks a whole module before it runs any of it, and refuses
+    all of it for one instruction that it does not know. gears.mjs asks for this one first and takes the
+    other when the browser refuses.
+
+    Two lines differ from Gravity.asmproj: RELAXED chooses the instructions in the source, and
+    "+relaxed-simd" lets the assembler take them.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>gravity.relaxed</AssemblyName>
+    <DefineConstants>RELAXED</DefineConstants>
+    <AsmLlvmMcFlags>-mattr=+atomics,+relaxed-simd</AsmLlvmMcFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Gravity/gravity.wasm.s" />
+    <LinkerArg Include="--shared-memory" />
+    <LinkerArg Include="--import-memory" />
+    <LinkerArg Include="--initial-memory=20971520" />
+    <LinkerArg Include="--extra-features=atomics,bulk-memory" />
+  </ItemGroup>
+</Project>

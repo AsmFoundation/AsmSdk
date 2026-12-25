@@ -30,6 +30,9 @@
     <Project Path="Cycles/Probes/Probes.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Cycles/App/Cycles.csproj" />
     <Project Path="Fibers/Fibers.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Gears/Gravity/Gravity.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Gears/Relaxed/Relaxed.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Gears/Web/Gears.csproj" />
     <Project Path="Guard/Guard/Guard.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Guard/Suspects/Suspects.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Guard/Check/Check.csproj" />

@@ -180,7 +180,7 @@ What the outcomes mean:
 | how .NET projects of any language take asm code through packages and projects (wrappers, levels, publish forms, frameworks) | `tests/AsmSdk.Tests/Integration/`, as a package chain: `sdk.CreateChain(identifier)` adds levels bottom-up (`AddAsm`, `AddLibrary(name, language, [new("Asm", Hop.Package, Shape.Embedded)])`, `AddApp`), `PackRequired()` packs what the package hops need into the chain's own feed and version, then `Build`/`RunBuilt`/`Publish`/`RunPublished`; `BuildOutput` reads where the library went (files, deps.json, compiled types, imported package targets). A theory's rows each pass an identifier, so each is a chain of its own |
 | a user's journey: several `dotnet` commands on a small repository | a scenario: `tests/scenarios/<Name>/` with a `.slnx`, its projects and `scenario.json`, and no C#. The format and its rules are in `docs/ecosystem/scenarios.md` |
 | a project shape the SDK must build, or must refuse with a code | `tests/projects/<Name>/`, used through `CopyTestAsset` in a mirrored class. An older class builds it in place with `sdk.BuildTestProject("<Name>")` |
-| a sample the docs walk through | `samples/` and `Samples.slnx`, and a test of what its page says in `ExampleGalleryTests` (the seven small programs) or `ExampleTests` |
+| a sample the docs walk through | `samples/` and `Samples.slnx`, and a test of what its page says in `ExampleGalleryTests` (the eight small programs) or `ExampleTests` |
 
 Reviewed data that a change must update in the same commit:
 

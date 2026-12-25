@@ -279,6 +279,7 @@ The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.g
 - **[Examples](https://asmfoundation.github.io/AsmSdk/examples/index.html)** -
   [a function for SQLite](https://asmfoundation.github.io/AsmSdk/examples/colors.html) ·
   [a website in one file](https://asmfoundation.github.io/AsmSdk/examples/postcard.html) ·
+  [the whole computer from a web page](https://asmfoundation.github.io/AsmSdk/examples/gears.html) ·
   [code that changes while it runs](https://asmfoundation.github.io/AsmSdk/examples/live.html) ·
   [a test that catches lost registers](https://asmfoundation.github.io/AsmSdk/examples/guard.html) ·
   [assembly written by C#](https://asmfoundation.github.io/AsmSdk/examples/cycles.html) ·

@@ -11,12 +11,14 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "samples/Gears/README.md"   # docs/examples/gears.md shows it
       - "CHANGELOG.md"
       - ".config/dotnet-tools.json"
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
       - "docs/**"
+      - "samples/Gears/README.md"
       - "CHANGELOG.md"
       - ".config/dotnet-tools.json"
       - ".github/workflows/docs.yml"

@@ -11,13 +11,14 @@ command (`linux-x64;wasi-wasm`).
 In a clone, `dotnet build` and `dotnet run` work in the folder at once: its `global.json` names a
 published version of the SDK, and nuget.org has it.
 
-**The gallery** opens the [Examples](../examples/index.md): seven small programs, each showing one
+**The gallery** opens the [Examples](../examples/index.md): eight small programs, each showing one
 thing that assembly can do with the SDK.
 
 | Sample | Shows | Runs on |
 |---|---|---|
 | [`Colors`](../examples/colors.md) (`Vec`, `App`) | a SQLite extension of a few kilobytes, used from plain SQL: a library whose name, export and function table its host decides, the table as a `STRUCT` line, x64 and ARM64 sources | Windows, Linux and macOS, x64 and ARM64 |
 | [`Postcard`](../examples/postcard.md) | a web server with its pages inside, one static file of about 5 KB, alone in its container: content compressed into the program by a C# file during the build | Linux x64 |
+| [`Gears`](../examples/gears.md) (`Gravity`, `Relaxed`, `Web`) | a web page that uses SIMD, every core and the graphics chip, with a guide to each: one WebAssembly source built with shared memory, and once more with relaxed SIMD; a WebGPU shader over the module's arrays; a server that sends the headers threads need | browsers; Node without the graphics chip |
 | [`Live`](../examples/live.md) (`Scene`, `Host`) | a library that is built again and swapped while the program that calls it goes on running | x64 |
 | [`Guard`](../examples/guard.md) (`Guard`, `Suspects`, `Check`, `Guard.Tests`) | a test that sees a broken calling convention: lost registers, flags left set, reads past the end of the data | Windows, Linux and macOS, x64 and ARM64 |
 | [`Cycles`](../examples/cycles.md) (`Probes`, `App`) | assembly written by a C# file during the build, once for all platforms and only when its list changes; the time each instruction takes | x64 |
@@ -98,9 +99,11 @@ its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
   compiler is);
 - **the gallery** (`ExampleGalleryTests`): what its pages say. The names SQLite finds, and every
   vector length up to 300; Postcard's answers, its size and its container; new code in a program
-  that goes on running, a typo included; the exact mistakes the guard names on each platform; one
-  run of the generator for four platforms; the Fibers package, and Rain's picture, equal on Windows,
-  Linux and macOS; Silk's engine, bit for bit against C#;
+  that goes on running, a typo included; the web page's gears against double precision, its threads
+  against one thread bit for bit, the page in a browser, and every piece of code its guide quotes;
+  the exact mistakes the guard names on each platform; one run of the generator for four platforms;
+  the Fibers package, and Rain's picture, equal on Windows, Linux and macOS; Silk's engine, bit for
+  bit against C#;
 - **the realistic samples** (`ExampleTests`): Crc32C's exports, constants, packages, own unit
   tests and NuGet consumer; WordCount's imports, counts and errors; HexDump's size, output and
   errors (see [Examples](../examples/index.md#how-they-are-checked));

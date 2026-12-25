@@ -12,13 +12,16 @@ Each SDK release names the one it was tested with.
 
 ### Added
 
-- **Samples: seven small programs, each showing one thing that assembly can do with the SDK.** They
+- **Samples: eight small programs, each showing one thing that assembly can do with the SDK.** They
   open the documentation's Examples section, whose page is new: a card per program with the command,
   what it shows and one sentence. All of them build with 0.5.0.
   - `samples/Colors`: a SQLite extension (`vec.asm`, `vec.s`; every native RID) that adds
     `vec_distance` to SQL, and a C# program that names colors with it.
   - `samples/Postcard`: a web server for Linux x64 with its pages inside, a static file of about 5 KB
     for a `FROM scratch` container.
+  - `samples/Gears`: a web page that moves the same stars one at a time, with SIMD, with every core and
+    on the graphics chip. Its README is the guide to using each of them from a WebAssembly module, and
+    the site shows the same text.
   - `samples/Live`: a picture in the terminal whose assembly is built again and swapped when its
     source is saved.
   - `samples/Guard`: a function that calls another and reports which rules of the calling convention

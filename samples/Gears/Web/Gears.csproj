@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    Gears: the web server of the example (Program.cs) and its page (wwwroot).
+
+    The two references build the modules first. They deliver nothing by themselves, because a module is a
+    file for the browser and not for this program. So the Content items put both among the page's files:
+      - Link is the address: wwwroot/gravity.wasm is served as /gravity.wasm.
+      - ContentRoot is the folder it really lies in. Without it, "dotnet run" looks for the file in this
+        project's own wwwroot and answers 404.
+    "dotnet publish" copies them into the published wwwroot.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>gears</AssemblyName>
+    <RootNamespace>Samples.Gears</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <ModuleFolder>bin/$(Configuration)/freestanding/browser-wasm/</ModuleFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Gravity/Gravity.asmproj" />
+    <ProjectReference Include="../Relaxed/Relaxed.asmproj" />
+    <Content Include="../Gravity/$(ModuleFolder)gravity.wasm" Link="wwwroot/gravity.wasm" ContentRoot="$(MSBuildProjectDirectory)/../Gravity/$(ModuleFolder)" />
+    <Content Include="../Relaxed/$(ModuleFolder)gravity.relaxed.wasm" Link="wwwroot/gravity.relaxed.wasm" ContentRoot="$(MSBuildProjectDirectory)/../Relaxed/$(ModuleFolder)" />
+  </ItemGroup>
+</Project>
