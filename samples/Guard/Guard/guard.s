@@ -1,7 +1,7 @@
 // =============================================================================
 // guard.s - guard.asm's ARM64 half: win-arm64, linux-arm64, linux-musl-arm64, osx-arm64. guard.asm says
-// what it is for. One calling convention serves all four: x19 to x29 and the low halves of v8 to v15
-// belong to the caller, and there is no direction flag, no x87 and nothing to clean up after.
+// what it is for. What a function has to keep is the same on all four: x19 to x29 and the low halves of
+// v8 to v15 belong to the caller, and there is no direction flag, no x87 and nothing to clean up after.
 // =============================================================================
 
 .include "asmsdk-gnu.inc"

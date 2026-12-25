@@ -268,8 +268,36 @@ public sealed class ExampleGalleryTests(SdkUnderTest sdk)
     }
 
     /// <summary>
-    /// The container the page shows: built from the sample's own Dockerfile, FROM scratch, it holds
-    /// the program and nothing else, serves the page as user 65534 and stops at once.
+    /// The program is where the Dockerfile looks for it after the page's publish command, and nothing else
+    /// is. Finding that out takes no Docker, so every build machine does, not only the one that builds
+    /// the image.
+    /// </summary>
+    [Fact]
+    public void Postcard_publishes_what_its_Dockerfile_copies()
+    {
+        string folder = PublishPostcard("postcard-publish");
+        string source = Regex.Match(File.ReadAllText(Path.Combine(folder, "Dockerfile")), @"^COPY (\S+) /postcard$", RegexOptions.Multiline).Groups[1].Value;
+        Assert.Equal([source], Directory.EnumerateFiles(Path.Combine(folder, "out"), "*", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/')));
+    }
+
+    /// <summary>Publishes a copy of Postcard with the very command its page gives, so that the page cannot give a wrong one.</summary>
+    /// <param name="purpose">The copy's folder name under artifacts/test-run.</param>
+    /// <returns>The copy of the sample's folder, with what the command published in it.</returns>
+    private string PublishPostcard(string purpose)
+    {
+        RequireSamples();
+        string folder = CopySample("Postcard", purpose);
+        string page = File.ReadAllText(Path.Combine(Repo.Root, "docs", "examples", "postcard.md"));
+        string command = Regex.Match(page, "^dotnet (publish .+)$", RegexOptions.Multiline).Groups[1].Value;
+        Assert.StartsWith("publish ", command);
+        CommandResult publish = sdk.DotnetIn(folder, command.Split(' '));
+        Assert.True(publish.ExitCode == 0, publish.Tail());
+        return folder;
+    }
+
+    /// <summary>
+    /// The container the page shows: made with its publish command and the sample's own Dockerfile, FROM
+    /// scratch, it holds the program and nothing else, serves the page as user 65534 and stops at once.
     /// </summary>
     [Fact]
     public void Postcard_is_alone_in_its_container()
@@ -280,9 +308,7 @@ public sealed class ExampleGalleryTests(SdkUnderTest sdk)
             Assert.Skip("No Docker with Linux x64 containers here");
         }
 
-        string folder = CopySample("Postcard", "postcard-image");
-        CommandResult publish = sdk.DotnetIn(folder, ["publish", "-c", "Release", "-o", "out"]);
-        Assert.True(publish.ExitCode == 0, publish.Tail());
+        string folder = PublishPostcard("postcard-image");
         const string Image = "asmsdk-test-postcard";
         CommandResult build = Command.Run("docker", ["build", "-t", Image, "."], folder);
         Assert.True(build.ExitCode == 0, build.Tail());
@@ -392,8 +418,8 @@ public sealed class ExampleGalleryTests(SdkUnderTest sdk)
     /// <summary>
     /// The guard's own tests pass on this machine (Guard.Tests: every suspect counts right, and
     /// exactly its planted mistake is named), and its report counts them for this platform:
-    /// the same functions, with two mistakes that only Windows punishes and one that only the
-    /// others do.
+    /// the same functions, with two mistakes that only Windows punishes, one that only the others do,
+    /// and one that Apple silicon allows.
     /// </summary>
     [Fact]
     public void Guard_names_every_planted_mistake_on_this_platform()
@@ -405,7 +431,8 @@ public sealed class ExampleGalleryTests(SdkUnderTest sdk)
         Assert.True(report.ExitCode == 0, report.Output);
         Assert.DoesNotContain("WRONG", report.StdOut);
         bool arm = RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
-        Assert.Matches(new Regex($"^{(arm ? 7 : 11)} functions with the right answer, {(arm ? 6 : OperatingSystem.IsWindows() ? 9 : 8)} with a mistake on ", RegexOptions.Multiline), report.StdOut);
+        int caught = arm ? OperatingSystem.IsMacOS() ? 5 : 6 : OperatingSystem.IsWindows() ? 9 : 8;
+        Assert.Matches(new Regex($"^{(arm ? 7 : 11)} functions with the right answer, {caught} with a mistake on ", RegexOptions.Multiline), report.StdOut);
     }
 
     // ---- Cycles ----

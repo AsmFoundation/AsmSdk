@@ -14,12 +14,12 @@ dotnet run --project Postcard
 <figcaption>What it serves at <code>http://localhost:8080</code>.</figcaption>
 </figure>
 
-The program runs on Linux x64. On Windows, `dotnet run` starts it in WSL. As a container, it runs
-wherever Docker does:
+The program runs on Linux x64. On Windows, `dotnet run` starts it in WSL. With Docker, it also runs as
+a container:
 
 ```sh
 cd Postcard
-dotnet publish -c Release -o out
+dotnet publish -r linux-x64 -o out
 docker build -t postcard .
 docker run --rm -p 8080:8080 postcard
 ```
@@ -101,5 +101,5 @@ on Linux x64:
 - **The file:** static, no interpreter, no library, below 6 KB.
 - **The answers:** each page equals its file in `www/`, byte for byte. Sixty requests in one packet
   come back in order, and so does one that arrives letter by letter.
-- **The container:** built from the Dockerfile above, it holds one file with something in it, serves
-  the page, and stops without being killed.
+- **The container:** made with the publish command and the Dockerfile above, it holds one file with
+  something in it, serves the page, and stops without being killed.

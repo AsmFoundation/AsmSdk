@@ -1,6 +1,6 @@
 # The whole image: one file, on top of nothing.
 #
-#   dotnet publish -c Release -o out
+#   dotnet publish -r linux-x64 -o out
 #   docker build -t postcard .
 #   docker run --rm -p 8080:8080 postcard
 #

@@ -75,7 +75,9 @@ public sealed unsafe class GuardTests
             "count_forgets_vzeroupper" => (X86Base.CpuId(13, 1).Eax & 4) != 0 ? "vzeroupper is missing" : null,
             "count_forgets_emms" => "emms is missing",
             "count_reads_past_the_end" => "read past the end",
-            "count_trusts_the_upper_half" => "garbage above its 8-bit argument",
+
+            // Apple's ARM64 convention lets a function trust them: the caller extends the argument to 32 bits.
+            "count_trusts_the_upper_half" => OperatingSystem.IsMacOS() && arm ? null : "garbage above its 8-bit argument",
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "this suspect has no expectation"),
         };
     }

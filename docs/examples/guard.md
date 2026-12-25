@@ -28,7 +28,7 @@ fails on the next one.
 | change how floats round | yes | yes | yes |
 | leave `ymm` or MMX registers in use | yes | yes | none there |
 | read past the end of its data | yes | yes | yes |
-| trust the bits above a narrow argument | yes | yes | yes |
+| trust the bits above a narrow argument | yes | yes | yes, except on a Mac |
 
 One of these does no harm to results. After a function that leaves `ymm` registers in use, older
 processors run the caller's next SSE instructions more slowly.

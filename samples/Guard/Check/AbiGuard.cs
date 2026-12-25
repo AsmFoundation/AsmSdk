@@ -28,7 +28,8 @@ public static unsafe class AbiGuard
     /// <param name="function">Its address, from <see cref="NativeLibrary.GetExport"/> or a function pointer.</param>
     /// <param name="arguments">
     /// Up to six integers or pointers. For one that is narrower than 64 bits, put garbage in the bits
-    /// above it, as a caller may: 0xBADBAD00_00000007 for the 32-bit number 7.
+    /// above it, as a caller may: 0xBADBAD00_00000007 for the 32-bit number 7. On Apple silicon the
+    /// caller extends 8 and 16 bits to 32, so there the garbage starts above those.
     /// </param>
     /// <returns>The result as 64 bits, and a sentence for each broken rule; none when it kept them all.</returns>
     /// <exception cref="ArgumentException">More than six arguments.</exception>
