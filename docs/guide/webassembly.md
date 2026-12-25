@@ -449,8 +449,8 @@ Each was measured with the bundled LLVM 23.1.5 and .NET 10.0.15:
   becomes a relocation, never an immediate (measured). With one API for every RID, a library
   whose `PROTO` lines take its structs cannot build wasm RIDs yet.
 - **An untyped `select` does not assemble.** llvm-mc 23.1.5's type checker refuses even a plain
-  three-operand `select` ("type mismatch, expected [i32] but got [i32, i32]"). Write an `if` with a
-  result:
+  three-operand `select` ("type mismatch, expected [i32] but got [i32, i32]"). Put the type in front
+  (`i32.select`, `v128.select`), or write an `if` with a result:
   ```asm
   if i32
       local.get 0
@@ -458,6 +458,10 @@ Each was measured with the bundled LLVM 23.1.5 and .NET 10.0.15:
       i32.const 46
   end_if
   ```
+- **No arithmetic in an operand.** `i32.const 1+2`, `i32.load 4*2` and a macro's
+  `i8x16.extract_lane_u 1+\k` stop with "Expected ,, instead got: +". An operand is a plain number, so
+  a macro gets the finished one as an argument of its own. [Turbo](../examples/turbo.md) hands its
+  offsets over that way.
 - **`.set` cannot be redefined.** llvm-mc's wasm target stops with "LLVM ERROR: .set redefinition
   is not supported", even for a `.L` name, so a macro cannot keep a counter or a flag in a
   symbol. A label (defined once) and a macro that is purged and defined again can stand in, as

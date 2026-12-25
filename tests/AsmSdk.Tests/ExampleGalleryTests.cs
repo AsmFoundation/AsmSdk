@@ -16,7 +16,8 @@ using Xunit;
 namespace AsmSdk.Tests;
 
 /// <summary>
-/// The seven small programs that open the documentation's Examples section: Colors (a SQLite
+/// The small programs that open the documentation's Examples section. The first seven are in this
+/// file, and each of the others has one of its own (ExampleGalleryTests.Clear.cs and so on): Colors (a SQLite
 /// extension), Postcard (a web server alone in its container), Live (code swapped while it runs),
 /// Guard (calling-convention mistakes found by a test), Cycles (loops generated during the build),
 /// Fibers (new instructions in a package) and Silk (assembly from one C# file). Each fact their

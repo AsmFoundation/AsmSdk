@@ -29,5 +29,9 @@ no glibc code.
 
 One sample brings a file that is not this repository's own work: `samples/Clear/dive.mp4`, six
 seconds of [NEEMO XVII B Roll](https://commons.wikimedia.org/wiki/File:NEEMO_XVII_B_Roll_(35405778986).webm)
-by NASA Analogs, scaled down. The film is in the public domain. The film and the pictures on that
-sample's page in the documentation come from it too.
+by NASA Analogs, scaled down. The film is in the public domain. The films and the pictures on that
+sample's page and on Turbo's in the documentation come from it too.
+
+`samples/Turbo` brings no part of FFmpeg or x264. Its tools and its page load published builds of FFmpeg
+from npm's packages on the jsDelivr CDN: `@ffmpeg/core`, which contains x264 and is under the GPL 2.0 or
+later, and two of `@libav.js`, under the LGPL 2.1.

@@ -12,11 +12,14 @@ Each SDK release names the one it was tested with.
 
 ### Added
 
-- **Samples: eleven small programs, each showing one thing that assembly can do with the SDK.** They
+- **Samples: twelve small programs, each showing one thing that assembly can do with the SDK.** They
   open the documentation's Examples section, whose page is new: a card per program with the command,
   what it shows and one sentence. All of them build with 0.5.0.
   - `samples/Clear`: a video effect of 3 KB for ffmpeg and MLT, a frei0r plugin that takes the haze
     out of a film, with a short film to try it on.
+  - `samples/Turbo`: 84 functions in WebAssembly that take the places of FFmpeg's own in a published
+    ffmpeg.wasm (0.13.0 and 0.12.10), which then writes the same H.264 file in less than half the
+    time; a tool that finds the places in other builds, libav.js's among them; and a race of the two.
   - `samples/Flame`: a .NET profiler that notes every call and every return; `flame.cs`, which runs a
     program under it and draws one request; and a web application to watch.
   - `samples/Colors`: a SQLite extension (`vec.asm`, `vec.s`; every native RID) that adds

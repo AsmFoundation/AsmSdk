@@ -4,6 +4,8 @@
   items:
   - name: "Clear: add an effect to ffmpeg"
     href: clear.md
+  - name: "Turbo: make FFmpeg faster in a page"
+    href: turbo.md
   - name: "Flame: see what a web request does"
     href: flame.md
   - name: "Colors: add a function to SQLite"

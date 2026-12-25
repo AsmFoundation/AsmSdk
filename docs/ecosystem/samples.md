@@ -11,12 +11,13 @@ command (`linux-x64;wasi-wasm`).
 In a clone, `dotnet build` and `dotnet run` work in the folder at once: its `global.json` names a
 published version of the SDK, and nuget.org has it.
 
-**The gallery** opens the [Examples](../examples/index.md): eleven small programs, each showing one
+**The gallery** opens the [Examples](../examples/index.md): twelve small programs, each showing one
 thing that assembly can do with the SDK.
 
 | Sample | Shows | Runs on |
 |---|---|---|
 | [`Clear`](../examples/clear.md) | a video effect that ffmpeg and MLT load (a frei0r plugin): a library whose file name and nine functions its host decides, two `STRUCT` lines for what the host asks, `malloc` through the PLT | Windows and Linux x64 |
+| [`Turbo`](../examples/turbo.md) | functions that take the places of FFmpeg's own in a published ffmpeg.wasm: a module that lives in another program's memory (`--import-memory`, no data), macros that make 84 functions out of a few, and JavaScript that writes into a running program's table | WebAssembly: every browser with SIMD, Node.js |
 | [`Flame`](../examples/flame.md) (`Profiler`, `flame.cs`, `Shop`) | a .NET profiler: COM objects laid out in assembly, two functions that leave every register as it was, notes from many threads without a lock, a file mapped into memory; a C# file that runs it, through `#:project` | Windows and Linux x64, .NET 10 and later |
 | [`Colors`](../examples/colors.md) (`Vec`, `App`) | a SQLite extension of a few kilobytes, used from plain SQL: a library whose name, export and function table its host decides, the table as a `STRUCT` line, x64 and ARM64 sources | Windows, Linux and macOS, x64 and ARM64 |
 | [`Postcard`](../examples/postcard.md) | a web server with its pages inside, one static file of about 5 KB, alone in its container: content compressed into the program by a C# file during the build | Linux x64 |
@@ -108,6 +109,7 @@ its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
   Linux and macOS; Silk's engine, bit for bit against C#; the calls that Flame's profiler notes,
   against a program whose calls are known; Sprint's zip, and its pictures against C#; Clear's
   pictures, byte for byte against C#; the line that Tracer names, and every register it saw;
+  Turbo's functions against the ones they replace in four builds of FFmpeg, and a whole film;
 - **the realistic samples** (`ExampleTests`): Crc32C's exports, constants, packages, own unit
   tests and NuGet consumer; WordCount's imports, counts and errors; HexDump's size, output and
   errors (see [Examples](../examples/index.md#how-they-are-checked));

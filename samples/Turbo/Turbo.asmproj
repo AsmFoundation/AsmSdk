@@ -1,0 +1,21 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Turbo: 84 functions for FFmpeg in the browser (docs/examples/turbo.md). turbo.js puts them in the
+    places of FFmpeg's own, in the table of a published ffmpeg.wasm or libav.js that is running.
+      bin/<Configuration>/freestanding/browser-wasm/turbo.wasm
+    The documentation's page runs a copy of this module, docs/examples/media/turbo/turbo.wasm;
+    ExampleGalleryTests checks that the two are byte for byte the same.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>turbo</AssemblyName>
+    <!-- Only the module: nobody links these functions into a program of their own. -->
+    <AsmProduceStaticLibrary>false</AsmProduceStaticLibrary>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The functions work in FFmpeg's memory, so the module brings none. For the same reason no
+         source may have data: it would be written over FFmpeg's. Constants are in the code. -->
+    <LinkerArg Include="--import-memory" />
+  </ItemGroup>
+</Project>

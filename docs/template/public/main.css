@@ -16,7 +16,8 @@
  * Type: Archivo (a grotesk with a width axis; headings are set wide) and Martian Mono for code and
  * bytes. Both fonts are self-hosted from ./fonts (SIL Open Font License 1.1, texts beside them),
  * so no page loads a font from a third party. The published site makes one third-party request:
- * the Google Analytics tag that .github/workflows/docs.yml adds.
+ * the Google Analytics tag that .github/workflows/docs.yml adds. The page about Turbo makes one more
+ * when its button is pressed: it gets ffmpeg.wasm from the jsDelivr CDN.
  *
  * The modern template is Bootstrap 5: colors are set through Bootstrap's CSS variables for the
  * light and dark themes, and the landing page (docs/index.md) uses the asm-* classes.
@@ -736,4 +737,26 @@ html.wasm-demo-full-open { overflow: hidden; }
 .ex-wipe video { position: absolute; top: 0; left: 0; width: 2px; height: 2px; border: 0; opacity: 0; pointer-events: none; }
 .ex-wipe label { display: flex; align-items: center; gap: 0.7rem; margin-top: 0.7rem; font-size: 0.92rem; }
 .ex-wipe input { flex: 1; max-width: 22rem; accent-color: var(--asm-face); }
+/* One film, converted twice at the same time (examples/media/turbo/race.js runs it). The lanes are night in
+   both themes, as the pictures of the other examples are. */
+.ex-race > code { display: block; margin-bottom: 0.7rem; padding: 0.6rem 0.9rem; overflow-x: auto; white-space: nowrap; border-radius: 6px; background: var(--asm-night-deep); color: var(--asm-mist); }
+.ex-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.9rem; }
+.ex-lane { display: grid; grid-template-columns: 1fr auto; align-items: center; overflow: hidden; border: 1px solid var(--asm-paper-line); border-radius: 8px; background: var(--asm-night); color: var(--asm-mist); }
+.ex-lane video { grid-column: 1 / -1; aspect-ratio: 16 / 9; object-fit: contain; border: 0; border-radius: 0; }
+.ex-lane strong { padding: 0.6rem 0.9rem; font-size: 1.08rem; font-weight: 650; }
+.ex-lane output { padding: 0.6rem 0.9rem; font: 600 1.3rem/1.2 var(--bs-font-monospace); }
+.ex-done output { color: var(--asm-logo-mint); }
+.ex-lane progress { grid-column: 1 / -1; appearance: none; display: block; width: 100%; height: 6px; border: 0; background: var(--asm-night-cell); }
+.ex-lane progress::-webkit-progress-bar { background: var(--asm-night-cell); }
+.ex-lane progress::-webkit-progress-value { background: var(--asm-logo-mint); }
+.ex-lane progress::-moz-progress-bar { background: var(--asm-logo-mint); }
+.ex-race-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.4rem; margin-top: 0.9rem; }
+.ex-race-bar button { padding: 0.55rem 1.2rem; border: 0; border-radius: 4px; font: 650 1rem "Archivo", system-ui, sans-serif; color: var(--asm-on-depth); background: var(--asm-depth); cursor: pointer; }
+.ex-race-bar button:hover { background: var(--asm-depth-hover); }
+.ex-race-bar button:focus-visible { outline: 2px solid var(--asm-face); outline-offset: 2px; }
+.ex-race-bar button:disabled { opacity: 0.55; cursor: default; }
+.ex-race-bar label { font-size: 0.92rem; }
+.ex-race-bar input { max-width: 100%; margin-left: 0.4rem; font-size: 0.88rem; }
+.ex-race-say { flex-basis: 100%; min-height: 1.6em; font-weight: 600; color: var(--asm-heading); }
+.ex-race-say:empty::before { content: "\00a0"; }
 .ex-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0 1rem; }

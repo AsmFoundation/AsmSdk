@@ -278,6 +278,7 @@ The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.g
   [Troubleshooting](https://asmfoundation.github.io/AsmSdk/guide/troubleshooting.html)
 - **[Examples](https://asmfoundation.github.io/AsmSdk/examples/index.html)** -
   [an effect for ffmpeg](https://asmfoundation.github.io/AsmSdk/examples/clear.html) ·
+  [a faster ffmpeg.wasm](https://asmfoundation.github.io/AsmSdk/examples/turbo.html) ·
   [a profiler inside .NET](https://asmfoundation.github.io/AsmSdk/examples/flame.html) ·
   [a function for SQLite](https://asmfoundation.github.io/AsmSdk/examples/colors.html) ·
   [a website in one file](https://asmfoundation.github.io/AsmSdk/examples/postcard.html) ·
