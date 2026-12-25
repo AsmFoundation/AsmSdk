@@ -277,7 +277,9 @@ public sealed partial class ExampleGalleryTests
         RequireSamples();
         string? program = Browser.Find();
         if (program is null) Assert.Skip("No Chrome, Chromium or Edge to open the example pages with here");
-        var page = new StringBuilder("<!doctype html><meta charset=\"utf-8\"><title>The live figures</title><article>\n");
+        // Some machines ask for less motion, GitHub's Macs for example. Nothing moves by itself then, and this test waits for
+        // things that move. So its page gives the answer to that question.
+        var page = new StringBuilder("<!doctype html><meta charset=\"utf-8\"><title>The live figures</title><script>matchMedia = () => ({ matches: false });</script><article>\n");
         var names = new List<string>();
         foreach (string file in Directory.GetFiles(Page(), "*.md").Order(StringComparer.Ordinal))
         {
