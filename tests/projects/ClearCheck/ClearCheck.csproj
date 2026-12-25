@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    ClearCheck: plays ffmpeg for the video effect of samples/Clear, and works out in plain C# what
+    every picture has to be. ExampleGalleryTests runs it on the x64 build machines; where ffmpeg
+    is installed, another test there runs the effect in ffmpeg itself.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../samples/Clear/Clear.asmproj" />
+  </ItemGroup>
+</Project>

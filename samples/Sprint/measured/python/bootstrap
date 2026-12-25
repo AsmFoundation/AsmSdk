@@ -1,0 +1,38 @@
+#!/usr/bin/python3
+# The same function in Python: the same loop over the same connection, through http.client.
+import http.client
+import json
+import os
+import re
+from urllib.parse import unquote_plus
+
+server = http.client.HTTPConnection(os.environ["AWS_LAMBDA_RUNTIME_API"])
+
+
+def chart(query):
+    bars = []
+    for part in query.split("&"):
+        name, equals, value = part.partition("=")
+        if equals and len(bars) < 16:
+            value = re.match(r"[0-9.]*", value)[0]
+            whole, _, rest = value.partition(".")
+            bars.append((unquote_plus(name), value, int(whole or 0) * 1000 + int((rest + "000")[:3])))
+    most = max([1] + [bar[2] for bar in bars])
+    svg = f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 {len(bars) * 34 + 10}' font-family='sans-serif' font-size='15' fill='#5b6668'>"
+    y = 9
+    for name, value, thousandths in bars:
+        safe = name.replace("&", "&amp;").replace("<", "&lt;")
+        width = thousandths * 358 // most + 1
+        color = "3eea8c" if y == 9 else "06706d"
+        svg += f"<text x='250' text-anchor='end' y='{y + 17}'>{safe}</text><rect x='262' height='24' rx='3' fill='#{color}' y='{y}' width='{width}'/><text x='{width + 270}' y='{y + 17}'>{value}</text>"
+        y += 34
+    return svg + "</svg>"
+
+
+while True:
+    server.request("GET", "/2018-06-01/runtime/invocation/next")
+    event = server.getresponse()
+    body = json.loads(event.read())
+    answer = {"statusCode": 200, "headers": {"content-type": "image/svg+xml"}, "body": chart(body.get("rawQueryString") or "")}
+    server.request("POST", f"/2018-06-01/runtime/invocation/{event.headers['Lambda-Runtime-Aws-Request-Id']}/response", json.dumps(answer).encode())
+    server.getresponse().read()

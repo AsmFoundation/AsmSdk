@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+// The same function in Node.js: the same loop over the same connection, through node:http.
+const http = require("node:http");
+const [host, port] = process.env.AWS_LAMBDA_RUNTIME_API.split(":");
+const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+
+const call = (method, path, body) => new Promise((done, fail) => {
+  const request = http.request({ host, port, method, path, agent, headers: body ? { "content-length": Buffer.byteLength(body) } : {} }, (answer) => {
+    const parts = [];
+    answer.on("data", (part) => parts.push(part));
+    answer.on("end", () => done({ id: answer.headers["lambda-runtime-aws-request-id"], body: Buffer.concat(parts).toString() }));
+  });
+  request.on("error", fail);
+  request.end(body);
+});
+
+function chart(query) {
+  const bars = query.split("&").filter((part) => part.includes("=")).slice(0, 16).map((part) => {
+    const at = part.indexOf("="), value = part.slice(at + 1).match(/^[0-9.]*/)[0];
+    return { name: decodeURIComponent(part.slice(0, at).replaceAll("+", " ")), value, thousandths: Math.floor(Math.round(Number(value) * 1e6) / 1e3) };
+  });
+  const max = Math.max(1, ...bars.map((bar) => bar.thousandths));
+  let y = 9, svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 ${bars.length * 34 + 10}' font-family='sans-serif' font-size='15' fill='#5b6668'>`;
+  for (const { name, value, thousandths } of bars) {
+    const safe = name.replaceAll("&", "&amp;").replaceAll("<", "&lt;"), width = Math.floor(thousandths * 358 / max) + 1;
+    svg += `<text x='250' text-anchor='end' y='${y + 17}'>${safe}</text><rect x='262' height='24' rx='3' fill='#${y === 9 ? "3eea8c" : "06706d"}' y='${y}' width='${width}'/><text x='${width + 270}' y='${y + 17}'>${value}</text>`;
+    y += 34;
+  }
+  return svg + "</svg>";
+}
+
+(async () => {
+  for (;;) {
+    const { id, body } = await call("GET", "/2018-06-01/runtime/invocation/next");
+    const answer = { statusCode: 200, headers: { "content-type": "image/svg+xml" }, body: chart(JSON.parse(body).rawQueryString ?? "") };
+    await call("POST", `/2018-06-01/runtime/invocation/${id}/response`, JSON.stringify(answer));
+  }
+})();

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A program with a known number of calls, for the profiler of samples/Flame (ExampleGalleryTests). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Without this, .NET on Windows makes 1.7 million calls of its own before Main, more than a ring of the
+         profiler's notes holds. -->
+    <EventSourceSupport>false</EventSourceSupport>
+  </PropertyGroup>
+</Project>

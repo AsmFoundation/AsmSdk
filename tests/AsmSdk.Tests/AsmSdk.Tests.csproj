@@ -42,4 +42,9 @@
     <Compile Include="../Shared/OpenBugsAttribute.cs" Link="Infrastructure/OpenBugsAttribute.cs" />
     <Using Include="AsmSdk.Testing" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- What the assembly function of samples/Sprint is held against: the C# function's own drawing code. -->
+    <Compile Include="../../samples/Sprint/Function/Chart.cs" Link="Samples/Chart.cs" />
+  </ItemGroup>
 </Project>

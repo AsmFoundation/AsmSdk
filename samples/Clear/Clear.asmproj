@@ -1,0 +1,8 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <PropertyGroup>
+    <TargetFramework>libc</TargetFramework>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64</RuntimeIdentifiers>
+    <!-- ffmpeg finds an effect by its file's name: clear.dll or clear.so, without the "lib" in front. -->
+    <TargetName>clear</TargetName>
+  </PropertyGroup>
+</Project>

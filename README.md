@@ -277,8 +277,12 @@ The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.g
   [Extending the build](https://asmfoundation.github.io/AsmSdk/guide/extending.html) ·
   [Troubleshooting](https://asmfoundation.github.io/AsmSdk/guide/troubleshooting.html)
 - **[Examples](https://asmfoundation.github.io/AsmSdk/examples/index.html)** -
+  [an effect for ffmpeg](https://asmfoundation.github.io/AsmSdk/examples/clear.html) ·
+  [a profiler inside .NET](https://asmfoundation.github.io/AsmSdk/examples/flame.html) ·
   [a function for SQLite](https://asmfoundation.github.io/AsmSdk/examples/colors.html) ·
   [a website in one file](https://asmfoundation.github.io/AsmSdk/examples/postcard.html) ·
+  [a function for AWS Lambda](https://asmfoundation.github.io/AsmSdk/examples/sprint.html) ·
+  [a picture of where every number goes](https://asmfoundation.github.io/AsmSdk/examples/tracer.html) ·
   [code that changes while it runs](https://asmfoundation.github.io/AsmSdk/examples/live.html) ·
   [a test that catches lost registers](https://asmfoundation.github.io/AsmSdk/examples/guard.html) ·
   [assembly written by C#](https://asmfoundation.github.io/AsmSdk/examples/cycles.html) ·

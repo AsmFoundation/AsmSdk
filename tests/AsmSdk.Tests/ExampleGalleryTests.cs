@@ -37,7 +37,7 @@ namespace AsmSdk.Tests;
 /// </remarks>
 /// <param name="sdk">The SDK under test (assembly fixture).</param>
 [Collection(InPlaceCollection.Name)]
-public sealed class ExampleGalleryTests(SdkUnderTest sdk)
+public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
 {
     /// <summary>Where the runs keep their files: under the repository, so WSL sees them at the same relative path.</summary>
     private static readonly string RunFolder = Path.Combine(Repo.Artifacts, "test-run");
@@ -125,6 +125,15 @@ public sealed class ExampleGalleryTests(SdkUnderTest sdk)
         CommandResult run = Command.Run("arch", ["-x86_64", program, .. arguments], Repo.Root);
         if (run.Output.Contains("Bad CPU type", StringComparison.Ordinal)) Assert.Skip("Rosetta 2 is not installed on this Mac");
         return run;
+    }
+
+    /// <summary>A port on this machine that nothing listens on.</summary>
+    /// <returns>Its number. Somebody else could take it before the caller does, which has not happened yet.</returns>
+    private static int FreePort()
+    {
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        return ((IPEndPoint)probe.LocalEndpoint).Port;
     }
 
     // ---- Colors ----
@@ -699,12 +708,7 @@ public sealed class ExampleGalleryTests(SdkUnderTest sdk)
         public PostcardServer()
         {
             if (LinuxRunner.ExecutableMode == "none") Assert.Skip("No Linux to run Postcard on (ASMSDK_TEST_RUN=none, or neither Linux nor WSL)");
-            using (var probe = new TcpListener(IPAddress.Loopback, 0))
-            {
-                probe.Start();
-                Port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            }
-
+            Port = FreePort();
             string relative = Repo.Relative(Postcard);
             // The shell says its process number and then becomes the program, which so has the same one.
             string command = $"chmod +x '{relative}' && echo $$ && exec './{relative}' {Port}";

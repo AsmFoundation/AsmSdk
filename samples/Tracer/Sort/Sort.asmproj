@@ -1,0 +1,8 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <PropertyGroup>
+    <AssemblyName>sort</AssemblyName>
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+    <!-- NASM's listing: which line of the source each byte of code came from. -->
+    <AsmFlags>-l obj/sort.$(RuntimeIdentifier).lst</AsmFlags>
+  </PropertyGroup>
+</Project>

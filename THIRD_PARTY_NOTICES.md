@@ -26,3 +26,8 @@ before use.
 Programs built with AsmFoundation.Sdk contain none of these tools. A program
 built for `TargetFramework=libc` links glibc **dynamically** at run time: it ships
 no glibc code.
+
+One sample brings a file that is not this repository's own work: `samples/Clear/dive.mp4`, six
+seconds of [NEEMO XVII B Roll](https://commons.wikimedia.org/wiki/File:NEEMO_XVII_B_Roll_(35405778986).webm)
+by NASA Analogs, scaled down. The film is in the public domain. The film and the pictures on that
+sample's page in the documentation come from it too.

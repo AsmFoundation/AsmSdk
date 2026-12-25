@@ -1,0 +1,15 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <AssemblyName>bootstrap</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Lambda/Lambda.asmproj" />
+    <LinkerArg Include="-s" />
+  </ItemGroup>
+  <!-- dotnet publish ends with the file that AWS wants: bootstrap in a zip, marked as a program. -->
+  <Target Name="ZipFunction" AfterTargets="Publish">
+    <Exec Command="dotnet run --file ../zip.cs -- &quot;$(PublishDir)bootstrap&quot; function.zip" />
+  </Target>
+</Project>

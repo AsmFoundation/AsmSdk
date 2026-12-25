@@ -11,13 +11,17 @@ command (`linux-x64;wasi-wasm`).
 In a clone, `dotnet build` and `dotnet run` work in the folder at once: its `global.json` names a
 published version of the SDK, and nuget.org has it.
 
-**The gallery** opens the [Examples](../examples/index.md): seven small programs, each showing one
+**The gallery** opens the [Examples](../examples/index.md): eleven small programs, each showing one
 thing that assembly can do with the SDK.
 
 | Sample | Shows | Runs on |
 |---|---|---|
+| [`Clear`](../examples/clear.md) | a video effect that ffmpeg and MLT load (a frei0r plugin): a library whose file name and nine functions its host decides, two `STRUCT` lines for what the host asks, `malloc` through the PLT | Windows and Linux x64 |
+| [`Flame`](../examples/flame.md) (`Profiler`, `flame.cs`, `Shop`) | a .NET profiler: COM objects laid out in assembly, two functions that leave every register as it was, notes from many threads without a lock, a file mapped into memory; a C# file that runs it, through `#:project` | Windows and Linux x64, .NET 10 and later |
 | [`Colors`](../examples/colors.md) (`Vec`, `App`) | a SQLite extension of a few kilobytes, used from plain SQL: a library whose name, export and function table its host decides, the table as a `STRUCT` line, x64 and ARM64 sources | Windows, Linux and macOS, x64 and ARM64 |
 | [`Postcard`](../examples/postcard.md) | a web server with its pages inside, one static file of about 5 KB, alone in its container: content compressed into the program by a C# file during the build | Linux x64 |
+| [`Sprint`](../examples/sprint.md) (`Lambda`, `Bars`, `Function`) | a function for AWS Lambda of about 4 KB, and the same static library linked into a C# function with Native AOT; a `dotnet publish` that ends with a zip | Linux x64 |
+| [`Tracer`](../examples/tracer.md) (`Tracer`, `Sort`, `Slip`, `App`) | a function stepped through from inside its own process, and every number's way through the registers drawn afterwards; NASM's listing read back, from a byte of code to its source line | Windows and Linux x64 |
 | [`Live`](../examples/live.md) (`Scene`, `Host`) | a library that is built again and swapped while the program that calls it goes on running | x64 |
 | [`Guard`](../examples/guard.md) (`Guard`, `Suspects`, `Check`, `Guard.Tests`) | a test that sees a broken calling convention: lost registers, flags left set, reads past the end of the data | Windows, Linux and macOS, x64 and ARM64 |
 | [`Cycles`](../examples/cycles.md) (`Probes`, `App`) | assembly written by a C# file during the build, once for all platforms and only when its list changes; the time each instruction takes | x64 |
@@ -50,9 +54,10 @@ Where the table says x64 alone, the project builds for Windows, Linux (glibc and
 | [`WordCount`](../examples/wordcount.md) | `wc` on glibc: PLT calls, a libc data object through the GOT, `AsmLibcSymbol`, SSE2 counting |
 | [`HexDump`](../examples/hexdump.md) | `xxd` with no libc: `_start`, raw system calls, a static executable of about 4 KB; and `wasi-wasm` (`main.wasi.s`, a WASI command of about 2.5 KB) |
 
-`Samples.slnx` holds them all, with three exceptions: the projects under `consumers/`, because the
-packages they use must be packed first; `callers/`, which build with their own languages' tools; and
-`silk.cs`, which is a file and not a project (its engine is in the solution).
+`Samples.slnx` holds them all, with four exceptions: the projects under `consumers/`, because the
+packages they use must be packed first; `callers/`, which build with their own languages' tools;
+`silk.cs` and `flame.cs`, which are files and not projects (their assembly is in the solution); and
+Sprint's C# function with the other versions it is compared with, which Native AOT compiles on Linux.
 
 **The [WebAssembly](../guide/webassembly.md) samples** run in a browser, Node or wasmtime:
 
@@ -100,7 +105,9 @@ its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
   vector length up to 300; Postcard's answers, its size and its container; new code in a program
   that goes on running, a typo included; the exact mistakes the guard names on each platform; one
   run of the generator for four platforms; the Fibers package, and Rain's picture, equal on Windows,
-  Linux and macOS; Silk's engine, bit for bit against C#;
+  Linux and macOS; Silk's engine, bit for bit against C#; the calls that Flame's profiler notes,
+  against a program whose calls are known; Sprint's zip, and its pictures against C#; Clear's
+  pictures, byte for byte against C#; the line that Tracer names, and every register it saw;
 - **the realistic samples** (`ExampleTests`): Crc32C's exports, constants, packages, own unit
   tests and NuGet consumer; WordCount's imports, counts and errors; HexDump's size, output and
   errors (see [Examples](../examples/index.md#how-they-are-checked));

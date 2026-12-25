@@ -1,0 +1,129 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Catalog.Search</title>
+<style>body { margin: 0; background: #041716; color: #cfe8e1; font: 14px system-ui }</style>
+<div id="flame"></div><script>// viewer.js - draws the calls of one piece of work as a flame chart: time runs to the right, and every
+// call sits under the one that made it. Click a call to look closer, click it again to go back.
+//
+//   flame(element, { length, names: [...], calls: [name, depth, start, length, ...] })   times in nanoseconds
+
+/** Whose code a method is, by the start of its name: the first group that fits. The order is the legend's. */
+const GROUPS = [
+  { name: "your code", test: /^(?!System\b|Microsoft\b|Interop\b|Internal\b|<)/, color: "#3eea8c", ink: "#04211a" },
+  { name: "ASP.NET Core", test: /^Microsoft\./, color: "#1fa58e", ink: "#04211a" },
+  { name: "JSON", test: /^System\.Text\.Json/, color: "#c97f1e", ink: "#1d1000" },
+  { name: "the rest of .NET", test: /./, color: "#56686f", ink: "#ffffff" },
+];
+
+/**
+ * Puts a flame chart into an element, and draws it again whenever the element's width changes.
+ * @param {HTMLElement} host The element to fill; what it holds is replaced.
+ * @param {{length: number, names: string[], calls: number[], all?: number, shortest?: number}} data What
+ *   flame.cs wrote. `all` is the true number of calls when those below `shortest` nanoseconds were left out.
+ * @param {{row?: number, letter?: number, rows?: number}} [look] The height of a row and of its letters in
+ *   pixels, and how many rows to show at most; the deeper ones are then cut off.
+ * @returns {{zoom: (from: number, to: number) => void}} Moves the view to a part of the time, in nanoseconds.
+ */
+function flame(host, data, look = {}) {
+  const { names, calls } = data, count = calls.length / 4, all = data.all ?? count;
+  const row = look.row ?? 18, letter = look.letter ?? 11, group = names.map((n) => GROUPS.findIndex((g) => g.test.test(n)));
+  let deepest = 0;
+  for (let i = 0; i < count; i++) deepest = Math.max(deepest, calls[4 * i + 1]);
+  deepest = Math.min(deepest, (look.rows ?? 1000) - 1);
+  host.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:4px 18px;padding:12px 14px 9px;line-height:1.4">${GROUPS.map((g) =>
+    `<span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px;background:${g.color}"></i>${g.name}</span>`).join("")}<span class="flame-scale" style="margin-left:auto"></span></div>
+    <canvas style="display:block;width:100%;cursor:pointer;touch-action:pan-y" tabindex="0" role="img" aria-label="Flame chart of ${all.toLocaleString("en")} calls"></canvas>
+    <div class="flame-say" aria-live="polite" style="padding:9px 14px 12px;min-height:5.6em;line-height:1.45;overflow-wrap:anywhere"></div>`;
+  const canvas = host.querySelector("canvas"), scale = host.querySelector(".flame-scale"), say = host.querySelector(".flame-say");
+  let from = 0, to = data.length, over = -1;
+  const time = (ns) => ns < 1000 ? `${Math.round(ns)} ns` : ns < 1e6 ? `${(ns / 1000).toFixed(ns < 1e5 ? 1 : 0)} µs` : `${(ns / 1e6).toFixed(ns < 1e7 ? 1 : 0)} ms`;
+
+  // The canvas is as wide as its element and as deep as the calls go. A call narrower than a third of a
+  // pixel would cost a rectangle nobody sees, so neighbours on one row are drawn as one.
+  function draw() {
+    const width = canvas.clientWidth, height = (deepest + 1) * row, sharp = devicePixelRatio || 1;
+    canvas.style.height = height + "px";
+    canvas.width = width * sharp;
+    canvas.height = height * sharp;
+    const pen = canvas.getContext("2d"), wide = width / (to - from), filled = new Float64Array(deepest + 1).fill(-1);
+    pen.scale(sharp, sharp);
+    pen.font = `${letter}px "Martian Mono", Consolas, monospace`;
+    pen.textBaseline = "middle";
+    const each = pen.measureText("m").width;
+    let pointed = null;
+    for (let i = 0; i < count; i++) {
+      const name = calls[4 * i], depth = calls[4 * i + 1], start = calls[4 * i + 2], length = calls[4 * i + 3];
+      if (depth > deepest) continue;
+      const left = Math.max(0, (start - from) * wide), right = Math.min(width, (start + length - from) * wide);
+      if (right < 0 || left > width || right - filled[depth] < 0.34) continue;
+      filled[depth] = right;
+      const { color, ink } = GROUPS[group[name]], shown = Math.max(right - left - (right - left > 3 ? 1 : 0), 0.5);
+      pen.fillStyle = color;
+      pen.fillRect(left, depth * row, shown, row - 1);
+      if (over === i) pointed = [left, depth * row, shown, row - 1];
+      const room = Math.floor((shown - 8) / each);
+      if (room > 3) {
+        let text = names[name];
+        if (text.length > room) text = text.replace(/^.*?([^.+]+\.[^.]+)$/, "$1");
+        if (text.length > room) text = text.replace(/^.*\./, "");
+        if (text.length > room) text = text.slice(0, room - 1) + "…";
+        pen.fillStyle = ink;
+        pen.fillText(text, left + 4, depth * row + row / 2);
+      }
+    }
+    if (pointed) {                      // a frame around the call under the pointer, over its neighbours
+      pen.strokeStyle = "#ffffff";
+      pen.lineWidth = 2;
+      pen.strokeRect(...pointed);
+    }
+    scale.textContent = `${time(to - from)} from left to right`;
+  }
+
+  // The call under the pointer: on that row, the last one that began before it. A thin one may be missed by
+  // two pixels.
+  function find(event) {
+    const box = canvas.getBoundingClientRect(), depth = Math.floor((event.clientY - box.top) / row), at = from + (event.clientX - box.left) / box.width * (to - from);
+    let best = -1;
+    const near = 2 * (to - from) / box.width;
+    for (let i = 0; i < count; i++) {
+      if (calls[4 * i + 1] !== depth) continue;
+      if (calls[4 * i + 2] > at + near) break;
+      if (at <= calls[4 * i + 2] + calls[4 * i + 3] + near) best = i;
+    }
+    return best;
+  }
+
+  function tell(i) {
+    if (i < 0) {
+      const drawn = calls.filter((d, i) => i % 4 === 1 && d <= deepest).length, cut = drawn < count ? ` and lie in the outer ${deepest + 1} rows` : "";
+      const left = all > drawn ? ` Shown are the ${drawn.toLocaleString("en")} that took ${time(data.shortest)} or longer${cut}.` : "";
+      say.textContent = `${all.toLocaleString("en")} calls in ${time(data.length)}.${left} Point at a call to read it, click it to look closer.`;
+      return;
+    }
+    const start = calls[4 * i + 2], length = calls[4 * i + 3], depth = calls[4 * i + 1];
+    let made = 0, inside = 0;
+    for (let j = i + 1; j < count && calls[4 * j + 1] > depth; j++) {
+      if (calls[4 * j + 1] === depth + 1) { made++; inside += calls[4 * j + 3]; }
+    }
+    const rest = all > count ? "" : made === 0 ? " It called nothing." : ` Of that, ${time(length - inside)} in itself and the rest in ${made === 1 ? "one call" : `${made} calls`} it made.`;
+    say.textContent = `${names[calls[4 * i]]} took ${time(length)}, starting ${time(start)} in.${rest}`;
+  }
+
+  function zoom(a, b) { from = a; to = Math.max(b, a + 100); draw(); }
+  const look_at = (i) => { if (i !== over) { over = i; draw(); tell(i); } };
+  canvas.addEventListener("pointermove", (e) => look_at(find(e)));
+  canvas.addEventListener("pointerleave", () => look_at(-1));
+  canvas.addEventListener("click", (e) => {
+    const i = find(e);
+    if (i < 0 || calls[4 * i + 3] >= (to - from) * 0.95) return zoom(0, data.length);
+    const margin = calls[4 * i + 3] * 0.02;
+    zoom(calls[4 * i + 2] - margin, calls[4 * i + 2] + calls[4 * i + 3] + margin);
+    tell(i);
+  });
+  canvas.addEventListener("keydown", (e) => { if (e.key === "Escape") zoom(0, data.length); });
+  new ResizeObserver(draw).observe(host);
+  document.fonts?.load(`${letter}px "Martian Mono"`).then(draw, () => { });
+  draw();
+  tell(-1);
+  return { zoom };
+}
+
+flame(document.querySelector("#flame"), {"length":24009,"names":["System.Runtime.CompilerServices.AsyncTaskMethodBuilder+AsyncStateMachineBox.MoveNext","System.Runtime.CompilerServices.StaticsHelpers.GetGCStaticBase","System.Threading.ExecutionContext.RunFromThreadPoolDispatchLoop","System.Runtime.CompilerServices.AsyncTaskMethodBuilder+AsyncStateMachineBox.ExecutionContextCallback","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.ProcessRequests (async)","System.IO.Pipelines.Pipe.GetReadAsyncResult","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.Http1Connection.TryParseRequest","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.Http1Connection.ParseRequest","System.TimeExtensions.ToTicks","System.SpanHelpers.NonPackedIndexOfAnyValueType","System.Text.Ascii.Equals","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpParser.ParseHeaders","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpRequestHeaders.Append","System.Buffers.SequenceReader.AdvanceToNextSpan","System.IO.Pipelines.Pipe.AdvanceReader","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpRequestHeaders.get_HeaderHost","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Infrastructure.BodyControl.Start","Microsoft.AspNetCore.Hosting.HostingApplication.CreateContext","System.Runtime.CompilerServices.VirtualDispatchHelpers.VirtualFunctionPointer","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.Microsoft.AspNetCore.Http.Features.IFeatureCollection.Get","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpRequestHeaders.Microsoft.AspNetCore.Http.IHeaderDictionary.get_Host","Microsoft.AspNetCore.Routing.Matching.DfaMatcher.MatchAsync","Microsoft.Extensions.Logging.Logger.Microsoft.Extensions.Logging.ILogger.IsEnabled","Microsoft.Extensions.Logging.Logger.IsEnabled","Microsoft.AspNetCore.Http.DefaultHttpContext.get_Request","Microsoft.AspNetCore.Http.DefaultHttpRequest.get_Path","Microsoft.AspNetCore.Routing.Matching.FastPathTokenizer.Tokenize","System.PackedSpanHelpers.IndexOf","Microsoft.AspNetCore.Routing.Matching.DfaMatcher.FindCandidateSet","Microsoft.AspNetCore.Routing.Matching.SingleEntryAsciiJumpTable.GetDestination","System.Text.Ascii.EqualsIgnoreCase","Microsoft.AspNetCore.Routing.Matching.DfaMatcher.ProcessCaptures","System.SpanHelpers.Memmove","Microsoft.AspNetCore.Routing.RouteValueDictionary.FromArray","Microsoft.AspNetCore.Routing.Matching.DefaultEndpointSelector.Select","Microsoft.AspNetCore.Routing.EndpointRoutingMiddleware.SetMaxRequestBodySize","Microsoft.AspNetCore.Routing.EndpointMiddleware.Invoke","Microsoft.AspNetCore.Http.DefaultHttpRequest.get_RouteValues","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.Microsoft.AspNetCore.Http.Features.IRouteValuesFeature.get_RouteValues","Microsoft.AspNetCore.Http.DefaultHttpContext.get_Response","Microsoft.AspNetCore.Http.DefaultHttpRequest.get_Query","Microsoft.AspNetCore.Connections.TransportConnection.Microsoft.AspNetCore.Http.Features.IFeatureCollection.Get","System.RuntimeTypeHandle.GetRuntimeTypeFromHandle","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.Microsoft.AspNetCore.Http.Features.IFeatureCollection.Set","Microsoft.AspNetCore.Http.Features.QueryFeature.get_Query","Microsoft.AspNetCore.Http.Features.QueryFeature.ParseNullableQueryInternal","Microsoft.AspNetCore.Http.QueryCollection.get_Item","Microsoft.Extensions.Primitives.StringValues.<GetStringValue>g__GetStringValueFromArray|19_0","Microsoft.AspNetCore.Http.DefaultHttpContext.get_RequestServices","Microsoft.AspNetCore.Http.Features.RequestServicesFeature.get_RequestServices","Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService","Program.Main (lambda)","Catalog.Search","System.Runtime.CompilerServices.CastHelpers.IsInstanceOfClass","System.Runtime.CompilerServices.CastHelpers.IsInstanceOfAny","System.Linq.Enumerable+OrderedIterator.System.Linq.IOrderedEnumerable<TElement>.CreateOrderedEnumerable","System.Linq.Enumerable+Iterator.Select","System.Linq.Enumerable+IteratorSelectIterator.Select","Microsoft.AspNetCore.Internal.ExecuteHandlerHelper.WriteJsonResponseAsync","System.RuntimeType.IsValueTypeImpl","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.get_RequestAborted","System.Threading.Lock.EnterAndGetCurrentThreadId","System.Threading.Lock.Exit","Microsoft.AspNetCore.Http.HttpResponseJsonExtensions.WriteAsJsonAsyncSlow (async)","System.Text.Json.Serialization.Metadata.JsonTypeInfo.SerializeAsync (async)","System.Object.GetType","System.Runtime.CompilerServices.AsyncMethodBuilderCore.Start","System.Text.Json.JsonSerializerOptions.GetWriterOptions","System.Text.Json.Serialization.JsonConverter.WriteCore","System.Text.Json.WriteStack.Push","System.Text.Json.Serialization.JsonCollectionConverter.OnTryWrite","System.Text.Json.Utf8JsonWriter.Grow","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.Http1OutputProducer.AddSegment","Microsoft.AspNetCore.PinnedBlockMemoryPool.Rent","System.Linq.Enumerable+Iterator.GetEnumerator","System.Linq.Enumerable+SkipTakeOrderedIterator.MoveNext","System.Linq.Enumerable.ToArray","System.Linq.Enumerable+IEnumerableWhereIterator.ToArray","System.Collections.Generic.SegmentedArrayBuilder.AddSlow","System.SpanHelpers.ClearWithReferences","System.Linq.Enumerable+EnumerableSorter.ComputeKeys","System.Runtime.CompilerServices.CastHelpers.StelemRef","System.Linq.Enumerable.FillIncrementing","System.Linq.Enumerable+EnumerableSorter.PartialQuickSort","System.String.CompareOrdinalHelper","Prices.For","System.Decimal+DecCalc.DecAddSub","System.Runtime.CompilerServices.CastHelpers.ChkCastClass","System.Buffer.BulkMoveWithWriteBarrier","System.Text.Json.Serialization.Converters.ObjectDefaultConverter.OnTryWrite","System.Text.Json.Serialization.Metadata.JsonPropertyInfo.GetMemberAndWriteJson","System.Text.Encodings.Web.OptimizedInboxTextEncoder.GetIndexOfFirstCharToEncode","System.Text.Json.Utf8JsonWriter.WriteStringMinimized","System.Text.Unicode.Utf8Utility.TranscodeToUtf8","System.Number.NumberToString","System.Text.Json.Utf8JsonWriter.Flush","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.Advance","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.Http1OutputProducer.Advance","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.CreateResponseHeaders","System.IO.Pipelines.Pipe.AllocateWriteHeadSynchronized","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.ReasonPhrases.ToStatusBytes","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpResponseHeaders.CopyToFast","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Infrastructure.PipeWriterHelpers.ConcurrentPipeWriter.Advance","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.Http1OutputProducer.WriteDataWrittenBeforeHeaders","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.Http1OutputProducer.FlushAsync","System.TimeSpan.IntervalFromDoubleTicks","System.IO.Pipelines.Pipe.CommitUnsynchronized","Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets.Internal.IOQueue.Schedule","System.Threading.PortableThreadPool+WorkerThread.MaybeAddWorkingWorker","System.Text.Json.Utf8JsonWriter.Dispose","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.VerifyResponseContentLength","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.ProduceEnd","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.WriteSuffix","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Infrastructure.PipeWriterHelpers.ConcurrentPipeWriter.FlushAsync","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol+<<FireOnCompleted>g__ProcessEvents|241_0>d.MoveNext","Microsoft.Extensions.DependencyInjection.ServiceLookup.ServiceProviderEngineScope.DisposeAsync","Microsoft.Extensions.DependencyInjection.ServiceLookup.ServiceProviderEngineScope.BeginDispose","System.Diagnostics.Tracing.EventSource.WriteEvent","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.Reset","Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpResponseHeaders.ClearFast","System.Runtime.CompilerServices.AsyncTaskMethodBuilder.GetStateMachineBox","System.Runtime.CompilerServices.AsyncTaskMethodBuilder.AwaitUnsafeOnCompleted","System.IO.Pipelines.Pipe+DefaultPipeReader.OnCompleted"],"calls":[0,0,0,24009,1,1,24,20,2,1,80,23898,3,2,174,22,4,2,279,23661,5,3,332,33,6,3,420,1061,7,4,475,746,8,5,557,21,9,5,629,23,9,5,688,21,10,5,750,28,11,5,853,340,9,6,880,25,9,6,935,21,12,6,1002,103,10,7,1055,29,13,6,1146,23,14,4,1267,127,15,4,1434,20,16,3,1565,57,17,3,1675,105,18,3,1810,46,19,3,1937,29,20,3,2020,21,18,3,2077,23,19,3,2144,30,21,3,2265,1249,22,4,2331,20,23,4,2404,22,24,4,2471,20,25,4,2548,20,26,4,2610,137,27,5,2661,21,27,5,2703,22,28,4,2785,152,29,5,2837,75,30,6,2866,25,31,4,3019,87,32,5,3064,20,33,4,3137,30,34,4,3201,293,18,5,3223,22,19,5,3273,20,18,5,3316,24,19,5,3400,72,18,3,3540,22,19,3,3589,20,35,3,3660,148,18,4,3681,22,19,4,3729,20,36,3,3845,17918,18,4,3867,21,19,4,3914,20,24,4,4017,20,37,4,4081,20,38,4,4143,21,39,4,4250,20,24,4,4295,20,40,4,4350,588,18,5,4372,23,19,5,4439,349,18,6,4469,24,41,6,4565,201,42,7,4591,33,42,7,4646,21,42,7,4686,22,42,7,4725,20,18,5,4817,25,43,5,4894,23,44,4,4979,186,18,5,5002,21,19,5,5052,22,45,5,5117,26,46,4,5211,20,47,4,5263,20,48,4,5317,538,18,5,5338,24,19,5,5412,301,18,6,5451,23,41,6,5513,177,42,7,5538,21,42,7,5576,20,42,7,5614,21,42,7,5653,16,18,5,5739,24,43,5,5813,22,49,4,5896,170,18,5,5917,23,19,5,5980,20,50,4,6117,69,48,4,6215,20,49,4,6256,20,50,4,6305,36,51,4,6392,863,52,5,6426,509,53,6,6459,35,54,6,6514,45,53,6,6587,21,18,6,6673,24,55,6,6791,37,53,6,6848,22,18,6,6891,23,56,5,6996,38,54,5,7055,29,53,5,7104,21,53,5,7168,21,18,5,7211,23,57,4,7329,55,58,4,7427,14291,59,5,7505,21,18,5,7578,26,19,5,7648,29,18,5,7699,24,19,5,7765,27,60,5,7849,145,61,6,7885,24,62,6,7952,21,63,5,8120,13565,42,6,8161,22,64,6,8333,13307,65,7,8374,20,66,7,8428,13175,64,8,8517,13053,67,9,8661,30,68,9,8736,8956,69,10,8778,20,70,10,8863,8807,71,11,8905,287,61,12,8966,23,72,12,9030,91,73,13,9064,35,62,12,9149,23,74,11,9263,21,75,11,9330,3344,76,12,9432,73,53,13,9465,19,77,12,9579,1854,27,13,9671,22,27,13,9795,22,27,13,9889,22,27,13,9985,23,27,13,10033,21,27,13,10076,22,27,13,10170,21,27,13,10214,22,27,13,10263,21,27,13,10327,22,27,13,10375,23,27,13,10441,23,78,13,10536,135,1,14,10570,28,27,13,10762,22,27,13,10856,23,27,13,10906,20,27,13,10947,22,27,13,11043,20,27,13,11085,21,79,13,11346,20,1,13,11388,19,80,12,11485,731,1,13,11509,21,81,13,11564,28,81,13,11621,21,81,13,11670,20,81,13,11717,20,81,13,11763,21,81,13,11809,20,81,13,11856,21,81,13,11899,21,81,13,11939,19,81,13,11975,16,81,13,12009,16,81,13,12043,16,81,13,12077,16,81,13,12112,15,81,13,12144,17,81,13,12179,16,82,12,12256,22,83,12,12311,339,83,13,12522,98,84,14,12575,21,85,11,12723,159,86,12,12766,80,87,11,12906,42,88,11,12987,24,89,11,13062,1102,90,12,13139,432,32,13,13320,21,91,13,13394,27,92,13,13454,97,93,14,13506,22,90,12,13637,406,32,13,13696,21,94,13,13939,36,32,13,14001,21,32,12,14114,21,88,11,14186,23,75,11,14238,22,85,11,14291,81,86,12,14318,23,88,11,14433,32,89,11,14494,608,90,12,14529,253,32,13,14579,21,91,13,14630,20,92,13,14678,83,93,14,14708,32,90,12,14819,182,32,13,14863,21,94,13,14917,29,32,13,14963,16,32,12,15055,20,88,11,15124,22,75,11,15176,20,85,11,15221,82,86,12,15248,23,88,11,15335,31,89,11,15389,569,90,12,15420,225,32,13,15449,21,91,13,15494,21,92,13,15533,91,93,14,15569,34,90,12,15683,173,32,13,15724,21,94,13,15775,30,32,13,15823,16,32,12,15908,21,88,11,15979,23,75,11,16030,21,85,11,16077,83,86,12,16104,23,88,11,16191,24,89,11,16237,545,90,12,16267,196,32,13,16292,20,91,13,16335,20,92,13,16372,70,93,14,16394,28,90,12,16499,187,32,13,16538,21,94,13,16589,28,32,13,16643,22,32,12,16732,22,88,11,16803,23,75,11,16855,30,85,11,16908,80,86,12,16935,21,88,11,17019,20,89,11,17063,501,90,12,17090,198,32,13,17117,21,91,13,17163,20,92,13,17204,64,93,14,17232,18,90,12,17323,158,32,13,17351,22,94,13,17403,24,32,13,17443,21,32,12,17516,20,88,11,17585,19,75,11,17622,23,95,9,17747,259,96,10,17788,198,97,11,17843,122,61,12,17872,22,62,12,17926,20,98,9,18052,50,61,9,18132,22,99,9,18191,244,73,10,18353,24,100,9,18489,21,32,9,18537,21,101,9,18591,278,32,10,18637,34,32,10,18715,20,32,10,18770,21,32,10,18828,20,102,9,18921,33,103,9,18995,131,32,10,19027,22,62,9,19154,28,104,9,19227,2182,61,10,19254,22,61,10,19302,22,105,10,19375,22,8,10,19429,20,8,10,19477,21,62,10,19523,20,106,10,19581,34,107,10,19660,1652,108,11,19811,1469,62,10,21366,22,109,9,21467,77,95,10,21499,21,110,3,21808,22,111,3,21991,20,112,3,22045,678,61,4,22077,21,62,4,22126,23,61,4,22176,22,61,4,22267,22,105,4,22320,21,8,4,22372,21,8,4,22420,21,62,4,22468,22,113,4,22524,92,106,5,22563,25,62,4,22644,21,66,3,22763,260,114,4,22795,207,115,5,22851,131,116,6,22882,79,117,7,22918,20,118,3,23078,385,79,4,23115,21,79,4,23167,20,119,4,23306,29,61,4,23366,22,62,4,23414,23,8,3,23488,21,120,3,23587,64,53,4,23609,20,121,3,23695,224,53,4,23778,47,122,4,23868,31]});</script>

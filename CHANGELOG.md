@@ -12,13 +12,21 @@ Each SDK release names the one it was tested with.
 
 ### Added
 
-- **Samples: seven small programs, each showing one thing that assembly can do with the SDK.** They
+- **Samples: eleven small programs, each showing one thing that assembly can do with the SDK.** They
   open the documentation's Examples section, whose page is new: a card per program with the command,
   what it shows and one sentence. All of them build with 0.5.0.
+  - `samples/Clear`: a video effect of 3 KB for ffmpeg and MLT, a frei0r plugin that takes the haze
+    out of a film, with a short film to try it on.
+  - `samples/Flame`: a .NET profiler that notes every call and every return; `flame.cs`, which runs a
+    program under it and draws one request; and a web application to watch.
   - `samples/Colors`: a SQLite extension (`vec.asm`, `vec.s`; every native RID) that adds
     `vec_distance` to SQL, and a C# program that names colors with it.
   - `samples/Postcard`: a web server for Linux x64 with its pages inside, a static file of about 5 KB
     for a `FROM scratch` container.
+  - `samples/Sprint`: a function for AWS Lambda in assembly, one in C# with the same assembly library
+    linked in by Native AOT, and a comparison of seven versions.
+  - `samples/Tracer`: a library that steps through a function and keeps the registers after each
+    instruction, and a C# program that draws each number's way and names the line that lost one.
   - `samples/Live`: a picture in the terminal whose assembly is built again and swapped when its
     source is saved.
   - `samples/Guard`: a function that calls another and reports which rules of the calling convention

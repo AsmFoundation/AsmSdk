@@ -4,9 +4,15 @@ obj/
 artifacts/
 *.binlog
 docs/_site/
-# What two samples make when they are run as their own comments say
+# What the samples make when they are run as their pages say
 samples/Silk/*.png
 samples/Postcard/out/
+samples/Clear/clear.mp4
+samples/Flame/flame.html
+samples/Flame/app.flame
+samples/Sprint/**/function.zip
+samples/sort.html
+samples/slip.html
 
 # IDE
 .vs/

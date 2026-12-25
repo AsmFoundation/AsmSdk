@@ -24,7 +24,7 @@ line are at the end.
 | `dotnet new` | The AsmSdk templates (`asmlib`, `asmexe`, `asmstatic`, `asmnet`, `asmwasm`, `asmwasmapp`), and `list`, `details`, `--dry-run` | CliSolution, PlugAndPlay |
 | `dotnet watch` | Builds and runs a program, and again when a `.asm`, `.s` or `.inc` file changes. Asm code is native, so it restarts the program: its notice that the project "does not support Hot Reload" is expected. With SDKs before 10.0.300 (10.0.1xx, 10.0.2xx) pass `--no-hot-reload`: their `dotnet watch` refuses a project that is not .NET 6 or later in its default mode ("Hot Reload based watching is only supported in .NET 6.0 or newer apps") | WatchTests |
 | `dotnet format` | Formats a solution's C# projects and skips the `.asmproj` ones, which Roslyn cannot read; `--verify-no-changes` passes | CliSolution |
-| `dotnet run app.cs` | A C# file-based app takes an asm library with `#:project <path>.asmproj`, and gets its C# bindings | CliSolution |
+| `dotnet run app.cs` | A C# file-based app takes an asm library with `#:project <path>.asmproj`, and gets its C# bindings. In a folder that holds a project, write `dotnet run --file app.cs`: without `--file`, `dotnet run` runs that project and hands it the file's name | CliSolution |
 | `dotnet build-server shutdown` | Stops what an asm build left running, which holds the SDK's task assembly: its MSBuild nodes, and with the .NET 11 SDK the MSBuild server, which `dotnet build` uses by default. An asm build starts no C# compiler or Razor server, so `--msbuild` stops all of it and leaves the other builds' compiler server alone. The next build is still incremental | `Build/GivenThatWeWantToShutDownTheBuildServers` |
 
 ## Where the CLI draws the line

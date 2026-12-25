@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TITLE</title>
+<style>body{margin:0;background:#041716}</style></head><body>
+<!--tracer-->
+<style>
+/* One recording: the drawing, a slider through its instructions, the source and the registers at that moment. */
+.tracer{background:#041716;color:#cfe8e1;font:14px/1.55 Archivo,"Segoe UI",sans-serif}
+.tracer .draw{overflow-x:auto}
+.tracer svg{display:block;width:100%;min-width:600px;height:auto;cursor:crosshair;touch-action:pan-x pan-y}
+.tracer svg [data-number]{cursor:pointer;transition:opacity .15s}
+.tracer svg.one [data-number]{opacity:.12}
+.tracer svg.one [data-number].on{opacity:1}
+.tracer input{display:block;width:calc(100% - 32px);margin:2px 16px 0;accent-color:#3eea8c}
+.tracer .now{padding:8px 18px 12px}
+.tracer .now b{color:#fff}
+.tracer .both{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;padding:0 18px 18px;align-items:start}
+.tracer pre{margin:0;padding:0;border:0;background:none;color:#8fb8b1;font:12.5px/1.75 "Martian Mono",Consolas,monospace;overflow:hidden}
+.tracer pre i{font-style:normal;color:#55807a;display:inline-block;width:3.4em}
+.tracer pre mark{background:#12463f;color:#fff;display:inline-block;width:100%}
+.tracer table{border-collapse:collapse;width:100%;font:12.5px/1.75 "Martian Mono",Consolas,monospace}
+.tracer td{border:0;padding:0 6px;text-align:right;color:#55807a;font-weight:400}
+.tracer td:first-child{text-align:left;color:#8fb8b1}
+.tracer tr.on td{background:#12463f}
+@media(max-width:760px){.tracer .both{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="tracer">
+<div class="draw">PICTURE</div>
+<input type="range" min="0" max="136" value="0" aria-label="Instruction">
+<div class="now"></div>
+<div class="both"><pre></pre><table></table></div>
+<script type="application/json">DATA</script>
+</div>
+<script>
+// Each recording on the page looks after itself: move the slider or the pointer, click a number to follow it alone.
+for (const root of document.querySelectorAll(".tracer")) {
+  const data = JSON.parse(root.querySelector("script").textContent), svg = root.querySelector("svg"), slider = root.querySelector("input");
+  const line = svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+  line.setAttribute("stroke", "#fff"); line.setAttribute("stroke-width", "1.5"); line.setAttribute("pointer-events", "none");
+  const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const show = (step) => {
+    slider.value = step;
+    const x = data.left + (data.right - data.left) * step / data.steps.length, now = data.steps[step];
+    line.setAttribute("d", `M${x} ${data.top}V${data.bottom}`);
+    root.querySelector(".now").innerHTML = now ? `Instruction ${step + 1} of ${data.steps.length}: <b>${escape(now.text)}</b>, from line ${now.line || "0, the prologue"}` : `After instruction ${step}: the function has returned`;
+    const at = now?.line || data.steps.findLast((s, i) => i <= step && s.line)?.line || data.first;
+    root.querySelector("pre").innerHTML = data.source.filter((s) => Math.abs(s[0] - Math.max(at, data.first + 3)) < 4)
+      .map(([n, text]) => { const row = `<i>${n}</i>${escape(text)}`; return n === now?.line ? `<mark>${row}</mark>` : row; }).join("\n");
+    root.querySelector("table").innerHTML = data.registers.map((r, i) => `<tr class="${now && now.text.includes("xmm" + r) ? "on" : ""}"><td>xmm${r}</td>` +
+      data.values[step].slice(i * 4, i * 4 + 4).map((v) => `<td style="${data.colors[v] ? "color:" + data.colors[v] : ""}">${v}</td>`).join("") + "</tr>").join("");
+  };
+  slider.max = data.steps.length;
+  slider.oninput = () => show(+slider.value);
+  svg.onpointermove = (e) => {
+    const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * data.width;
+    show(Math.max(0, Math.min(data.steps.length, Math.floor((x - data.left) / (data.right - data.left) * data.steps.length))));
+  };
+  svg.onclick = (e) => {
+    const number = e.target.closest("[data-number]")?.dataset.number, same = number === svg.dataset.one;
+    svg.dataset.one = same || !number ? "" : number;
+    svg.classList.toggle("one", !!svg.dataset.one);
+    for (const g of svg.querySelectorAll("[data-number]")) g.classList.toggle("on", g.dataset.number === svg.dataset.one);
+  };
+  show(data.start);
+}
+</script>
+<!--/tracer-->
+</body></html>

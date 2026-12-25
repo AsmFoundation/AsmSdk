@@ -440,6 +440,11 @@ Each of these cost a session real time.
   third column (`"false"`, not optional) on 2026-11-27, and `NativeLayoutTests` asserted the
   two-column row in the end-to-end run. Before changing generated text, search the tests for
   the old text (`new[] {` in assertions).
+- **A lowered priority fails one test on Linux** (2026-12-25, measured both ways). Under
+  `nice -n 10`, the first build of `GivenThatWeWantToShutDownTheBuildServers` leaves no MSBuild
+  node running, so the test's own control stops it ("the build left no MSBuild process running
+  (node reuse off?)"). At normal priority it passes. When a run was started with `nice`, repeat
+  that class without it before looking for a bug; the other tests don't mind.
 - **An MSBuild server can hold the test cache for hours** (2026-11-28). A build that ran
   inside SDK 11's MSBuild server (`MSBuild.exe /nodemode:8`, often started by another session)
   left task DLLs of `artifacts/test-nuget` loaded, and every later fixture failed in `Clean`

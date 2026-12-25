@@ -4,16 +4,20 @@ _disableAffix: true
 ---
 # Examples
 
-Seven small programs. Each one shows something that assembly can do now. The line on top is what you
+Eleven small programs. Each one shows something that assembly can do now. The line on top is what you
 type, and the picture under it is what you get.
 
 <h2 id="run">Where assembly can run</h2>
 <div class="ex-cards">
+<a class="ex-card" href="clear.md"><span class="ex-cmd"><b>&gt;</b> ffplay -vf frei0r=clear dive.mp4</span><span class="ex-pic"><img src="media/clear.jpg" alt=""></span><span class="ex-say"><strong>Add an effect to ffmpeg</strong><span>One file of 3 KB takes the haze out of a video. ffmpeg and video editors load it.</span></span></a>
+<a class="ex-card" href="flame.md"><span class="ex-cmd"><b>&gt;</b> dotnet run flame.cs</span><span class="ex-pic"><img src="media/flame.png" alt=""></span><span class="ex-say"><strong>See what a web request does</strong><span>A profiler inside .NET writes down every call, and draws one request.</span></span></a>
 <a class="ex-card" href="colors.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Colors/App</span><span class="ex-pic"><img src="media/colors.png" alt="" class="ex-top"></span><span class="ex-say"><strong>Add a function to SQLite</strong><span>A new SQL function finds the nearest color, song or text. It comes from a library of 3 KB.</span></span></a>
 <a class="ex-card" href="postcard.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Postcard</span><span class="ex-pic"><img src="media/postcard.png" alt=""></span><span class="ex-say"><strong>Ship a website as one file</strong><span>The server and its pages are one program of 5 KB. Its container holds nothing else.</span></span></a>
+<a class="ex-card" href="sprint.md"><span class="ex-cmd"><b>&gt;</b> dotnet publish Sprint/Bars</span><span class="ex-pic"><video src="media/sprint.mp4" poster="media/sprint.png" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>Start a cloud function at once</strong><span>A function for AWS Lambda that is ready in 0.4 milliseconds, alone or inside a C# one.</span></span></a>
 </div>
 <h2 id="make">How assembly is made</h2>
 <div class="ex-cards">
+<a class="ex-card" href="tracer.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Tracer/App</span><span class="ex-pic"><img src="media/tracer.png" alt=""></span><span class="ex-say"><strong>See where every number goes</strong><span>A wrong shuffle loses four numbers. The picture shows where, and names the line.</span></span></a>
 <a class="ex-card" href="live.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Live/Host</span><span class="ex-pic"><video src="media/live.mp4" poster="media/live.jpg" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>Change it while it runs</strong><span>Save the source, and the running picture takes the new code.</span></span></a>
 <a class="ex-card" href="guard.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Guard/Check</span><span class="ex-pic"><img src="media/guard.png" alt="" class="ex-top"></span><span class="ex-say"><strong>Catch a lost register in a test</strong><span>These functions return the right number and still break your program. The test says why.</span></span></a>
 <a class="ex-card" href="cycles.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Cycles/App</span><span class="ex-pic"><img src="media/cycles.png" alt="" class="ex-top"></span><span class="ex-say"><strong>Let C# write the assembly</strong><span>A line of text per instruction becomes the loops that time it on your processor.</span></span></a>
@@ -33,8 +37,9 @@ cd AsmSdk/samples
 ```
 
 The commands on this page and on each example's page start from there. Rain needs its package first
-(`dotnet pack Fibers`), and `silk.cs` is in the folder `Silk`. Colors and Guard have x64 and ARM64
-sources. The other five are x64 assembly.
+(`dotnet pack Fibers`). `flame.cs` and `silk.cs` are in the folders `Flame` and `Silk`, and
+[ffmpeg has to be told](clear.md) where its effect is. Colors and Guard have x64 and ARM64 sources. The
+other nine are x64 assembly.
 
 To use one in a repository of your own, copy its folder next to a `global.json` that names the SDK:
 
@@ -71,7 +76,7 @@ gRPC. That page has the figures for one processor too, and what GrpcAsm does not
 Every example runs in AsmSdk's end-to-end tests on every push. Five machines run them, with Windows,
 Linux and macOS, on x64 and ARM64. Each page says at its end what is checked, and where. The tests are
 [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.cs)
-for the seven above,
+for the eleven above,
 [`ExampleTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleTests.cs)
 for Crc32C, WordCount and HexDump, and
 [`CallerTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/CallerTests.cs)

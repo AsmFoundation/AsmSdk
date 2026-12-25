@@ -2,12 +2,20 @@
   href: index.md
 - name: Where assembly can run
   items:
+  - name: "Clear: add an effect to ffmpeg"
+    href: clear.md
+  - name: "Flame: see what a web request does"
+    href: flame.md
   - name: "Colors: add a function to SQLite"
     href: colors.md
   - name: "Postcard: ship a website as one file"
     href: postcard.md
+  - name: "Sprint: a cloud function ready at once"
+    href: sprint.md
 - name: How assembly is made
   items:
+  - name: "Tracer: see where every number goes"
+    href: tracer.md
   - name: "Live: change it while it runs"
     href: live.md
   - name: "Guard: catch a lost register"
