@@ -40,6 +40,7 @@ internal sealed class RandomPrograms
     [
         new("sbyte", 1, "al", "jle"), new("byte", 1, "al", "jbe"), new("short", 2, "ax", "jle"), new("ushort", 2, "ax", "jbe"), new("int", 4, "eax", "jle"), new("uint", 4, "eax", "jbe"),
         new("long", 8, "rax", "jle"), new("ulong", 8, "rax", "jbe"), new("float", 4, "xmm0", "jbe"), new("double", 8, "xmm0", "jbe"),
+        new("char", 2, "ax", "jbe"), new("nint", 8, "rax", "jle"), new("nuint", 8, "rax", "jbe"),
     ];
 
     /// <summary>A variable that a program has.</summary>
@@ -547,7 +548,7 @@ internal sealed class RandomPrograms
                 Add(new Variable(second, kind));
                 break;
             case 3:
-                Line($"const {kind.Name} {name} = {_random.Next(1, 100)};");
+                Line($"const {kind.Name} {name} = ({kind.Name}){_random.Next(1, 100)};");
                 Add(new Variable(name, kind, changes: false));
                 break;
             case 4 when _bodies[^1].Way == 'd' && Known(kind, changes: true) is { Length: > 0 } some:
