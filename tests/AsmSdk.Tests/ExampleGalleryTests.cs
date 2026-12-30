@@ -372,7 +372,8 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
 
     /// <summary>
     /// Both modules under Node (samples/Gears/check.mjs): the three ways of computing the pulls against
-    /// double precision, four threads against one bit for bit in 500 jobs, a step in time, and the picture.
+    /// double precision, four threads against one bit for bit in 500 jobs, helpers that are woken for nothing,
+    /// a step in time, and the picture.
     /// </summary>
     [Fact]
     public void Gears_modules_pass_their_checks()
@@ -382,8 +383,8 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
         CommandResult run = Command.Run("node", [Repo.Sample("Gears", "check.mjs")], Repo.Root);
         Assert.True(run.ExitCode == 0, run.Output);
         Assert.Contains("all passed", run.StdOut);
-        // Seven lines for each module: a check that no longer runs would be missed without a word.
-        Assert.Equal([7, 7], new[] { "gravity", "gravity.relaxed" }.Select(module => Regex.Count(run.StdOut, $"^ok     {Regex.Escape(module)}: ", RegexOptions.Multiline)));
+        // Eight lines for each module: a check that no longer runs would be missed without a word.
+        Assert.Equal([8, 8], new[] { "gravity", "gravity.relaxed" }.Select(module => Regex.Count(run.StdOut, $"^ok     {Regex.Escape(module)}: ", RegexOptions.Multiline)));
     }
 
     /// <summary>

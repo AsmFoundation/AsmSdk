@@ -29,8 +29,9 @@ public sealed partial class ExampleGalleryTests
     private static IEnumerable<string> SaverFiles() => Directory.GetFiles(Repo.Sample("Screensavers", "Web", "wwwroot")).Select(file => Path.GetFileName(file)).Order(StringComparer.Ordinal);
 
     /// <summary>
-    /// The three modules under Node (samples/Screensavers/check.mjs): one thread against four to the last bit, and the rules of
-    /// each world. No grain is lost, nobody is inside the wall, and the soldiers are sorted from back to front.
+    /// The three modules under Node (samples/Screensavers/check.mjs): one thread against four to the last bit, helpers that are
+    /// woken for nothing, and the rules of each world. No grain is lost, nobody is inside the wall, and the soldiers are sorted
+    /// from back to front.
     /// </summary>
     [Fact]
     public void Screensavers_modules_pass_their_checks()
@@ -40,7 +41,7 @@ public sealed partial class ExampleGalleryTests
         CommandResult run = Command.Run("node", [Repo.Sample("Screensavers", "check.mjs")], Repo.Root);
         Assert.True(run.ExitCode == 0, run.Output);
         // So many lines for each module: a check that no longer runs would be missed without a word.
-        Assert.Equal([3, 5, 5], Savers.Select(saver => Regex.Count(run.StdOut, $"^ok     {saver.Name}: ", RegexOptions.Multiline)));
+        Assert.Equal([4, 6, 6], Savers.Select(saver => Regex.Count(run.StdOut, $"^ok     {saver.Name}: ", RegexOptions.Multiline)));
     }
 
     /// <summary>
@@ -92,7 +93,7 @@ public sealed partial class ExampleGalleryTests
             for (const end = Date.now() + 80_000; !window.told && !window.failed; await wait(50)) if (Date.now() > end) throw new Error(`${name} did not begin to play`);
             if (window.failed) throw new Error(`${name}: ${window.failed}`);
             let first = picture();
-            for (let i = 0; i < 100 && first.every((one) => one === 0); i++) { await wait(50); first = picture(); }     // it may begin in the dark
+            for (let i = 0; i < 100 && Math.max(...first) <= 20; i++) { await wait(50); first = picture(); }     // it begins in the dark, and gets brighter slowly
             await wait(700);
             const second = picture();
             savers[name] = { bright: Math.max(...first), moved: first.filter((one, i) => Math.abs(one - second[i]) > 2).length, threads: window.told.threads, title: document.title };

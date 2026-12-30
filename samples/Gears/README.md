@@ -164,14 +164,28 @@ onmessage = async ({ data: { module, memory } }) => {
 Every job has a number, and `help` sleeps until it changes:
 
 ```asm
-        ADDRESS job
-        local.get 0             // the number of the last job
-        i64.const -1            // for as long as it takes
-        memory.atomic.wait32 0  // sleeps unless the number has changed
-        drop
+        loop
+            ADDRESS job
+            local.get 0             // the number of the last job
+            i64.const -1            // for as long as it takes
+            memory.atomic.wait32 0  // sleeps unless the number has changed
+            drop
+            ADDRESS job
+            i32.atomic.load 0
+            local.tee 1
+            local.get 0
+            i32.eq
+            br_if 0                 // the same number still: that call was late, so sleep on
+        end_loop
 ```
 
 `pull_all` writes down the new job, changes the number and wakes everybody with `memory.atomic.notify`.
+
+**Look again after every waking.** A helper that is still awake sees the new number by itself. If `pull_all`'s
+thread loses its core just before the `notify`, such a helper has done the job and sleeps again when the call
+comes. If it took that call for a new job, it would count itself out twice, and `pull_all` would wait for ever.
+While every thread has a core you may never see it. On a busy computer it is a matter of time.
+
 Then all of them, the caller too, take sixteen stars at a time until none are left:
 
 ```asm

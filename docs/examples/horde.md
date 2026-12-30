@@ -50,7 +50,7 @@ your computer.
 
 The speed comes from the grid, from SIMD and from all the cores. C or C# with the same SIMD instructions can reach it as
 well. What assembly brings is that you write those instructions down directly, and that the finished module has
-8.5 KB.
+8.6 KB.
 
 The module also finds out whom the camera sees, and how far away each one is. Those near by get a body of 728 triangles
 or more, whose arms and legs move. Those behind them are pictures of that body, painted by the graphics chip at the start, and beyond

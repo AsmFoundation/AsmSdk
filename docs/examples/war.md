@@ -68,7 +68,7 @@ picture, which the browser enlarges. It draws most scenes 60 times a second, and
 
 The speed comes from the grid, from SIMD and from all the cores. C or C# with the same SIMD instructions can reach it as
 well. What assembly brings is that you write those instructions down directly, and that the finished module has
-8.1 KB.
+8.2 KB.
 
 ## How it is checked
 

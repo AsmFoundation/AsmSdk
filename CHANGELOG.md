@@ -94,6 +94,13 @@ Each SDK release names the one it was tested with.
   and not the C# file, so each build started another one, four at a time for a project with four
   platforms. The guide now says `dotnet run --file`, and shows how one run serves every platform.
   If you copied the old example, add `--file`.
+- **The threads of Gears and of the three screensavers could wait for ever.** A helper thread took every waking for a
+  new job. When the thread that writes down a job lost its core just before it woke the sleepers, a helper had done the
+  job by then, was woken for it again, and counted itself out twice. That hardly ever happened while each thread had a
+  core. With four threads on one and a half cores, each of eight trials stood still within 5,000 pictures, which is a
+  minute and a half of a screensaver. GitHub's build machines met it twice in a day. `help` in
+  `gravity.wasm.s` and `crew.inc` now looks again after each waking, and the guide of Gears says why. If you copied one
+  of them, take it anew.
 - `llms.txt` said that AsmSdk builds Linux files only. It names all targets now, and the links in the
   site's cards are links in the Markdown copies too (`docs/llms.cs`).
 

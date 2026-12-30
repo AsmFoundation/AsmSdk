@@ -90,8 +90,13 @@ ENDFUNCTION share
 // works on it. It never returns, so it belongs in a worker that has nothing else to do.
 //
 // Start every helper before the first job. One that comes later would work on a job that does not count it.
+//
+// To be woken does not mean that there is a new job. `run` writes down the job's number first and wakes the sleepers
+// then. When its thread has to wait for a core in between, a helper may have seen the number by itself, done the job and
+// gone to sleep before the call comes. If it took that call for a new job, it would count itself out twice, and `run`
+// would wait for ever.
 FUNCTION help, () -> ()
-    .local i32, i32             // the last job it has worked on, how long it has watched
+    .local i32, i32, i32        // the last job it has worked on, how long it has watched, the job that is there now
     ADDRESS crew
     i32.const 1
     i32.atomic.rmw.add 196
@@ -99,17 +104,24 @@ FUNCTION help, () -> ()
     i32.add
     global.set thread
     loop
-        block
+        loop
             WATCH 0, 0, 1
-            br_if 0
+            i32.eqz
+            if
+                ADDRESS crew
+                local.get 0
+                i64.const -1    // for as long as it takes
+                memory.atomic.wait32 0
+                drop
+            end_if
             ADDRESS crew
+            i32.atomic.load 0
+            local.tee 2
             local.get 0
-            i64.const -1        // for as long as it takes
-            memory.atomic.wait32 0
-            drop
-        end_block
-        ADDRESS crew
-        i32.atomic.load 0
+            i32.eq
+            br_if 0             // the same job still: that call was late
+        end_loop
+        local.get 2
         local.set 0
         CALL share
         ADDRESS crew

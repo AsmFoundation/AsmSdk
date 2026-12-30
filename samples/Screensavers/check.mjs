@@ -56,6 +56,32 @@ async function hire(name, threads) {
 }
 
 /**
+ * Wakes the helpers although there is no job, and looks whether one of them takes that for work.
+ *
+ * It happens by itself, too: `run` writes down a new job and wakes the sleepers then, and when its thread has to wait for a core in
+ * between, the job is done before the call comes. A helper that takes every call for a new job counts itself out twice, and `run`
+ * waits for ever. On a busy machine that was one world in a hundred; here it is no matter of luck.
+ * @param {string} name The module's name. @param {object} crew From {@link hire}, with helpers that have worked. @param {number} helpers How many.
+ * @returns {Promise<void>} When the outcome is printed.
+ */
+async function call(name, { exports, memory }, helpers) {
+  // Where the crew's numbers are: crew_size writes one of them, 192 bytes behind the first.
+  const numbers = new Int32Array(memory.buffer);
+  exports.crew_size(0x5CA1AB1E);
+  const job = numbers.indexOf(0x5CA1AB1E) - 48;
+  exports.crew_size(helpers);
+  // Nobody can be woken a second time who has not gone back to sleep. So with one call more than there are helpers, one of them has
+  // been through all that it does with a call.
+  let woken = 0;
+  for (let i = 0; i < 5000 && woken <= helpers; i++) {
+    woken += Atomics.notify(numbers, job);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  const left = Atomics.load(numbers, job + 32);
+  check(woken > helpers && left === 0, `${name}: helpers that are woken for nothing go back to sleep, ${left} are at work`);
+}
+
+/**
  * A repeatable chance. Math.random cannot be given a start, and a failure that never comes back helps nobody.
  * @param {number} seed Which row of numbers.
  * @returns {() => number} Gives the next one, from 0 up to 1.
@@ -124,6 +150,7 @@ async function pixels() {
     const after = census(world);
     if (threads === 1) check(before.every((many, kind) => many === after[kind]), `pixels: ${before.reduce((sum, many) => sum + many, 0).toLocaleString("en-US")} grains, and none is lost or made in 300 pictures`);
     sums.push(hash(world.cells));
+    if (awake) await call("pixels", crew, threads - 1);
     await crew.end();
   }
   check(sums[0] === sums[1], `pixels: one thread and four make the same world, ${sums[0]}`);
@@ -181,7 +208,7 @@ async function bodies() {
       check(inside === 0, "horde: nobody is inside the wall");
       check(piled > 1000, `horde: they climb over each other, ${piled.toLocaleString("en-US")} of them stand on others`);
       check(thrown > 100, `horde: an explosion throws ${thrown.toLocaleString("en-US")} of them into the air`);
-    }
+    } else await call("horde", crew, threads - 1);
     await crew.end();
   }
   check(sums[0] === sums[1], `horde: one thread and four make the same night, ${sums[0]}`);
@@ -239,7 +266,7 @@ async function soldiers() {
       check(wrong === 0, "war: the list goes from back to front");
       check(fighting > 1000, `war: ${fighting.toLocaleString("en-US")} of them fight`);
       check(thrown > 20, `war: a hero's cut throws ${thrown} of them`);
-    }
+    } else await call("war", crew, threads - 1);
     await crew.end();
   }
   check(sums[0] === sums[1], `war: one thread and four make the same battle, ${sums[0]}`);

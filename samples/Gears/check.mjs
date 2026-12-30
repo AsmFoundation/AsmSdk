@@ -132,6 +132,19 @@ async function checkModule(name, folder) {
     });
   }
   check(different === 0, `${name}: 500 jobs by ${HELPERS + 1} threads, ${different} numbers other than one thread's`);
+
+  // The helpers are woken although there is no job. That happens by itself, too, when pull_all's thread loses its core between the new
+  // number and the call: then the job is done before the call comes. A helper that takes it for a new job counts itself out twice, and
+  // pull_all waits for ever. The numbers that the threads agree on are behind the ten arrays (gravity.wasm.s, job). Nobody can be woken a
+  // second time who has not gone back to sleep, so with one call more than there are helpers, one of them has been through all of it.
+  const numbers = new Int32Array(memory.buffer), job = (exports.stars_address() + 10 * ARRAY) / 4;
+  let woken = 0;
+  for (let i = 0; i < 5000 && woken <= HELPERS; i++) {
+    woken += Atomics.notify(numbers, job);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  const jobs = Atomics.load(numbers, job), left = Atomics.load(numbers, job + 32);
+  check(woken > HELPERS && jobs === 501 && left === 0, `${name}: helpers that are woken for nothing go back to sleep, ${left} are at work after ${jobs} jobs`);
   await Promise.all(helpers.map((worker) => worker.terminate()));
 
   // Two steps in time. The pull changes the speed first, and the new speed changes the place, each in 32 bits.

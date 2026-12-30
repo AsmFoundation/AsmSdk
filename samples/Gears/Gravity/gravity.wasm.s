@@ -261,16 +261,28 @@ ENDFUNCTION share
 // again. It never returns, so it belongs in a worker that has nothing else to do.
 //
 // Start every helper before the first job. One that comes later would work on a job that does not count it.
+//
+// To be woken does not mean that there is a new job. pull_all changes the job's number first and wakes the
+// sleepers then. When its thread has to wait for a core in between, a helper that was still awake may have
+// seen the number, done the job and gone to sleep before the call comes. If it took that call for a new
+// job, it would count itself out twice, and pull_all would wait for ever.
 FUNCTION help, () -> ()
-    .local i32                  // the last job it has worked on; the first one is number 1
+    .local i32, i32             // the last job it has worked on, and the one that is there now; the first is number 1
     loop
-        ADDRESS job
-        local.get 0             // the number of the last job
-        i64.const -1            // for as long as it takes
-        memory.atomic.wait32 0  // sleeps unless the number has changed
-        drop
-        ADDRESS job
-        i32.atomic.load 0
+        loop
+            ADDRESS job
+            local.get 0             // the number of the last job
+            i64.const -1            // for as long as it takes
+            memory.atomic.wait32 0  // sleeps unless the number has changed
+            drop
+            ADDRESS job
+            i32.atomic.load 0
+            local.tee 1
+            local.get 0
+            i32.eq
+            br_if 0                 // the same number still: that call was late, so sleep on
+        end_loop
+        local.get 1
         local.set 0
         CALL share
         ADDRESS job
