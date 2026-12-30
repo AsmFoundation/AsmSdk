@@ -59,7 +59,8 @@ internal sealed class SourceRewriter(IReadOnlyList<string> references, CSharpPar
         if (suspects.Count == 0) return changed;
 
         var texts = written.ToDictionary(p => p.Key, p => suspects.Contains(p.Key) ? Braces.Take(p.Value, p.Key, options) : p.Value);
-        Dictionary<string, SyntaxTree> trees = texts.AsParallel().ToDictionary(p => p.Key, p => CSharpSyntaxTree.ParseText(SourceText.From(p.Value, Encoding.UTF8), options, p.Key));
+        // The work is in a Select, because ToDictionary calls its functions on this thread alone, one after the other.
+        Dictionary<string, SyntaxTree> trees = texts.AsParallel().Select(p => (Path: p.Key, Tree: CSharpSyntaxTree.ParseText(SourceText.From(p.Value, Encoding.UTF8), options, p.Key))).ToDictionary(t => t.Path, t => t.Tree);
         var compilation = CSharpCompilation.Create("texts", paths.Select(p => trees[p]), references.Select(r => MetadataReference.CreateFromFile(r)), severities.Options);
         Check(compilation, [.. suspects.Select(s => trees[s])]);
 

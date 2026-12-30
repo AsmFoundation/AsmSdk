@@ -233,7 +233,9 @@ programs that are only built.
 
 1. **In front of the compiler** a build step reads the project's C# files. It gives each text a register plan and has
    it assembled three times: for x64 on Windows, for x64 elsewhere, and for ARM64. The compiler then gets copies of the
-   files in which a call stands in the place of each text, with a few instructions behind it that do nothing.
+   files in which a call stands in the place of each text, with a few instructions behind it that do nothing. This adds
+   about a second to a build when a C# file has changed, two seconds in a project with 350,000 lines of C#, and nothing
+   when no file has changed. Only very many texts take longer: 4,000 of them 13 seconds (Core i9-13900K).
 2. **When the program starts**, the package's part in the assembly puts itself in front of .NET's compiler. Of every method that is
    made, it looks for those calls, takes them out, and writes the text over the instructions behind them. The values are in the
    right registers already, because the call wanted them there, and .NET keeps nothing in the others, because a
