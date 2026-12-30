@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using AsmFoundation.Sdk.InlineAssembly.Build;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
 namespace AsmSdk.InlineAssembly.Tests;
@@ -202,6 +203,63 @@ public sealed class GivenABuildStep : IDisposable
         Assert.Contains($"\n{text}", copies[mixed], StringComparison.Ordinal);
         Assert.DoesNotContain("\"inc a\"", copies[mixed], StringComparison.Ordinal);
         Assert.All(rewriter.Sites, s => Assert.Equal((mixed, 2), (s.File, s.Line)));
+    }
+
+    /// <summary>
+    /// In the generated C# nothing stands behind the machine code, and nothing in front of it gets longer with it. C#'s parser clears the room of its longest list after every later one, however short that is:
+    /// with the machine code in front of the methods, a build with 2,000 texts took half a minute.
+    /// </summary>
+    /// <param name="length">How many bytes the images have. The last number of a list is not always full.</param>
+    [Theory]
+    [InlineData(6400)]
+    [InlineData(6403)]
+    public void Its_generated_file_ends_with_the_machine_code(int length)
+    {
+        var rewriter = new SourceRewriter(References, Harness.Parsing, Plain, new SourceReader(null));
+        rewriter.Read([Write("Some.cs", "int n = 1, m = 2;\nasm = \"add n, m\";\nn = asm[\"lea eax, [n + m]\"] ?? 3;\n"), .. Words]);
+        byte[] image = [.. Enumerable.Range(1, length).Select(i => (byte)i)];
+        (string before, ClassDeclarationSyntax code) = Generated(image);
+        Assert.Equal(Generated(image[..8]).Before, before);
+        Assert.Equal(["X64Windows", "X64Unix", "Arm64"], code.Members.Cast<PropertyDeclarationSyntax>().Select(p => p.Identifier.Text));
+        byte[][] written = [.. code.Members.Select(m => m.DescendantNodes().OfType<LiteralExpressionSyntax>().SelectMany(l => BitConverter.GetBytes(Convert.ToUInt64(l.Token.Value, null))).ToArray())];
+        Assert.Equal([.. image, .. new byte[-length & 7]], written[0]);
+        Assert.Empty(written[1]);
+        Assert.Equal(written[0], written[2]);
+
+        // The file's last class, and everything in front of it.
+        (string Before, ClassDeclarationSyntax Code) Generated(byte[] image)
+        {
+            SyntaxNode file = CSharpSyntaxTree.ParseText(ImageWriter.Write(rewriter.Sites, new Images(image, [], image, 1), rewriter.Members), Harness.Parsing).GetRoot();
+            Assert.Empty(file.GetDiagnostics());
+            ClassDeclarationSyntax last = file.DescendantNodes().OfType<ClassDeclarationSyntax>().Last();
+            return (file.ToFullString()[..last.SpanStart], last);
+        }
+    }
+
+    /// <summary>
+    /// Four times the texts are four times the work and not sixteen times: a value in braces is written with its own place in the file, and for each of them the step once went through the whole file. Memory is
+    /// measured and not time, because it is the same on every machine and in every run.
+    /// </summary>
+    [Fact]
+    public void Its_work_grows_no_faster_than_the_texts()
+    {
+        // What is only made once, in the first copy of all, belongs to neither.
+        Written(1);
+        long few = Written(50), many = Written(200);
+        Assert.True(many < 6 * few, $"50 texts take {few:N0} bytes, and 200 take {many:N0}");
+
+        // What the second half of the work takes for so many texts, each with a remark in front of it that nobody has to read more than once, and each in a function of its own: which variables have a
+        // value at a text's place only C# itself can say, and it looks at the whole function for that.
+        long Written(int texts)
+        {
+            var rewriter = new SourceRewriter(References, Harness.Parsing, Plain, new SourceReader(null));
+            string remark = "// " + new string('-', 1000);
+            string functions = string.Concat(Enumerable.Range(0, texts).Select(i => $"{remark}\nvoid F{i}(int n, int[] row) {{ asm = $\"add {{n}}, {{row[0]}}\"; }}\n"));
+            Dictionary<string, string> drafts = rewriter.Read([Write($"Some{texts}.cs", $"class C\n{{\n{functions}}}\n"), .. Words]);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            rewriter.Write(drafts);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     /// <summary>What is no object file of the assembler's is not read as one.</summary>

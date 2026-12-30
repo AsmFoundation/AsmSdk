@@ -1,10 +1,18 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using AsmFoundation.Generated;
 
 namespace AsmFoundation.Sdk.InlineAssembly.Build;
 
 /// <summary>Writes the C# that every project with texts gets once: the images, how they get into executable memory, and the methods that the copies of the user's files call.</summary>
-/// <remarks>All of it is internal to the project. A library has its own machine code in itself and needs nothing beside it.</remarks>
+/// <remarks>
+/// All of it is internal to the project. A library has its own machine code in itself and needs nothing beside it.
+/// <para>
+/// The order in the file matters. C#'s parser keeps the room of its longest list for the rest of a file, and clears all of it after every list, however short. So a method costs
+/// it a millisecond behind a list of a million numbers, and nothing in front of it. Therefore the methods, of which every text has some, come first, then the class with some fields
+/// for every text, and the machine code comes last. The other way round, 2,000 texts took the compiler half a minute.
+/// </para>
+/// </remarks>
 internal static class ImageWriter
 {
     /// <summary>Writes the file.</summary>
@@ -14,14 +22,8 @@ internal static class ImageWriter
     /// <exception cref="AsmException">More values than registers.</exception>
     public static string Write(IReadOnlyList<Site> sites, Images images, IReadOnlyCollection<string> members)
     {
-        var text = new StringBuilder(Frame
-            // Short names: they have to fit where the texts stood.
-            .Replace("/*USING*/", members.Count > 0 ? "\nglobal using static AsmFoundation.Generated.AsmValues;" : "")
-            .Replace("/*FIELDS*/", string.Concat(sites.Select(s => $"\n        internal static readonly nint F{s.Index} = At({s.Index});")) + $"\n        /// <summary>A function that does nothing and answers 0, and its key.</summary>\n        internal static readonly nint Nothing = At({sites.Count});\n        internal const ulong Key = 0x{images.Key:X}UL;")
-            .Replace("/*COUNT*/", sites.Count.ToString())
-            .Replace("/*MAY*/", string.Concat(sites.Select(s => $"\n        internal static readonly bool I{s.Index} = May({s.Index});")))
-            .Replace("/*STAMP*/", string.Join(',', (byte[])[.. AsmInside.Magic, .. BitConverter.GetBytes(images.Key), .. BitConverter.GetBytes(sites.Count), .. new byte[AsmInside.StampLength - AsmInside.StampReady]]))
-            .Replace("/*WINDOWS*/", string.Join(',', images.Windows)).Replace("/*SYSV*/", string.Join(',', images.SystemV)).Replace("/*ARM64*/", string.Join(',', images.Arm64)));
+        // Short names: they have to fit where the texts stood.
+        var text = new StringBuilder(Head.Replace("/*USING*/", members.Count > 0 ? "\nglobal using static AsmFoundation.Generated.AsmValues;" : ""));
         text.Append("namespace AsmFoundation.Generated\n{\n");
         // One type for each size: the C# function's stack grows by what the text needs and by nothing else.
         foreach (int longs in sites.Where(s => !s.Held).Select(s => s.Rooms.Longs).Where(n => n > 0).Distinct().Order())
@@ -38,8 +40,19 @@ internal static class ImageWriter
         foreach (Site site in sites) text.Append(Blocks.Place(site));
         text.Append(Helpers).Append("    }\n");
         if (members.Count > 0) text.Append($"    /// <summary>What stands in C# where asm[\"...\"] and asm.skipped stood.</summary>\n{Embedded}    internal static unsafe class AsmValues\n    {{\n").AppendJoin("", members).Append("    }\n");
-        text.Append("}\n");
-        return text.ToString();
+        text.Append("}\n").Append(Image
+            .Replace("/*FIELDS*/", string.Concat(sites.Select(s => $"\n        internal static readonly nint F{s.Index} = At({s.Index});")) + $"\n        /// <summary>A function that does nothing and answers 0, and its key.</summary>\n        internal static readonly nint Nothing = At({sites.Count});\n        internal const ulong Key = 0x{images.Key:X}UL;")
+            .Replace("/*COUNT*/", sites.Count.ToString())
+            .Replace("/*MAY*/", string.Concat(sites.Select(s => $"\n        internal static readonly bool I{s.Index} = May({s.Index});")))
+            .Replace("/*STAMP*/", string.Join(',', (byte[])[.. AsmInside.Magic, .. BitConverter.GetBytes(images.Key), .. BitConverter.GetBytes(sites.Count), .. new byte[AsmInside.StampLength - AsmInside.StampReady]])));
+        // At last the machine code: 64 bits to a number, because that makes an eighth of the entries that single bytes would.
+        text.Append($"namespace AsmFoundation.Generated\n{{\n    /// <summary>The machine code: an image for each kind of process, and nothing for one that no text is made for.</summary>\n{Embedded}    internal static class AsmCode\n    {{\n");
+        foreach ((string name, string what, byte[] image) in new[] { ("X64Windows", "x64 on Windows", images.Windows), ("X64Unix", "x64 on Linux and macOS", images.SystemV), ("Arm64", "ARM64", images.Arm64) })
+            text.Append($"        /// <summary>The image for {what}.</summary>\n        internal static global::System.ReadOnlySpan<ulong> {name} => new ulong[] {{{Numbers(image)}}};\n");
+        return text.Append("    }\n}\n").ToString();
+
+        // Zeros fill the last number up. Nothing looks behind the image's own end.
+        static string Numbers(byte[] image) => string.Join(',', MemoryMarshal.Cast<byte, ulong>((byte[])[.. image, .. new byte[-image.Length & 7]]).ToArray().Select(n => $"0x{n:X}"));
     }
 
     /// <summary>
@@ -97,8 +110,8 @@ internal static class ImageWriter
 
         """;
 
-    /// <summary>The part that does not depend on the project, but for its marks.</summary>
-    private const string Frame = """
+    /// <summary>What stands first in the file.</summary>
+    private const string Head = """
         // <auto-generated/> by AsmFoundation.Sdk.InlineAssembly: this project's assembly as machine code.
         #nullable enable
         #pragma warning disable/*USING*/
@@ -111,6 +124,11 @@ internal static class ImageWriter
                 static partial void Tell(ref string text) => text = global::AsmFoundation.Generated.AsmImage.Description;
             }
         }
+
+        """;
+
+    /// <summary>The class that brings the machine code into memory, with marks where something depends on the project.</summary>
+    private const string Image = """
         namespace AsmFoundation.Generated
         {
             using System.Runtime.InteropServices;
@@ -140,21 +158,14 @@ internal static class ImageWriter
                     if (global::System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled) global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(AsmImage).TypeHandle);
                 }
 
-                /// <summary>The image for x64 on Windows; empty when no text is for it.</summary>
-                private static global::System.ReadOnlySpan<byte> X64Windows => [/*WINDOWS*/];
-                /// <summary>The image for x64 on Linux and macOS; empty when no text is for them.</summary>
-                private static global::System.ReadOnlySpan<byte> X64Unix => [/*SYSV*/];
-                /// <summary>The image for ARM64; empty when no text is for it.</summary>
-                private static global::System.ReadOnlySpan<byte> Arm64 => [/*ARM64*/];
-
                 /// <summary>The image for this process: its own CPU counts, which under emulation is not the computer's.</summary>
                 /// <returns>The image; empty on every CPU that no text is made for.</returns>
-                private static global::System.ReadOnlySpan<byte> Pick() => RuntimeInformation.ProcessArchitecture switch
+                private static global::System.ReadOnlySpan<byte> Pick() => MemoryMarshal.AsBytes(RuntimeInformation.ProcessArchitecture switch
                 {
-                    Architecture.X64 => global::System.OperatingSystem.IsWindows() ? X64Windows : X64Unix,
-                    Architecture.Arm64 => Arm64,
+                    Architecture.X64 => global::System.OperatingSystem.IsWindows() ? AsmCode.X64Windows : AsmCode.X64Unix,
+                    Architecture.Arm64 => AsmCode.Arm64,
                     _ => default,
-                };
+                });
 
                 /// <summary>Whether a text stands inside on this system.</summary>
                 /// <param name="index">Its place in the table.</param><returns>False where it is called, and where there is none.</returns>
