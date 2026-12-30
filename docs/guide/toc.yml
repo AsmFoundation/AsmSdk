@@ -20,6 +20,10 @@
   href: dotnet-cli.md
 - name: Calling assembly from .NET, Python and C
   href: interop.md
+- name: Assembly inside C#
+  href: inline-assembly.md
+- name: Inline assembly reference
+  href: inline-assembly-reference.md
 - name: .NET languages and package chains
   href: dotnet-languages-and-chains.md
 - name: IDEs

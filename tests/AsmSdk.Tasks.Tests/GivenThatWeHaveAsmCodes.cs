@@ -56,7 +56,6 @@ public sealed partial class GivenThatWeHaveAsmCodes
         ["ASM0206"] = "the C# below a text goes on where the text has not run (the analyzer, and its light bulb)",
         ["ASM0217"] = "a text with an address, or with data in another section, that only a linker could put right",
         ["ASM0219"] = "a text cannot stand in the middle of C#'s own machine code (the analyzer, and the build where only the machine code shows it)",
-        ["ASM0290"] = "the type of a C# value is none that a register holds, or is not known (the analyzer and the build)",
         ["ASM0291"] = "a text and its C# values want more registers than there are (the analyzer and the build)",
         ["ASM0293"] = "the package has no assemblers for the build machine (the targets and the build)",
         ["ASM0298"] = "a part of AsmFoundation.Sdk.InlineAssembly got something that no other part of it should have given it",

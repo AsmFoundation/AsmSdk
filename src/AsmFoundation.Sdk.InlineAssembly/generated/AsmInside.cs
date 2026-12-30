@@ -13,6 +13,7 @@ namespace Microsoft.CodeAnalysis
 namespace AsmFoundation.Generated
 {
     // Every type in here is an embedded one: other assemblies do not see it, also not those that InternalsVisibleTo lets in and that have texts of their own.
+    // And it is not the user's code: no report about test coverage lists it, and no debugger steps into it.
     using System;
     using System.Reflection;
     using System.Runtime.CompilerServices;
@@ -36,7 +37,7 @@ namespace AsmFoundation.Generated
     }
 
     /// <summary>One piece of assembly in the image's table. The build step writes these numbers, so their order is fixed.</summary>
-    [global::Microsoft.CodeAnalysis.Embedded]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
     [StructLayout(LayoutKind.Sequential)]
     internal struct AsmPiece
     {
@@ -59,7 +60,7 @@ namespace AsmFoundation.Generated
 
     /// <summary>Where the marks in front of a call go on ARM64.</summary>
     /// <remarks>A class of its own, because it has nothing to initialise: otherwise .NET may ask whether that has been done in between the two marks of a place, and they have to stand side by side.</remarks>
-    [global::Microsoft.CodeAnalysis.Embedded]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
     internal static class AsmMarks
     {
         /// <summary>Nobody ever reads it. Volatile keeps the marks where they are.</summary>
@@ -75,17 +76,17 @@ namespace AsmFoundation.Generated
     /// This is a name for that type. C# writes the type itself wherever the name stands in front of <see cref="AsmDeep{T}.Leave"/>.
     /// </para>
     /// </remarks>
-    [global::Microsoft.CodeAnalysis.Embedded]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
     internal abstract class AsmJit : AsmDeep<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<byte>>>>>>>>>>> { }
 
     /// <summary>One level of <see cref="AsmJit"/>. A struct, because all classes share one code, and that would have to ask which one it is for.</summary>
     /// <typeparam name="T">The next level.</typeparam>
-    [global::Microsoft.CodeAnalysis.Embedded]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
     internal struct AsmNest<T> { }
 
     /// <summary>The type around the levels.</summary>
     /// <typeparam name="T">The first level.</typeparam>
-    [global::Microsoft.CodeAnalysis.Embedded]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
     internal class AsmDeep<T>
     {
         /// <summary>Does nothing. Its call stands where a text is called and not in the middle of the code, and vanishes when the JIT optimizes.</summary>
@@ -110,6 +111,11 @@ namespace AsmFoundation.Generated
     /// Only behind a call it knows that no register is one that a called function may have changed, and so a piece may.
     /// </para>
     /// <para>
+    /// A tool that measures test coverage may have been at the C# before the JIT, and has a counter behind every call. What stands
+    /// between the call and the room for the piece is moved behind the piece, so the text also runs where it belongs while its tests
+    /// are measured, and a mistake in it is an exception there as well.
+    /// </para>
+    /// <para>
     /// The call was right as it stood, so nothing here has to succeed: a method that looks different from what is known here
     /// keeps its call, and so does every method on a version of .NET that is not known here.
     /// </para>
@@ -122,7 +128,7 @@ namespace AsmFoundation.Generated
     /// and notes in a stamp that it has done so.
     /// </para>
     /// </remarks>
-    [global::Microsoft.CodeAnalysis.Embedded]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
     internal static unsafe class AsmInside
     {
         /// <summary>The versions of the interface between runtime and JIT that this was tried with: .NET 10 and .NET 11, 16 bytes each. Updates of one .NET keep it, a new .NET gets a new one.</summary>
@@ -421,18 +427,43 @@ namespace AsmFoundation.Generated
             public int From;
             /// <summary>The integer register that it stores to memory, or -1.</summary>
             public int Stores;
-            /// <summary>Whether it names a place by the distance from itself, so that it cannot be moved.</summary>
+            /// <summary>Whether it names a place by the distance from itself. It can only be moved when <see cref="Distance"/> says where in it that is.</summary>
             public bool Relative;
-            /// <summary>Whether it only puts a number into a register that the JIT keeps for distances: a variable of a large function may be too far away for one instruction.</summary>
-            public bool IsDistance;
+            /// <summary>Where in the instruction the distance to memory is, four bytes long, or 0 when it has none. Always 0 on ARM64, where the distance has no bytes of its own.</summary>
+            public int Distance;
+            /// <summary>Whether what it moves is no reference for sure: a number that is a part of the instruction, or one with fewer than 64 bits.</summary>
+            public bool IsNumber;
+            /// <summary>The integer register that has the address of the memory that it reads or writes, or -1 when it has none, or gets its place in another way.</summary>
+            public int Base;
+            /// <summary>Whether it notes something in a single byte of memory: the way of the counters that measure test coverage. On x64 the number is a part of the instruction.</summary>
+            public bool IsNote;
 
             /// <summary>Whether a register has something else in it afterwards.</summary>
             /// <param name="register">The register's number; none is -1.</param><returns>False for a register that is only read.</returns>
             public bool Changes(int register) => register >= 0 && (Writes == register || Also == register);
 
-            /// <summary>Whether it only brings a call's result to where the JIT wants it, so that it may do that a little later.</summary>
-            /// <remarks>Anything else may give a register a reference, and the garbage collector would believe that from the old place on.</remarks>
-            public bool IsResult => !Relative && Also < 0 && (Kind == Kind.Vector || Kind == Kind.Plain && (IsDistance || (Writes < 0 ? IsAnswer(Stores) : Writes == 0 || IsAnswer(From))));
+            /// <summary>Whether it may do its work a little later, behind the piece, when it stands right behind the call.</summary>
+            /// <remarks>
+            /// Two kinds of instructions stand there. The JIT brings the result to where it wants it, on ARM64 with a number for the distance to a variable that is far away.
+            /// And a tool that measures test coverage notes in memory that the program has come this far: an address, a number that is added to it, and a store.
+            /// Everything else may give a register a reference, and the garbage collector would believe that from the old place on.
+            /// </remarks>
+            /// <param name="unsure">
+            /// A register that has got 64 bits from memory, and nobody knows yet what they are; -1 for none. It has to be one of those addresses, which the JIT may keep in the
+            /// function's frame, and that is certain once something is noted there. Changed by this instruction.
+            /// </param>
+            /// <returns>False for an instruction that has to stay where it is.</returns>
+            public bool CanWait(ref int unsure)
+            {
+                if (Also >= 0 || Relative && Distance == 0) return false;
+                if (Kind == Kind.Vector) return true;
+                if (Kind != Kind.Plain) return false;
+                if (unsure >= 0 && IsNote && Base == unsure) unsure = -1;
+                if (IsNumber || Stores >= 0 || Writes == 0 || IsAnswer(From)) return true;
+                if (unsure >= 0 || From >= 0 || Base < 0) return false;
+                unsure = Writes;
+                return true;
+            }
         }
 
         /// <summary>Whether a call can have left something in a register that C# wants: on ARM64 a result of two halves has two registers.</summary>
@@ -449,7 +480,7 @@ namespace AsmFoundation.Generated
         private static Step ReadX64(byte* at, byte* end)
         {
             Step step = default;
-            step.Writes = step.Also = step.Stores = step.From = -1;
+            step.Writes = step.Also = step.Stores = step.From = step.Base = -1;
             // The longest instruction has 15 bytes. Behind the code nothing may be read, so its last bytes are read from a copy.
             byte* copy = stackalloc byte[16], p = at;
             if (end - at < 16)
@@ -470,13 +501,13 @@ namespace AsmFoundation.Generated
             // Of the instructions for single bytes the older ones have an even number. Without a prefix they mean ah, ch, dh and bh by the
             // numbers of rsp to rdi. .NET does not use those halves.
             if (rex == 0 && (code & 1) == 0 && (code < 0x40 && (code & 7) < 4 || code >= 0x80 && code <= 0x8A || code >= 0xC0 && code != 0xC4 && code != 0xE8) && ((named & 7) >= 4 && code < 0x8C && code != 0x80 || other >= 4)) return step;
-            if (code == 0x8B || code == 0x63) { step.Writes = named; step.From = other; }
+            if (code == 0x8B || code == 0x63) { step.Writes = named; step.From = other; step.IsNumber = code == 0x63 || (rex & 8) == 0; }
             // xor of a register with itself is how the JIT writes a 0.
             else if (code == 0x8D || (code == 0x31 || code == 0x33) && named == other) step.Writes = named;
             else if (code == 0x89 || code == 0x88) { step.Writes = other; step.Stores = other < 0 ? named : -1; step.From = other < 0 ? -1 : named; }
             // A number into a register or into memory. The same two bytes with another number behind them end or begin a transaction.
-            else if ((code == 0xC6 || code == 0xC7) && (named & 7) == 0) { extra = code == 0xC6 ? 1 : narrow ? 2 : 4; step.Writes = other; }
-            else if (code >= 0xB8 && code <= 0xBF) { step.Writes = (code & 7) | (rex & 1) << 3; extra = (rex & 8) != 0 ? 8 : narrow ? 2 : 4; operands = false; }
+            else if ((code == 0xC6 || code == 0xC7) && (named & 7) == 0) { extra = code == 0xC6 ? 1 : narrow ? 2 : 4; step.Writes = other; step.IsNumber = true; step.IsNote = code == 0xC6 && other < 0; }
+            else if (code >= 0xB8 && code <= 0xBF) { step.Writes = (code & 7) | (rex & 1) << 3; extra = (rex & 8) != 0 ? 8 : narrow ? 2 : 4; operands = false; step.IsNumber = true; }
             // With one of the prefixes it would exchange two registers.
             else if (code == 0x90 && rex == 0) { kind = Kind.Empty; operands = false; }
             else if (code < 0x40 && (code & 7) < 6)
@@ -520,7 +551,7 @@ namespace AsmFoundation.Generated
                 other = *p >> 6 == 3 ? (*p & 7) | (rex & 1) << 3 : -1;
                 // The same for the conditions and the moves of single bytes in this table.
                 if (rex == 0 && other >= 4 && (code >= 0x90 && code <= 0x9F || code == 0xB6 || code == 0xBE)) return step;
-                if (code == 0xB6 || code == 0xB7 || code == 0xBE || code == 0xBF) { step.Writes = named; step.From = other; }
+                if (code == 0xB6 || code == 0xB7 || code == 0xBE || code == 0xBF) { step.Writes = named; step.From = other; step.IsNumber = true; }
                 // imul; a move under a condition; bsf, bsr and their successors; popcnt
                 else if (code == 0xAF || code >= 0x40 && code <= 0x4F || code == 0xBC || code == 0xBD || code == 0xB8 && first[0] == 0xF3) { kind = Kind.Math; step.Writes = named; }
                 // A condition as 0 or 1; the instructions for one bit; shld and shrd
@@ -583,8 +614,9 @@ namespace AsmFoundation.Generated
                 p++;
                 if (mode != 3)
                 {
-                    if (mode == 0 && place == 5) step.Relative = true;
+                    if (mode == 0 && place == 5) { step.Relative = true; step.Distance = (int)(p - first); }
                     if (place == 4) place = *p++ & 7;
+                    if (mode != 0 || place != 5) step.Base = place | (rex & 1) << 3;
                     p += mode == 1 ? 1 : mode == 2 || place == 5 ? 4 : 0;
                 }
             }
@@ -616,7 +648,6 @@ namespace AsmFoundation.Generated
         /// <returns>True when the piece stands there now, false when it is called.</returns>
         private static bool PlaceX64(byte* code, byte* end, byte* key, AsmPiece* piece)
         {
-            const int Most = 64;
             // mov register, key
             byte* load = key - 2, at = key + 8;
             if (load < code || (load[0] & 0xFE) != 0x48 || (load[1] & 0xF8) != 0xB8) return false;
@@ -643,27 +674,21 @@ namespace AsmFoundation.Generated
             byte* call = at, called = at + step.Length, back = called;
             int through = step.Writes;
 
-            // Behind the call: the result on its way to where the JIT wants it, and the instructions that make room.
-            byte* results = stackalloc byte[Most], spare = null;
-            int moved = 0, left = piece->Spare;
+            // Behind the call: the instructions that make room, and others that will stand behind the piece.
+            int moved = 0, left = piece->Spare, unsure = -1;
             for (int i = 0; left > 0; i++)
             {
                 step = ReadX64(back, end);
-                if (step.Kind == Kind.Spare)
-                {
-                    if (spare == null) spare = back;
-                    left--;
-                }
+                if (step.Kind == Kind.Spare) left--;
                 else if (step.Kind != Kind.Empty)
                 {
-                    if (spare != null || i == 20 || !step.IsResult || moved + step.Length > Most) break;
-                    Copy(results + moved, back, step.Length);
-                    moved += step.Length;
+                    long distance = step.Relative ? *(int*)(back + step.Distance) + (back - called) - piece->Length - moved : 0;
+                    if (!step.CanWait(ref unsure) || distance != (int)distance || i > Longest(piece) || (moved += step.Length) > MostMoved) break;
                 }
                 back += step.Length;
             }
 
-            if (left == 0 && (piece->Traits & AsmTraits.Inside) != 0 && piece->Length + moved <= back - called && ((piece->Traits & AsmTraits.Moves) == 0 || s_file || HasFrameX64(code, end)))
+            if (left == 0 && unsure < 0 && (piece->Traits & AsmTraits.Inside) != 0 && piece->Length + moved <= back - called && ((piece->Traits & AsmTraits.Moves) == 0 || s_file || HasFrameX64(code, end)))
             {
                 // The key, the function's address and the call mostly stand side by side. Then they are one gap, which costs less than
                 // three. What is in a register that a called function leaves alone may be needed again later, so its load stays.
@@ -678,12 +703,24 @@ namespace AsmFoundation.Generated
                     gap = null;
                 }
                 Blank(gap == null ? call : gap, called);
-                Blank(Copy(Copy(called, s_image + piece->Start, piece->Length), results, moved), back);
+
+                // The piece will take the place where the others are now, so they are taken out first.
+                byte* others = stackalloc byte[moved], next = others;
+                for (at = called; at < back; at += step.Length)
+                {
+                    step = ReadX64(at, end);
+                    if (step.Kind == Kind.Spare || step.Kind == Kind.Empty) continue;
+                    Copy(next, at, step.Length);
+                    // The memory that it names stays where it is, and the instruction does not.
+                    if (step.Relative) *(int*)(next + step.Distance) -= (int)(called + piece->Length + (next - others) - at);
+                    next += step.Length;
+                }
+                Blank(Copy(Copy(called, s_image + piece->Start, piece->Length), others, moved), back);
                 return true;
             }
 
             // It stays a call. What was to make room would only cost time.
-            if (left == 0 && spare != null) Blank(spare, back);
+            if (left == 0) Quiet(called, back);
             // The call goes to a method of the package, and that calls the piece. Without the method in between the piece runs on the
             // stack of the C# around it. The key's register is there anyway, so it brings the address. The new call ends where the
             // old one ended: .NET knows that place as one to stop at.
@@ -697,6 +734,33 @@ namespace AsmFoundation.Generated
                 called[-1] = (byte)(0xD0 | brings & 7);
             }
             return false;
+        }
+
+        /// <summary>The most bytes that may wait behind a piece. They are kept on the stack meanwhile, where the JIT has just had its own data. Enough for the counters in a text of a thousand instructions.</summary>
+        private const int MostMoved = 32768;
+
+        /// <summary>How many instructions there may be behind a call before the last one that makes room for its piece.</summary>
+        /// <param name="piece">The piece.</param>
+        /// <returns>Enough for a result, and for a counter behind the call and behind each instruction that makes room. In a debug build on ARM64 a counter has eight instructions.</returns>
+        private static int Longest(AsmPiece* piece) => 20 + 12 * piece->Spare;
+
+        /// <summary>Takes away what was to make room for a piece, and leaves everything else that stands in between.</summary>
+        /// <param name="from">Behind the call.</param><param name="to">Behind the last instruction that makes room.</param>
+        private static void Quiet(byte* from, byte* to)
+        {
+            byte* gap = null;
+            for (int length; from < to; from += length)
+            {
+                Step step = ReadX64(from, to);
+                length = step.Length;
+                bool empty = step.Kind == Kind.Spare || step.Kind == Kind.Empty;
+                // Several in a row are one gap: fewer instructions for the CPU.
+                if (empty && gap == null) gap = from;
+                if (empty || gap == null) continue;
+                Blank(gap, from);
+                gap = null;
+            }
+            if (gap != null) Blank(gap, to);
         }
 
         /// <summary>Whether a called function may change a register, so that nobody can need its old contents after a call.</summary>
@@ -807,7 +871,7 @@ namespace AsmFoundation.Generated
         {
             Step step = default;
             step.Length = 4;
-            step.Writes = step.Also = step.Stores = step.From = -1;
+            step.Writes = step.Also = step.Stores = step.From = step.Base = -1;
             if (word == 0xD503203F) step.Kind = Kind.Spare;
             else if (word == 0xD503201F) step.Kind = Kind.Empty;
             // blr x?; bl
@@ -830,21 +894,23 @@ namespace AsmFoundation.Generated
                 // adr and adrp; a load from a place near by.
                 step.Relative = (word & 0x1F000000) == 0x10000000 || (word & 0x3B000000) == 0x18000000;
                 bool memory = (word >> 25 & 5) == 4, pair = (word & 0x3A000000) == 0x28000000;
+                if (memory && !step.Relative) step.Base = (int)(word >> 5 & 31);
                 // A pair of registers, stored or loaded.
                 if (pair && (word & 1 << 22) != 0) { step.Writes = (int)(word & 31); step.Also = (int)(word >> 10 & 31); }
                 // stp x0, x1, [...]: both halves of a result, at an address that stays as it is.
                 else if (pair && (word >> 23 & 3) == 2 && (word & 31) == 0 && (word >> 10 & 31) == 1) step.Stores = 0;
                 // A load from a place near by has a part of the distance where the others say what they do.
                 else if (memory && step.Relative) step.Writes = (int)(word & 31);
-                else if (memory && !pair && ((word & 0x3F000000) == 0x08000000 ? (word & 1 << 22) == 0 : (word >> 22 & 3) == 0)) step.Stores = (int)(word & 31);
+                else if (memory && !pair && ((word & 0x3F000000) == 0x08000000 ? (word & 1 << 22) == 0 : (word >> 22 & 3) == 0)) { step.Stores = (int)(word & 31); step.IsNote = word >> 30 == 0; }
                 else if (!pair)
                 {
                     step.Writes = (int)(word & 31);
-                    // movz, movn and movk with x16 or x17
-                    step.IsDistance = (word & 0x1F80001E) == 0x12800010;
                     // mov, which is orr with the zero register; and the moves that extend a part of a register
+                    bool part = (word & 0x1F800000) == 0x13000000;
                     if ((word & 0x7FE0FFE0) == 0x2A0003E0) step.From = (int)(word >> 16 & 31);
-                    else if ((word & 0x1F800000) == 0x13000000) step.From = (int)(word >> 5 & 31);
+                    else if (part) step.From = (int)(word >> 5 & 31);
+                    // movz, movn and movk; and everything with a w register, where the highest bit is 0. A load says in the highest two how much it loads.
+                    step.IsNumber = part || (word & 0x1F800000) == 0x12800000 || word >> 30 < (memory ? 3u : 2u);
                 }
             }
             return step;
@@ -902,7 +968,6 @@ namespace AsmFoundation.Generated
         /// <returns>True when the piece stands there now, false when it is called.</returns>
         private static bool PlaceArm64(uint* end, uint* first, uint* firstStore, uint* second, uint* secondStore, AsmPiece* piece)
         {
-            const int Most = 16;
             uint* values = secondStore + 1, call = values;
             Step step;
             for (int i = 0; ; i++, call++)
@@ -912,26 +977,17 @@ namespace AsmFoundation.Generated
                 if (step.Kind == Kind.Call) break;
                 if (step.Kind == Kind.Other || step.Kind == Kind.Spare) return false;
             }
-            uint* called = call + 1, back = called, spare = null;
+            uint* called = call + 1, back = called, at;
             int through = step.Writes;
 
-            uint* results = stackalloc uint[Most];
-            int moved = 0, left = piece->Spare;
-            for (int i = 0; left > 0; i++)
+            int moved = 0, left = piece->Spare, unsure = -1;
+            for (int i = 0; left > 0; i++, back++)
             {
                 step = back < end ? ReadArm64(*back) : default;
-                if (step.Kind == Kind.Spare)
-                {
-                    if (spare == null) spare = back;
-                    left--;
-                }
-                else if (step.Kind != Kind.Empty)
-                {
-                    if (spare != null || i == 20 || !step.IsResult || moved == Most) return false;
-                    results[moved++] = *back;
-                }
-                back++;
+                if (step.Kind == Kind.Spare) left--;
+                else if (step.Kind != Kind.Empty && (!step.CanWait(ref unsure) || i > Longest(piece) || 4 * ++moved > MostMoved)) return false;
             }
+            if (unsure >= 0) return false;
 
             // The marks have done their work. The address that they were written to may be a part of somebody else's, so it stays.
             Blank(first, first + 1);
@@ -940,7 +996,7 @@ namespace AsmFoundation.Generated
             Blank(secondStore, secondStore + 1);
             if ((piece->Traits & AsmTraits.Inside) == 0 || piece->Length / 4 + moved > back - called)
             {
-                if (spare != null) Blank(spare, back);
+                Quiet(called, back);
                 return false;
             }
             // The instructions that put the function's address together stand right in front of the call, all with its register. x18
@@ -948,8 +1004,34 @@ namespace AsmFoundation.Generated
             uint* gap = call;
             while (gap > values && through >= 0 && through < 18 && ReadArm64(gap[-1]).Kind == Kind.Plain && ReadArm64(gap[-1]).Writes == through && ReadArm64(gap[-1]).Also < 0) gap--;
             Blank(gap, called);
-            Blank((uint*)Copy(Copy((byte*)called, s_image + piece->Start, piece->Length), (byte*)results, 4 * moved), back);
+
+            // The piece will take the place where the others are now, so they are taken out first.
+            uint* others = stackalloc uint[moved];
+            int taken = 0;
+            for (at = called; at < back; at++)
+            {
+                step = ReadArm64(*at);
+                if (step.Kind != Kind.Spare && step.Kind != Kind.Empty) others[taken++] = *at;
+            }
+            Blank((uint*)Copy(Copy((byte*)called, s_image + piece->Start, piece->Length), (byte*)others, 4 * moved), back);
             return true;
+        }
+
+        /// <summary>The same as the other <see cref="Quiet(byte*, byte*)"/> for ARM64.</summary>
+        /// <param name="from">Behind the call.</param><param name="to">Behind the last instruction that makes room.</param>
+        private static void Quiet(uint* from, uint* to)
+        {
+            uint* gap = null;
+            for (; from < to; from++)
+            {
+                Kind kind = ReadArm64(*from).Kind;
+                bool empty = kind == Kind.Spare || kind == Kind.Empty;
+                if (empty && gap == null) gap = from;
+                if (empty || gap == null) continue;
+                Blank(gap, from);
+                gap = null;
+            }
+            if (gap != null) Blank(gap, to);
         }
 
         /// <summary>Fills a gap with ARM64 instructions that do nothing.</summary>

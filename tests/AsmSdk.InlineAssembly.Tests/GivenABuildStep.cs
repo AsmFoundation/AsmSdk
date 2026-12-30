@@ -1,8 +1,11 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using AsmFoundation.Sdk.InlineAssembly.Build;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
 
 namespace AsmSdk.InlineAssembly.Tests;
 
@@ -43,7 +46,7 @@ public sealed class GivenABuildStep : IDisposable
             file {two}
             file {one}|again/One.cs
             """));
-        Assert.Equal((_folder, "C:/a folder with spaces", LanguageVersion.CSharp13), (settings.Output, settings.Tools, settings.Options.LanguageVersion));
+        Assert.Equal((_folder, "C:/a folder with spaces", LanguageVersion.CSharp13, false), (settings.Output, settings.Tools, settings.Options.LanguageVersion, settings.Movable));
         Assert.Equal(["TRACE"], settings.Options.PreprocessorSymbolNames);
         Assert.Equal([reference], settings.References);
         // A project with its package folder inside finds the package's own sources twice.
@@ -53,6 +56,7 @@ public sealed class GivenABuildStep : IDisposable
         Assert.Equal("warning", settings.Severities.Of("ASM0226"));
         // A version of C# that is newer than this program is read as the newest that it knows.
         Assert.Equal(LanguageVersion.Preview, Settings.Read(Write("settings.txt", "language 99")).Options.LanguageVersion);
+        Assert.True(Settings.Read(Write("settings.txt", "movable true")).Movable);
     }
 
     /// <summary>A line that nobody has written on purpose is a mistake of the package, and it is said so.</summary>
@@ -74,6 +78,68 @@ public sealed class GivenABuildStep : IDisposable
     [InlineData("strict true\nquiet 1701 number-overflow", null)]
     [InlineData("strict false\nquiet number", "warning")]
     public void It_weighs_warnings_as_the_compiler_does(string lines, string? expected) => Assert.Equal(expected, Settings.Read(Write("settings.txt", lines)).Severities.Of("number-overflow"));
+
+    /// <summary>
+    /// A file is read as the compiler reads it: a byte order mark wins, then the project's CodePage, then UTF-8, and what is none of them is the system's old code page.
+    /// Otherwise a string in a file with assembly would lose its characters, and no build would say so.
+    /// </summary>
+    /// <param name="page">The project's CodePage; empty when it says nothing.</param><param name="mark">Whether the file begins with a byte order mark.</param><param name="written">The encoding in which the file is written.</param>
+    [Theory]
+    [InlineData("", false, 65001)]
+    [InlineData("", true, 65001)]
+    [InlineData("", true, 1200)]
+    [InlineData("1252", false, 1252)]
+    [InlineData("1252", true, 65001)]
+    [InlineData("437", false, 437)]
+    [InlineData("nonsense", false, 65001)]
+    [InlineData("99999", false, 65001)]
+    public void It_reads_files_as_the_compiler_does(string page, bool mark, int written)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        // Characters that all of these have.
+        const string Text = "string s = \"\u00FC\u00DF\";";
+        var encoding = Encoding.GetEncoding(written);
+        byte[] bytes = [.. mark ? encoding.GetPreamble() : [], .. encoding.GetBytes(Text)];
+        string path = Path.Combine(_folder, "Old.cs");
+        File.WriteAllBytes(path, bytes);
+        SourceText read = Settings.Read(Write("settings.txt", $"codepage {page}")).Reader.Read(path);
+        Assert.Equal((Text, Convert.ToHexString(SHA256.HashData(bytes))), (read.ToString(), Convert.ToHexString([.. read.GetChecksum()])));
+    }
+
+    /// <summary>What is neither UTF-8 nor marked is read with the system's own code page, as the compiler does it: on Linux that is UTF-8 again, with question marks.</summary>
+    [Fact]
+    public void It_reads_old_files_with_the_systems_code_page()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        byte[] bytes = [.. "// "u8, 0xFC, 0xDF];
+        string path = Path.Combine(_folder, "Old.cs");
+        File.WriteAllBytes(path, bytes);
+        Assert.Equal(Encoding.GetEncoding(0).GetString(bytes), new SourceReader(null).Read(path).ToString());
+    }
+
+    /// <summary>A copy lies in another folder than its file. What the project says about the file counts for it all the same, but for the rules that a copy cannot keep.</summary>
+    [Fact]
+    public void Its_copies_hear_what_counts_for_their_files()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "Old"));
+        Directory.CreateDirectory(Path.Combine(_folder, "copies"));
+        string all = Write(".editorconfig", "root = true\n[*.cs]\nindent_size = 2\ndotnet_diagnostic.CA1000.severity = error\ndotnet_diagnostic.MA0051.severity = error\ncsharp_style_var = true:warning\n[copies/**]\ndotnet_diagnostic.CA2000.severity = error\n"),
+            old = Write("Old/.editorconfig", "[*.cs]\nindent_style = tab\ndotnet_diagnostic.CA1000.severity = none\ndotnet_analyzer_diagnostic.category-Style.severity = suggestion # a remark\n"),
+            global = Write("some.globalconfig", $"is_global = true\nbuild_property.Everywhere = 1\n[{Path.Combine(_folder, "Old", "One.cs").Replace('\\', '/')}]\nbuild_metadata.Compile.Here = 2\n");
+        var severities = new Severities(false, [], [], [], [all, old, global]);
+        Assert.Equal(("\t", "  ", "    "), (severities.Step(Path.Combine(_folder, "Old", "One.cs")), severities.Step(Path.Combine(_folder, "Two.cs")), new Severities(false, [], [], [], []).Step(Path.Combine(_folder, "Two.cs"))));
+
+        // What the compiler makes of the lines is asked, not the lines.
+        string copies = Write("copies/.editorconfig", $"root = true\n[0/*]\n{string.Join('\n', severities.Section(Path.Combine(_folder, "Old", "One.cs")))}\n");
+        AnalyzerConfigSet before = Set(all, old, global), after = Set(all, old, global, copies);
+        AnalyzerConfigOptionsResult file = before.GetOptionsForSourcePath(Path.Combine(_folder, "Old", "One.cs")), copy = after.GetOptionsForSourcePath(Path.Combine(_folder, "copies", "0", "One.cs"));
+        Assert.Equal(file.AnalyzerOptions.OrderBy(o => o.Key, StringComparer.Ordinal), copy.AnalyzerOptions.OrderBy(o => o.Key, StringComparer.Ordinal));
+        Assert.Equal((ReportDiagnostic.Suppress, ReportDiagnostic.Suppress, ReportDiagnostic.Suppress), (copy.TreeOptions["CA1000"], copy.TreeOptions["MA0051"], copy.TreeOptions["IDE0130"]));
+        Assert.False(copy.TreeOptions.ContainsKey("CA2000"));
+        Assert.True(copy.AnalyzerOptions.ContainsKey("build_metadata.compile.here"));
+
+        static AnalyzerConfigSet Set(params string[] paths) => AnalyzerConfigSet.Create(paths.Select(p => AnalyzerConfig.Parse(File.ReadAllText(p), p)).ToList());
+    }
 
     /// <summary>Blocks in braces become strings, and everything around them stays in its line and, where there is room, in its column.</summary>
     /// <param name="before">C# with braces.</param><param name="after">What the compiler can read. An else behind an if without braces stays that if's.</param>
@@ -100,30 +166,42 @@ public sealed class GivenABuildStep : IDisposable
     [Fact]
     public void It_names_a_brace_that_is_never_closed() => AssertSays("ASM0205", "Test.cs(2): error ASM0205: The brace of this block is never closed", () => Braces.Take("\nasm { nop\n}}".Replace("}", ""), "Test.cs", Harness.Parsing));
 
-    /// <summary>A copy has the same lines as its file and says which one it stands for. Files without a text get none.</summary>
+    /// <summary>A file with a text gets a copy, without the lines that only a program of a single file may begin with. The others get none. How a copy looks is <see cref="GivenACopy"/>'s question.</summary>
     [Fact]
-    public void It_keeps_every_line_where_it_was()
+    public void It_copies_only_files_with_a_text()
     {
         string some = Write("Some.cs", "#!/usr/bin/env dotnet\n#:package A@1\nint n = 1;\nasm = \"\"\"\n    add n, 1\n    add n, 2\n    \"\"\"; n++;\n// asm\n"), none = Write("None.cs", "class None { int asm; }\n");
-        var rewriter = new SourceRewriter(References, Harness.Parsing, Plain);
+        var rewriter = new SourceRewriter(References, Harness.Parsing, Plain, new SourceReader(null));
         Dictionary<string, string> drafts = rewriter.Read([some, none, .. Words]);
         KeyValuePair<string, string> draft = Assert.Single(drafts);
         Assert.Equal(some, draft.Key);
-        string[] lines = draft.Value.Split('\n');
-        Assert.Equal($"#line 1 \"{some}\"", lines[0]);
-        // The first line is the directive's, and the two that only a program of a single file may begin with are empty.
-        Assert.Equal((10, "", "", "int n = 1;", "// asm"), (lines.Length, lines[1], lines[2], lines[3], lines[8]));
-        Assert.Equal(" n++;", lines[7]);
+        Assert.Contains($"\n#line 1 \"{some}\"\n\n\nint n = 1;\n", draft.Value);
+        Assert.EndsWith("\nn++;\n#pragma warning restore\n#line 8 \"" + some + "\"\n// asm\n", draft.Value);
         Site site = Assert.Single(rewriter.Sites, s => s.X64);
         Assert.Equal((some, 4), (site.File, site.Line));
     }
 
-    /// <summary>The type of a variable that C# itself does not know yet is named as the reason: a source generator writes too late for this step.</summary>
-    [Fact]
-    public void It_says_that_a_type_is_not_known()
+    /// <summary>
+    /// A text with a value whose type C# does not know stays in the copy as it is. The compiler comes next, and it says best what is wrong with a name or a type; and when a source
+    /// generator writes the type in the meantime, the analyzer says that. The other texts of the file become machine code all the same.
+    /// </summary>
+    /// <param name="line">The text in question.</param>
+    [Theory]
+    [InlineData("asm = \"mov eax, value\";")]
+    [InlineData("asm = $\"mov eax, {nope}\";")]
+    [InlineData("a = asm[$\"mov eax, {Nope()}\"] ?? 0;")]
+    [InlineData("asm = $\"mov eax, {value.Some[a]}\"; if (asm.skipped) a = 0;")]
+    public void It_leaves_a_text_alone_when_a_type_is_not_known(string line)
     {
-        string path = Write("Some.cs", "class C { void M(Generated value) { asm = \"mov eax, value\"; } }\n");
-        AssertSays("ASM0290", $"{path}(1): error ASM0290: The type of 'value' is not known", () => new SourceRewriter(References, Harness.Parsing, Plain).Read([path, .. Words]));
+        string alone = Write("Alone.cs", $"class C {{ void M(Generated value, int a) {{\n{line}\n}} }}\n"), mixed = Write("Mixed.cs", $"class D {{ void M(Generated value, int a) {{\nasm = \"inc a\";\n{line}\n}} }}\n");
+        var rewriter = new SourceRewriter(References, Harness.Parsing, Plain, new SourceReader(null));
+        Dictionary<string, string> copies = rewriter.Write(rewriter.Read([alone, mixed, .. Words]));
+        // The question whether it has run may have its answer already.
+        string text = line.Split(" if ")[0];
+        Assert.True(!copies.TryGetValue(alone, out string? copy) || copy.Contains($"\n{text}", StringComparison.Ordinal), copy);
+        Assert.Contains($"\n{text}", copies[mixed], StringComparison.Ordinal);
+        Assert.DoesNotContain("\"inc a\"", copies[mixed], StringComparison.Ordinal);
+        Assert.All(rewriter.Sites, s => Assert.Equal((mixed, 2), (s.File, s.Line)));
     }
 
     /// <summary>What is no object file of the assembler's is not read as one.</summary>

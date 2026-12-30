@@ -38,7 +38,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="build/*.props;build/*.targets" Pack="true" PackagePath="build/" />
+    <None Include="build/*.props;build/*.targets;build/*.globalconfig" Pack="true" PackagePath="build/" />
     <None Include="support/*.cs" Pack="true" PackagePath="support/" />
     <None Include="generated/*.cs" Pack="true" PackagePath="generated/" />
     <None Include="README.md" Pack="true" PackagePath="/" />

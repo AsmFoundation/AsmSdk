@@ -9,11 +9,14 @@ internal static class ImageWriter
 {
     /// <summary>Writes the file.</summary>
     /// <param name="sites">The places, with their keys and their room.</param><param name="images">Their machine code.</param>
+    /// <param name="members">What the copies name for values and questions.</param>
     /// <returns>Its text.</returns>
     /// <exception cref="AsmException">More values than registers.</exception>
-    public static string Write(IReadOnlyList<Site> sites, Images images)
+    public static string Write(IReadOnlyList<Site> sites, Images images, IReadOnlyCollection<string> members)
     {
         var text = new StringBuilder(Frame
+            // Short names: they have to fit where the texts stood.
+            .Replace("/*USING*/", members.Count > 0 ? "\nglobal using static AsmFoundation.Generated.AsmValues;" : "")
             .Replace("/*FIELDS*/", string.Concat(sites.Select(s => $"\n        internal static readonly nint F{s.Index} = At({s.Index});")) + $"\n        /// <summary>A function that does nothing and answers 0, and its key.</summary>\n        internal static readonly nint Nothing = At({sites.Count});\n        internal const ulong Key = 0x{images.Key:X}UL;")
             .Replace("/*COUNT*/", sites.Count.ToString())
             .Replace("/*MAY*/", string.Concat(sites.Select(s => $"\n        internal static readonly bool I{s.Index} = May({s.Index});")))
@@ -33,12 +36,17 @@ internal static class ImageWriter
         text.Append($"    /// <summary>The methods that stand for the texts in C#.</summary>\n{Embedded}    internal static unsafe class AsmBlocks\n    {{\n");
         foreach (Site site in sites.Where(s => !s.Text.Block)) text.Append(Blocks.Method(site));
         foreach (Site site in sites) text.Append(Blocks.Place(site));
-        text.Append(Helpers).Append("    }\n}\n");
+        text.Append(Helpers).Append("    }\n");
+        if (members.Count > 0) text.Append($"    /// <summary>What stands in C# where asm[\"...\"] and asm.skipped stood.</summary>\n{Embedded}    internal static unsafe class AsmValues\n    {{\n").AppendJoin("", members).Append("    }\n");
+        text.Append("}\n");
         return text.ToString();
     }
 
-    /// <summary>In front of every type, so that no other assembly sees it: it may have texts of its own, and InternalsVisibleTo may let it in.</summary>
-    private const string Embedded = "    [global::Microsoft.CodeAnalysis.Embedded]\n";
+    /// <summary>
+    /// In front of every type, so that no other assembly sees it: it may have texts of its own, and InternalsVisibleTo may let it in. And it is not the user's code: no report about
+    /// test coverage lists it, and no debugger steps into it.
+    /// </summary>
+    private const string Embedded = "    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]\n";
 
     /// <summary>What the copies call beside the texts themselves.</summary>
     private const string Helpers = """
@@ -47,7 +55,10 @@ internal static class ImageWriter
                 [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
                 internal static void Poll() => ((delegate* unmanaged[SuppressGCTransition]<void>)AsmImage.Nothing)();
 
-                /// <summary>The same look behind a text in an expression, where no statement can stand.</summary>
+                /// <summary>The look behind a text: one comparison, unless the runtime waits for this thread.</summary>
+                [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+                internal static void Look() { if (*AsmImage.Trap != 0) Poll(); }
+                /// <summary>The same behind a text in an expression, where no statement can stand.</summary>
                 /// <param name="result">What the text has answered.</param><returns>The same.</returns>
                 [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
                 internal static long Look(long result) { if (*AsmImage.Trap != 0) Poll(); return result; }
@@ -70,11 +81,18 @@ internal static class ImageWriter
                 [global::System.Diagnostics.StackTraceHidden]
                 internal static void Stopped(long why) => throw (why == 1 ? new global::System.DivideByZeroException() : new global::System.OverflowException());
 
-                /// <summary>Stops a program that would go on without the work of a text, on a CPU that no text is made for.</summary>
+                /// <summary>Stops a program that would go on without the work of a text, on a CPU that no text is made for. Everywhere else the JIT makes nothing of it.</summary>
+                /// <param name="any">The addresses of the machine code of all texts that do the same work: 0 when there is none.</param>
+                /// <param name="where">The text's file and line.</param>
+                /// <exception cref="global::System.PlatformNotSupportedException">This process has none of them.</exception>
+                [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining), global::System.Diagnostics.StackTraceHidden]
+                internal static void Nowhere(nint any, string where) { if (any == 0) Missing(where); }
+
+                /// <summary>The exception for that.</summary>
                 /// <param name="where">The text's file and line.</param>
                 /// <exception cref="global::System.PlatformNotSupportedException">Always.</exception>
                 [global::System.Diagnostics.StackTraceHidden]
-                internal static void Nowhere(string where) => throw new global::System.PlatformNotSupportedException(
+                private static void Missing(string where) => throw new global::System.PlatformNotSupportedException(
                     $"The assembly in {where} cannot run in this process ({(global::System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier)}): there is x64 and ARM64 machine code, and the system has to allow it. Write the same work in C# behind the text: if (asm.skipped) ...");
 
         """;
@@ -83,7 +101,7 @@ internal static class ImageWriter
     private const string Frame = """
         // <auto-generated/> by AsmFoundation.Sdk.InlineAssembly: this project's assembly as machine code.
         #nullable enable
-        #pragma warning disable
+        #pragma warning disable/*USING*/
         namespace AsmFoundation
         {
             internal static partial class AsmRunning
@@ -98,7 +116,7 @@ internal static class ImageWriter
             using System.Runtime.InteropServices;
 
             /// <summary>Maps the image that fits this process and knows where each text is in it.</summary>
-            [global::Microsoft.CodeAnalysis.Embedded]
+            [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
             internal static unsafe class AsmImage
             {
                 /// <summary>Where the image is; 0 in a process that has none or may have none.</summary>

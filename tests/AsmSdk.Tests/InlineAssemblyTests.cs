@@ -127,7 +127,7 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
         string[] expected =
         [
             .. new[] { "Analyzer", "Editing", "Colors" }.Select(p => $"analyzers/dotnet/cs/{Id}.{p}.dll"),
-            $"build/{Id}.props", $"build/{Id}.targets", "support/InlineAssembly.cs", "generated/AsmInside.cs", $"tasks/netstandard2.0/{Id}.Tasks.dll",
+            $"build/{Id}.props", $"build/{Id}.targets", "build/built.globalconfig", "support/InlineAssembly.cs", "generated/AsmInside.cs", $"tasks/netstandard2.0/{Id}.Tasks.dll",
             $"tools/net10.0/{Id}.Build.dll", $"tools/net10.0/{Id}.Build.runtimeconfig.json", $"tools/net10.0/{Id}.Analyzer.dll", "README.md", "LICENSE", "icon.png",
             .. machines.SelectMany(m => new[] { "nasm", "llvm-mc" }.Select(t => $"tools/{m}/{t}{(m.StartsWith("win", StringComparison.Ordinal) ? ".exe" : "")}").Concat([$"tools/{m}/LICENSE.nasm.txt", $"tools/{m}/LICENSE.llvm.txt"])),
         ];
@@ -245,6 +245,75 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
     }
 
     /// <summary>
+    /// Microsoft's tool for test coverage, which Visual Studio, VS Code and Azure DevOps use, writes a counter behind every call, and so between a text's own call and the room behind it. The texts
+    /// stand inside all the same: otherwise a test that wants an exception of a text would end the whole test run. Mostly it is a debug build that is measured.
+    /// </summary>
+    /// <param name="configuration">Debug or Release.</param><param name="settings">Environment variables, parted by spaces.</param>
+    [Theory]
+    [InlineData("Debug", "")]
+    [InlineData("Release", "")]
+    [InlineData("Release", "DOTNET_TieredCompilation=0")]
+    public void The_tour_passes_while_its_coverage_is_measured(string configuration, string settings)
+    {
+        Make("build", Project("InlineTour"), "-c", configuration);
+        string folder = Published("counted-" + configuration), program = Path.Combine(folder, "InlineTour.dll");
+        CommandResult counted = sdk.Once("count " + configuration, () =>
+        {
+            string built = Path.GetDirectoryName(Built("InlineTour", configuration))!;
+            foreach (string file in Directory.GetFiles(built, "*", SearchOption.AllDirectories))
+            {
+                string copy = Path.Combine(folder, Path.GetRelativePath(built, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(file, copy, overwrite: true);
+            }
+            return Command.Run(CoverageTool(), ["instrument", program], Repo.Root);
+        });
+        Assert.True(counted.ExitCode == 0, counted.Output);
+        AssertTour(Run(program, settings.Split(' ', StringSplitOptions.RemoveEmptyEntries)), All);
+    }
+
+    /// <summary>In a report about test coverage a text is one line, which has run or has not, and the package's own types are not there.</summary>
+    [Fact]
+    public void A_text_is_one_line_of_a_coverage_report()
+    {
+        Pack();
+        string[] lines =
+        [
+            "System.Console.WriteLine($\"{Work.Twice(20)} {Work.Sum(1, 1)}\"); // ran",
+            "static class Work",
+            "{",
+            "    public static int Twice(int n) => asm[\"lea eax, [n + n]\"] ?? 2 * n; // ran",
+            "    public static int Sum(int a, int b)",
+            "    {",
+            "        asm = \"add a, b\"; // ran",
+            "        if (a > 5) asm = $\"sub {a}, {Two()}\"; else // ran",
+            "        asm = \"shl a, 1\"; // ran",
+            "        return a; // ran",
+            "    }",
+            "    private static int Two() => 2; // did not",
+            "    public static void Never(int a) { }",
+            "    public static int NeverEither(int a)",
+            "    {",
+            "        asm = \"inc a\"; // did not",
+            "        return a; // did not",
+            "    }",
+            "}",
+        ];
+        string folder = Own("coverage", ("App.csproj", OwnProject), ("Program.cs", string.Join('\n', lines) + "\n"));
+        CommandResult build = sdk.DotnetIn(folder, ["build", "-c", "Release"]);
+        Assert.True(build.ExitCode == 0, build.Tail());
+        string program = Path.Combine(folder, "bin", "Release", "net10.0", "App.dll"), report = Path.Combine(folder, "report.xml"), tool = CoverageTool();
+        CommandResult counted = Command.Run(tool, ["instrument", program], folder), run = Command.Run(tool, ["collect", "-f", "cobertura", "-o", report, "dotnet", program], folder);
+        Assert.True(counted.ExitCode == 0 && run.ExitCode == 0, counted.Output + run.Output);
+        Assert.Contains("40 4", run.StdOut, StringComparison.Ordinal);
+
+        XElement[] classes = [.. XDocument.Load(report).Descendants("class")];
+        Assert.Equal(["Program", "Work"], classes.Select(c => c.Attribute("name")!.Value).Order(StringComparer.Ordinal));
+        Dictionary<int, bool> ran = classes.Descendants("line").GroupBy(l => (int)l.Attribute("number")!).ToDictionary(g => g.Key, g => g.Any(l => (int)l.Attribute("hits")! > 0));
+        Assert.All(lines.Index().Where(l => l.Item.Contains("// ", StringComparison.Ordinal)), l => Assert.True(ran.TryGetValue(l.Index + 1, out bool found) && found == l.Item.EndsWith("// ran", StringComparison.Ordinal), $"line {l.Index + 1}: {l.Item}"));
+    }
+
+    /// <summary>
     /// A library and a program that both have texts, with InternalsVisibleTo between them: the words and the generated types of one do not get into the other's way, both sets of texts stand
     /// inside, and a text goes along when .NET puts the library's method into the program's. The library also builds for .NET 8 and .NET Standard, and its package names no
     /// dependency on the one that it was built with.
@@ -261,9 +330,12 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
             Assert.Equal($"0 4294967295 42 | {Inside} | {Inside}", run.StdOut.Trim());
         }
 
-        Make("pack", Repo.TestProjectPath("InlinePair", "Library", "InlinePair.Library.csproj"), "-c", "Release");
-        using ZipArchive package = ZipFile.OpenRead(Path.Combine(Repo.Artifacts, "packages", "Test.InlinePair.1.0.0.nupkg"));
+        Make("pack", Repo.TestProjectPath("InlinePair", "Library", "InlinePair.Library.csproj"), "-c", "Release", "-p:IncludeSymbols=true", "-p:IncludeSource=true");
+        using ZipArchive package = ZipFile.OpenRead(Path.Combine(Repo.Artifacts, "packages", "Test.InlinePair.1.0.0.nupkg")), sources = ZipFile.OpenRead(Path.Combine(Repo.Artifacts, "packages", "Test.InlinePair.1.0.0.symbols.nupkg"));
         Assert.Equal(3, package.Entries.Count(e => e.Name == "InlinePair.Library.dll"));
+        // Whoever looks into the sources of a library wants to see what was written, and not what the compiler has got.
+        Assert.Contains(sources.Entries, e => e.FullName.EndsWith("/Library/Sums.cs", StringComparison.Ordinal));
+        Assert.DoesNotContain(sources.Entries, e => e.FullName.Contains("/copies/", StringComparison.Ordinal));
         using Stream nuspec = package.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.Ordinal)).Open();
         Assert.DoesNotContain(XDocument.Load(nuspec).Descendants(), e => e.Name.LocalName == "dependency");
     }
@@ -322,10 +394,10 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
         Change("Program.cs", "asm = ", "#if MORE\nasm = \"add n, 100\";\n#endif\nasm = ");
         Assert.Equal(("242 3", true), Build());
         string own = Path.Combine(folder, "obj", "Release", "net10.0", "asm");
-        Assert.NotEmpty(Directory.GetFiles(Path.Combine(own, "copies")));
+        Assert.Single(Directory.GetFiles(Path.Combine(own, "copies"), "*.cs", SearchOption.AllDirectories));
         File.WriteAllText(Path.Combine(folder, "Program.cs"), "System.Console.WriteLine($\"nothing {Other.Two}\");\n");
         Assert.Equal(("nothing 3", false), Build());
-        Assert.Empty(Directory.GetFiles(Path.Combine(own, "copies")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(own, "copies"), "*", SearchOption.AllDirectories));
         CommandResult clean = sdk.DotnetIn(folder, ["clean", "-c", "Release"]);
         Assert.True(clean.ExitCode == 0, clean.Tail());
         Assert.True(!Directory.Exists(own) || Directory.GetFiles(own, "*", SearchOption.AllDirectories).Length == 0, "dotnet clean has left files of the assembly step");
@@ -344,6 +416,95 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
             Assert.Contains(old, text);
             File.WriteAllText(path, text.Replace(old, other));
         }
+    }
+
+    /// <summary>
+    /// What .NET's own analyzers have to say about a project, all of them, is the same whether its texts are still strings, as in an editor, or machine code, as in a build: at the same lines and
+    /// columns, with the settings of each folder, and for a file that is not in UTF-8. Only a missing header is said in the editor alone, and no rule here asks for one.
+    /// </summary>
+    [Fact]
+    public void Other_analyzers_say_the_same_with_and_without_the_build_step()
+    {
+        Pack();
+        const string Program = "using System;\nconsole();\nstatic void console() { int some_name = 20; asm = \"add some_name, some_name\"; Console.WriteLine($\"{some_name} {(int)\"\u20ac\"[0]} {App.Older.Work.Run(1, null)}\"); }\n";
+        // Each text has its lines for itself: beside other C# the analyzers are silent on them. And it is formatted as .NET wants it, but for one line, because behind a text the rule about
+        // that may name the next line instead of the end of the one before.
+        const string Work = "using System;\nnamespace App.Older;\n\npublic static class Work\n{\n    public static int Run(int a, int[] list)\n    {\n        int unused;\n        if (a > 0)\n            asm = \"add a, 1\";\n        else\n            a = list.Length;\n"
+            + "        int Bad_name = asm[\"lea eax, [a + a]\"] ?? 2 * a; a += Bad_name;\n        asm = $\"\"\"\n            add {a}, {list?.Length ?? 1}\n            \"\"\";\n        return a;\n    }\n    public static int  Untidy(int a) => a;\n}\n";
+        string folder = Own("others",
+            ("App.csproj", OwnProject.Replace("<Nullable>enable</Nullable>", "<Nullable>enable</Nullable><AnalysisLevel>latest-all</AnalysisLevel><EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild><CodePage>1252</CodePage><TreatWarningsAsErrors>false</TreatWarningsAsErrors>")),
+            (".editorconfig", "root = true\n[*.cs]\ndotnet_analyzer_diagnostic.severity = warning\n"), ("Program.cs", ""),
+            ("Older/.editorconfig", "[*.cs]\ndotnet_diagnostic.CA1707.severity = none\ndotnet_diagnostic.CS0168.severity = suggestion\n"), ("Older/Work.cs", Work));
+        // One character that would be another one in UTF-8, or none at all.
+        File.WriteAllBytes(Path.Combine(folder, "Program.cs"), [.. Program.Select(c => c == '\u20ac' ? (byte)0x80 : (byte)c)]);
+
+        string[] written = Heard("-p:_AsmInlineBuilds=false"), built = Heard("-p:_AsmInlineBuilds=true");
+        Assert.Equal(written, built);
+        Assert.Contains(written, w => w.StartsWith("Program.cs(3,", StringComparison.Ordinal));
+        Assert.Contains(written, w => w.StartsWith("Work.cs(12,", StringComparison.Ordinal));
+        Assert.Contains(written, w => w.StartsWith("Work.cs(19,", StringComparison.Ordinal));
+        // What the folder's own .editorconfig has switched off.
+        Assert.DoesNotContain(written, w => w.StartsWith("Work.cs", StringComparison.Ordinal) && (w.EndsWith("CA1707", StringComparison.Ordinal) || w.EndsWith("CS0168", StringComparison.Ordinal)));
+        Assert.Equal("40 8364 7", Run(Path.Combine(folder, "bin", "Release", "net10.0", "App.dll"), []).StdOut.Trim());
+
+        // The build's warnings, each once, in the files' order.
+        string[] Heard(string property)
+        {
+            CommandResult build = sdk.DotnetIn(folder, ["build", "-c", "Release", "--no-incremental", property]);
+            Assert.True(build.ExitCode == 0, build.Tail());
+            return [.. Regex.Matches(build.StdOut, @"(\w+\.cs\(\d+,\d+\)): warning (\w+)").Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}").Distinct().Order(StringComparer.Ordinal)];
+        }
+    }
+
+    /// <summary>
+    /// What source generators write comes too late for the build step: the C# of a .razor file, and a type that a text uses. Both are errors at the text, because it would do nothing.
+    /// In the other half of a component's class a text works as everywhere.
+    /// </summary>
+    [Fact]
+    public void A_text_that_comes_too_late_stops_the_build()
+    {
+        Pack();
+        const string Code = "int Add(int a, int b)\n    {\n        asm = \"add a, b\";\n        return a;\n    }\n";
+        string page = OwnProject.Replace("Microsoft.NET.Sdk\"", "Microsoft.NET.Sdk.Razor\"").Replace("<OutputType>Exe</OutputType>", "").Replace("<ItemGroup>", "<ItemGroup><FrameworkReference Include=\"Microsoft.AspNetCore.App\" />");
+        string folder = Own("razor", ("App.csproj", page), ("Counter.razor", "@namespace App\n<p>@Add(1, 2)</p>\n"), ("Counter.razor.cs", $"namespace App;\npublic partial class Counter\n{{\n    public static {Code}}}\n"));
+        CommandResult beside = sdk.DotnetIn(folder, ["build", "-c", "Release"]);
+        Assert.True(beside.ExitCode == 0, beside.Tail());
+        File.Delete(Path.Combine(folder, "Counter.razor.cs"));
+        File.AppendAllText(Path.Combine(folder, "Counter.razor"), $"@code {{\n    {Code}}}\n");
+        Assert.Matches(@"Counter\.razor\(6,9\): error ASM0227: .*Name\.razor\.cs", Refused(folder));
+
+        // .NET's own generator for JSON writes the property Default.
+        folder = Own("generated", ("App.csproj", OwnProject), ("Program.cs", "using System.Text.Json.Serialization;\nint n = 1;\nasm = $\"add {n}, {Names.Default.GetHashCode()}\";\nSystem.Console.WriteLine(n);\n[JsonSerializable(typeof(int))] internal sealed partial class Names : JsonSerializerContext;\n"));
+        Assert.Matches(@"Program\.cs\(3,1\): error ASM0227: .*a type of C# itself", Refused(folder));
+
+        // What the build says, which must be nothing else.
+        string Refused(string project)
+        {
+            CommandResult build = sdk.DotnetIn(project, ["build", "-c", "Release"]);
+            Assert.NotEqual(0, build.ExitCode);
+            Assert.Equal(["ASM0227"], Regex.Matches(build.StdOut, @"error (\w+\d+):").Select(m => m.Groups[1].Value).Distinct());
+            return build.StdOut;
+        }
+    }
+
+    /// <summary>
+    /// A project that maps its paths, as a CI build with Source Link does it, gives the same program byte by byte whatever its folder is called, debug information included. The generated C#, whose checksum is
+    /// a part of that, may not say where it lies.
+    /// </summary>
+    [Fact]
+    public void A_build_gives_the_same_program_in_every_folder()
+    {
+        Pack();
+        const string Source = "int n = 19;\nasm = \"\"\"\n    add n, n\n    \"\"\"; asm = $\"add {n}, {Two()}\";\nSystem.Console.WriteLine(asm[\"lea eax, [n + 2]\"] ?? n + 2);\nstatic int Two([System.Runtime.CompilerServices.CallerFilePath] string? path = null) => path == \"/_/Program.cs\" ? 2 : 0;\n";
+        string[] folders = [.. new[] { "same-one", "same-number-two" }.Select(name => Own(name, ("App.csproj", OwnProject), ("Program.cs", Source)))];
+        foreach (string folder in folders)
+        {
+            CommandResult build = sdk.DotnetIn(folder, ["build", "-c", "Release", $"-p:PathMap={folder}=/_"]);
+            Assert.True(build.ExitCode == 0, build.Tail());
+            Assert.Equal("42", Run(Path.Combine(folder, "bin", "Release", "net10.0", "App.dll"), []).StdOut.Trim());
+        }
+        foreach (string file in new[] { "App.dll", "App.pdb" })
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folders[0], "bin", "Release", "net10.0", file)), File.ReadAllBytes(Path.Combine(folders[1], "bin", "Release", "net10.0", file)));
     }
 
     /// <summary>What a build says when the trouble is not in the texts: one code, whatever else is wrong, and nothing goes on from there.</summary>
@@ -395,15 +556,41 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
         Assert.Equal(expected == "error", build.ExitCode != 0);
     }
 
-    /// <summary>The shortest way to try it: one file, without a project.</summary>
+    /// <summary>
+    /// The shortest way to try it: one file, without a project. dotnet run has shortcuts for such a file: it starts nothing when the file is the same as before, and the
+    /// compiler alone when only the file has changed. That one would compile what the build step had made of the file the last time.
+    /// </summary>
     [Fact]
     public void A_program_of_a_single_file_needs_one_line_for_the_package()
     {
         Pack();
-        string folder = Own("file", ("sum.cs", $"#!/usr/bin/env dotnet\n#:package {Id}@{sdk.Version}\nint a = 40, b = 2;\nasm = \"add a, b\";\nConsole.WriteLine($\"{{a}} {{asm.running}}\");\n"));
-        CommandResult run = sdk.DotnetCommandIn(folder, ["run", "sum.cs"]);
-        Assert.True(run.ExitCode == 0, run.Tail());
-        Assert.Equal($"42 {Inside}", run.StdOut.Trim());
+        string folder = Own("file", ("sum.cs", "int a = 40, b = 2;\na += b;\nConsole.WriteLine(a);\n")), file = Path.Combine(folder, "sum.cs");
+        Assert.Equal("42", Said());
+        File.WriteAllText(file, $"#!/usr/bin/env dotnet\n#:package {Id}@{sdk.Version}\nint a = 40, b = 2;\nasm = \"add a, b\";\nConsole.WriteLine($\"{{a}} {{asm.running}}\");\n");
+        Assert.Equal($"42 {Inside}", Said());
+        File.WriteAllText(file, File.ReadAllText(file).Replace("add a, b", "add a, b; add a, b"));
+        Assert.Equal($"44 {Inside}", Said());
+        File.WriteAllText(file, File.ReadAllText(file).Replace("{a} ", "{a + 100} "));
+        Assert.Equal($"144 {Inside}", Said());
+        Assert.Equal($"144 {Inside}", Said());
+
+        // What the program says when somebody runs the file.
+        string Said()
+        {
+            CommandResult run = sdk.DotnetCommandIn(folder, ["run", "sum.cs"]);
+            Assert.True(run.ExitCode == 0, run.Tail());
+            return run.StdOut.Trim();
+        }
+    }
+
+    /// <summary>Microsoft's tool for test coverage. It puts its counters into a finished assembly and collects what they say. A fixed version: what it writes between .NET's instructions is what the tests are about.</summary>
+    /// <returns>The path of its executable.</returns>
+    private string CoverageTool()
+    {
+        string folder = Published("dotnet-coverage");
+        CommandResult install = sdk.Once("install dotnet-coverage", () => sdk.DotnetCommand("tool", "install", "dotnet-coverage", "--version", "18.12.0", "--tool-path", folder, "--configfile", Repo.TestProjectPath("nuget.config")));
+        Assert.True(install.ExitCode == 0, install.Tail());
+        return Executable(folder, "dotnet-coverage");
     }
 
     /// <summary>A project that a test writes itself.</summary>
@@ -419,7 +606,7 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
         """;
 
     /// <summary>Writes a small project of a test's own, beside a copy of the shared files of tests/projects, at the same depth: nuget.config names the local feed by a relative path.</summary>
-    /// <param name="name">The folder's name.</param><param name="files">The files and what is in them.</param>
+    /// <param name="name">The folder's name.</param><param name="files">The files and what is in them. A name may begin with a folder of its own.</param>
     /// <returns>The new folder.</returns>
     private static string Own(string name, params (string Name, string Text)[] files)
     {
@@ -427,7 +614,11 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
         foreach (string file in new[] { "nuget.config", "Directory.Build.props" }) File.Copy(Repo.TestProjectPath(file), Path.Combine(root, file), overwrite: true);
         if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         Directory.CreateDirectory(folder);
-        foreach ((string file, string text) in files) File.WriteAllText(Path.Combine(folder, file), text);
+        foreach ((string file, string text) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, file))!);
+            File.WriteAllText(Path.Combine(folder, file), text);
+        }
         return folder;
     }
 }

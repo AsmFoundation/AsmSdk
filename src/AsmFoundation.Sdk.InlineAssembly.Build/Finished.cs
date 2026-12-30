@@ -108,17 +108,3 @@ namespace AsmFoundation.Sdk.InlineAssembly.Build
         }
     }
 }
-
-namespace AsmFoundation.Generated
-{
-    /// <summary>What the package's own part expects of the generated code. Nothing runs here, so nobody asks for it.</summary>
-    internal static class AsmImage
-    {
-        /// <summary>The function that does nothing.</summary>
-        internal const nint Nothing = 0;
-        /// <summary>Its key.</summary>
-        internal const ulong Key = 0;
-        /// <summary>The stamp of a finished program.</summary>
-        internal static ReadOnlySpan<byte> Stamp => default;
-    }
-}

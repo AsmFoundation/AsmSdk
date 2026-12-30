@@ -234,6 +234,8 @@ internal sealed partial class AsmArm64
         bool counted = last.Shape == X64Shape.Number;
         if (counted) all.RemoveAt(all.Count - 1);
         int number = counted ? (int)last.Number & 255 : 0;
+        // Of the instructions with a single register beside the number there are only the shifts. Everything else is still being typed.
+        if (all.Count < 2 && !Regex.IsMatch(name, "^ps(ll|rl|ra)(w|d|q|dq)$")) { Refuse(step.Verb, "it is not written with the operands that it takes"); return true; }
         X64Operand first = all.Count >= 3 ? all[1] : target, second = all[all.Count >= 3 ? 2 : all.Count - 1];
 
         if (Copy(name, all, target, second)) return true;

@@ -21,7 +21,7 @@
       ASM0295  AllowUnsafeBlocks is switched off
       ASM0296  the build step could not be started (from the task AsmInlineStep)
       ASM0297  LangVersion asks for a C# older than 12
-    All others come from the build step and are explained in the documentation's list of codes.
+    All others come from the build step, but for ASM0227, which the analyzer finds in the compiler. The documentation's list of codes explains them.
   -->
   <PropertyGroup>
     <!-- C# for .NET 8 and later. A library may have older target frameworks beside those: for them the package is not there. -->
@@ -54,6 +54,10 @@
     <!-- An editor loads a project with a design-time build that ends in CoreCompile, too, and takes its list of files from there. It must see the files
          as they were written. WPF compiles a project twice, the first time only to look at its types: that needs no machine code. -->
     <_AsmInlineBuilds Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true' and '$(_TargetAssemblyProjectName)' == ''">true</_AsmInlineBuilds>
+    <!-- "dotnet run file.cs" keeps the compiler's arguments of the last build, and after a change of the file it starts the compiler alone with them. They
+         name the copy that the build step has made of the file, so the program would stay as it was. This is the SDK's own switch against that. It costs
+         a run of MSBuild each time. -->
+    <FileBasedProgramCanSkipMSBuild Condition="'$(FileBasedProgram)' == 'true'">false</FileBasedProgramCanSkipMSBuild>
   </PropertyGroup>
 
   <UsingTask TaskName="AsmFoundation.Sdk.InlineAssembly.Tasks.AsmInlineStep" AssemblyFile="$(MSBuildThisFileDirectory)../tasks/netstandard2.0/AsmFoundation.Sdk.InlineAssembly.Tasks.dll" />
@@ -79,8 +83,13 @@
       <_AsmInlineSetting Include="tools $(_AsmInlineTools)" />
       <_AsmInlineSetting Include="inside $([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)../generated/AsmInside.cs'))" />
       <_AsmInlineSetting Include="language $(LangVersion)" />
+      <!-- For C# files that are not in UTF-8: the copies have to say what the compiler would have read. -->
+      <_AsmInlineSetting Include="codepage $(CodePage)" Condition="'$(CodePage)' != ''" />
       <_AsmInlineSetting Include="@(_AsmInlineDefine->'define %(Identity)')" />
       <_AsmInlineSetting Include="@(EditorConfigFiles->'config %(FullPath)')" />
+      <!-- A project that maps its paths wants the same program from every folder, so the copies do not say in which one they lie. But a log for other tools takes the
+           names from the copies as they are, and there only full ones are right. -->
+      <_AsmInlineSetting Include="movable true" Condition="('$(PathMap)' != '' or '$(DeterministicSourcePaths)' == 'true') and '$(ErrorLog)' == ''" />
       <!-- The compiler gets copies without any text in them, so the build step is the one who warns about texts, and it asks the same properties. -->
       <_AsmInlineSetting Include="strict $(TreatWarningsAsErrors)" />
       <_AsmInlineError Include="$(WarningsAsErrors)" />
@@ -113,13 +122,30 @@
     <ReadLinesFromFile File="$(_AsmInlineOut)removed.txt"><Output TaskParameter="Lines" ItemName="_AsmInlineRemoved" /></ReadLinesFromFile>
     <ReadLinesFromFile File="$(_AsmInlineOut)added.txt"><Output TaskParameter="Lines" ItemName="_AsmInlineAdded" /></ReadLinesFromFile>
     <ItemGroup>
+      <_AsmInlineWritten Include="@(Compile)" />
       <Compile Remove="@(_AsmInlineRemoved)" />
       <!-- What the build step has written comes first: C# runs what the files have to run at the start of the program in the files' order. -->
       <_AsmInlineOthers Include="@(Compile)" />
       <Compile Remove="@(Compile)" />
       <Compile Include="@(_AsmInlineAdded);@(_AsmInlineOthers)" />
-      <FileWrites Include="@(_AsmInlineAdded);$(_AsmInlineOut)settings.txt;$(_AsmInlineOut)removed.txt;$(_AsmInlineOut)added.txt" />
+      <!-- The copies lie in another folder than their files. This says to all other analyzers what the project says about each of those. -->
+      <EditorConfigFiles Include="$(_AsmInlineOut)copies/.editorconfig" Condition="Exists('$(_AsmInlineOut)copies/.editorconfig')" />
+      <!-- And this says to the package's own analyzer that a text which it still finds was missed (ASM0227): a source generator writes C# later than here. -->
+      <EditorConfigFiles Include="$(MSBuildThisFileDirectory)built.globalconfig" />
+      <FileWrites Include="@(_AsmInlineAdded);$(_AsmInlineOut)copies/.editorconfig;$(_AsmInlineOut)settings.txt;$(_AsmInlineOut)removed.txt;$(_AsmInlineOut)added.txt" />
       <FileWrites Include="$(_AsmInlineOut)*.asm;$(_AsmInlineOut)*.bin;$(_AsmInlineOut)*.s;$(_AsmInlineOut)*.o" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    AsmInlineBehind: puts the project's own list of files back once the compiler has had the copies. Others use it later: a package with sources (IncludeSource) holds what
+    somebody has written, and beside that what was generated, as always.
+  -->
+  <Target Name="AsmInlineBehind" AfterTargets="CoreCompile" Condition="'$(_AsmInlineBuilds)' == 'true'">
+    <ItemGroup>
+      <_AsmInlineGenerated Include="@(_AsmInlineAdded)" Condition="!$([System.String]::Copy('%(FullPath)').StartsWith('$([MSBuild]::NormalizeDirectory('$(_AsmInlineOut)copies'))'))" />
+      <Compile Remove="@(Compile)" />
+      <Compile Include="@(_AsmInlineGenerated);@(_AsmInlineWritten)" />
     </ItemGroup>
   </Target>
 

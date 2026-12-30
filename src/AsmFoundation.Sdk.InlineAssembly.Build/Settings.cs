@@ -7,7 +7,7 @@ namespace AsmFoundation.Sdk.InlineAssembly.Build;
 /// A file and not a command line, because a project may have more files than a command line has room for, and because MSBuild can
 /// compare a file with the one of the last build: when nothing in it has changed, the step need not run.
 /// <para>
-/// Each line is a word, a space, and a value: <c>out</c>, <c>tools</c>, <c>inside</c>, <c>language</c>, <c>strict</c> once, and <c>define</c>, <c>ref</c>, <c>config</c>,
+/// Each line is a word, a space, and a value: <c>out</c>, <c>tools</c>, <c>inside</c>, <c>language</c>, <c>codepage</c>, <c>strict</c>, <c>movable</c> once, and <c>define</c>, <c>ref</c>, <c>config</c>,
 /// <c>error</c>, <c>warning</c>, <c>quiet</c> and <c>file</c> as often as needed. Behind a file's path may come | and the name that the project gave it.
 /// </para>
 /// </remarks>
@@ -30,6 +30,10 @@ internal sealed class Settings
     public CSharpParseOptions Options { get; private set; } = CSharpParseOptions.Default;
     /// <summary>What the project wants to hear about which rule.</summary>
     public Severities Severities { get; private set; } = new(false, [], [], [], []);
+    /// <summary>Whether the project wants the same result in every folder. Then no copy may say in which one it was made.</summary>
+    public bool Movable { get; private set; }
+    /// <summary>Reads the project's C# files with the encoding that the compiler would find for them.</summary>
+    public SourceReader Reader { get; private set; } = new(null);
 
     /// <summary>Reads the file.</summary>
     /// <param name="path">Its path.</param><returns>The settings.</returns>
@@ -55,10 +59,12 @@ internal sealed class Settings
                 case "inside": settings.Inside = value; break;
                 // A version that is newer than this program is read as the newest one it knows.
                 case "language": language = LanguageVersionFacts.TryParse(value, out LanguageVersion version) ? version : LanguageVersion.Preview; break;
+                case "codepage": settings.Reader = new SourceReader(SourceReader.Named(value)); break;
                 case "define": if (value.Length > 0) symbols.Add(value); break;
                 case "ref": if (File.Exists(value)) settings.References.Add(value); break;
                 case "config": if (File.Exists(value)) configs.Add(value); break;
                 case "strict": strict = value.Equals("true", StringComparison.OrdinalIgnoreCase); break;
+                case "movable": settings.Movable = value.Equals("true", StringComparison.OrdinalIgnoreCase); break;
                 case "error": errors.AddRange(Codes(value)); break;
                 case "warning": warnings.AddRange(Codes(value)); break;
                 case "quiet": quiet.AddRange(Codes(value)); break;

@@ -16,6 +16,8 @@
     <IsTestProject>true</IsTestProject>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- As the build step does it: AsmInside.Patch goes over machine code that somebody hands it (GivenMachineCode). -->
+    <DefineConstants>$(DefineConstants);ASM_BUILD</DefineConstants>
     <RootNamespace>AsmSdk.InlineAssembly.Tests</RootNamespace>
   </PropertyGroup>
 
@@ -37,11 +39,21 @@
     <!-- The words as a project gets them, for the C# that the tests compile. -->
     <EmbeddedResource Include="../../src/AsmFoundation.Sdk.InlineAssembly/support/InlineAssembly.cs" LogicalName="InlineAssembly.cs" />
     <EmbeddedResource Include="WrittenDown.md" LogicalName="WrittenDown.md" />
+    <!-- C# files for the tests of the copies that the compiler gets: some that are not simple, and all of the tour. -->
+    <EmbeddedResource Include="Copies.md" LogicalName="Copies.md" />
+    <EmbeddedResource Include="../projects/InlineTour/*.cs" LogicalName="tour/%(Filename)%(Extension)" />
+    <!-- Methods as .NET's JIT writes them, before and after the package has put a text into them. -->
+    <EmbeddedResource Include="MachineCode.md" LogicalName="MachineCode.md" />
     <!-- Hundreds of texts that use every instruction which can be translated. -->
     <EmbeddedResource Include="../projects/InlineCorpus/Texts.cs" LogicalName="Texts.cs" />
+    <!-- The pages whose examples and tables GivenTheDocumentation compares with the package. -->
+    <EmbeddedResource Include="../../docs/guide/inline-assembly.md;../../docs/guide/inline-assembly-reference.md;../../docs/examples/carry.md;../../src/AsmFoundation.Sdk.InlineAssembly/README.md" LogicalName="docs/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The part behind .NET's JIT. No other assembly sees its types, so it is compiled here once more. -->
+    <Compile Include="../../src/AsmFoundation.Sdk.InlineAssembly/generated/AsmInside.cs" Link="Generated/AsmInside.cs" />
+    <Compile Include="../../src/AsmFoundation.Sdk.InlineAssembly.Build/AsmImage.cs" Link="Generated/AsmImage.cs" />
     <!-- [OpenBugs], shared by the test projects (one source, so the trait's name and value can never differ between them). -->
     <Compile Include="../Shared/OpenBugsAttribute.cs" Link="OpenBugsAttribute.cs" />
     <Using Include="AsmSdk.Testing" />

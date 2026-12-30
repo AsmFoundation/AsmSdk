@@ -17,6 +17,8 @@ internal sealed class Severities
     private readonly Dictionary<string, ReportDiagnostic> _single = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>What becomes of a warning that nobody has said anything about.</summary>
     private readonly ReportDiagnostic _others;
+    /// <summary>The project's .editorconfig files, put together.</summary>
+    private readonly AnalyzerConfigSet _configs;
 
     /// <summary>Puts the project's properties and files together.</summary>
     /// <param name="strict">TreatWarningsAsErrors.</param>
@@ -33,12 +35,47 @@ internal sealed class Severities
         foreach (string code in warnings) _single[code] = ReportDiagnostic.Default;
         foreach (string code in quiet) _single[code] = ReportDiagnostic.Suppress;
         Options = new CSharpCompilationOptions(OutputKind.ConsoleApplication, allowUnsafe: true, generalDiagnosticOption: _others, specificDiagnosticOptions: _single);
-        if (configs.Count > 0)
-            Options = Options.WithSyntaxTreeOptionsProvider(new FromConfigs(AnalyzerConfigSet.Create(configs.Select(c => AnalyzerConfig.Parse(SourceText.From(File.ReadAllText(c), Encoding.UTF8), c)).ToList(), out _)));
+        _configs = AnalyzerConfigSet.Create(configs.Select(c => AnalyzerConfig.Parse(SourceText.From(File.ReadAllText(c), Encoding.UTF8), c)).ToList(), out _);
+        if (configs.Count > 0) Options = Options.WithSyntaxTreeOptionsProvider(new FromConfigs(_configs));
     }
 
     /// <summary>How the project is compiled as far as it matters here. The checks ask it about their own rules.</summary>
     public CSharpCompilationOptions Options { get; }
+
+    /// <summary>Rules that a copy breaks although its file does not. The first one asks whether a namespace fits the folder. The others count lines, statements or branches in a
+    /// method, a type or a file, and would count what stands there for a text.</summary>
+    private static readonly string[] s_deaf = ["IDE0130", "CA1502", "CA1505", "CA1506", "MA0051", "S104", "S138", "S1541", "S3776"];
+
+    /// <summary>What one step of indentation is in a file.</summary>
+    /// <param name="path">The file.</param><returns>A tab or some spaces, as its .editorconfig says; four spaces without one.</returns>
+    public string Step(string path)
+    {
+        System.Collections.Immutable.ImmutableDictionary<string, string> options = _configs.GetOptionsForSourcePath(path).AnalyzerOptions;
+        return options.GetValueOrDefault("indent_style") == "tab" ? "\t" : new string(' ', int.TryParse(options.GetValueOrDefault("indent_size"), out int size) && size is > 0 and < 100 ? size : 4);
+    }
+
+    /// <summary>What the project's .editorconfig files say about one file, for its copy, which lies in another folder.</summary>
+    /// <remarks>Without this a copy would get what counts for the project's own folder: a rule that a subfolder switches off would come back in every file with assembly.</remarks>
+    /// <param name="path">The file.</param>
+    /// <returns>The lines of a section, in an order that is always the same.</returns>
+    public IEnumerable<string> Section(string path)
+    {
+        AnalyzerConfigOptionsResult said = _configs.GetOptionsForSourcePath(path), everywhere = _configs.GlobalConfigOptions;
+        // What global files say counts for the copy, too, and need not be said again.
+        return [.. said.AnalyzerOptions.Where(o => !everywhere.AnalyzerOptions.TryGetValue(o.Key, out string? value) || value != o.Value).Select(o => $"{o.Key} = {o.Value}")
+            .Concat(said.TreeOptions.Where(o => !s_deaf.Contains(o.Key, StringComparer.OrdinalIgnoreCase)).Select(o => $"dotnet_diagnostic.{o.Key}.severity = {Word(o.Value)}"))
+            .Concat(s_deaf.Select(rule => $"dotnet_diagnostic.{rule}.severity = none")).Order(StringComparer.Ordinal)];
+
+        static string Word(ReportDiagnostic severity) => severity switch
+        {
+            ReportDiagnostic.Error => "error",
+            ReportDiagnostic.Warn => "warning",
+            ReportDiagnostic.Info => "suggestion",
+            ReportDiagnostic.Hidden => "silent",
+            ReportDiagnostic.Suppress => "none",
+            _ => "default",
+        };
+    }
 
     /// <summary>What becomes of a warning that an assembler has given. The files of .editorconfig know nothing of those.</summary>
     /// <param name="code">The assembler's name for it.</param>

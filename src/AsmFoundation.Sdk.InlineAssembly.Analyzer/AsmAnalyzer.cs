@@ -27,6 +27,8 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
     public const string Near = "near";
     /// <summary>The property of a diagnostic that is there when a ret could end the method, so that the fix can offer one.</summary>
     public const string CanReturn = "ret";
+    /// <summary>The key of the configuration file that the package's targets add to a real build. There the compiler gets copies without any text, so one that is still there was missed.</summary>
+    public const string Built = "asm_inline_built";
 
     private static readonly DiagnosticDescriptor s_instruction = Rule("ASM0201", "Unknown instruction", "'{0}' is not an instruction of {1}{2}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_name = Rule("ASM0202", "Unknown name", "'{0}' is {1}{2}", DiagnosticSeverity.Error);
@@ -51,25 +53,39 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor s_arm64 = Rule("ASM0222", "No translation for ARM64", "This cannot be translated for ARM64: {0}. A text for ARM64 alone goes into asm.arm64 beside it; asm.x64 leaves ARM64 to C#.", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_part = Rule("ASM0223", "Some systems run only a part", "On {0} this text has nothing to run, but its neighbours have: asm.skipped is false there, and only a part of the work is done. Give it a text for {0}, too, or put C# between the two.", DiagnosticSeverity.Warning);
     private static readonly DiagnosticDescriptor s_below = Rule("ASM0224", "Below the stack pointer", "Windows may write below the stack pointer at any moment. Take the room first: sub rsp, 16, and add rsp, 16 at the end.", DiagnosticSeverity.Error);
+    private static readonly DiagnosticDescriptor s_late = Rule("ASM0227", "The build step comes too early for the text", "The build step for assembly runs before the compiler, and {0}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_type = Rule("ASM0290", "No register holds it", "Assembly gets numbers and pointers, and '{0}' is {1}{2}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_many = Rule("ASM0291", "Too many values", "No register is left {0}: {1}", DiagnosticSeverity.Error);
 
     private static readonly DiagnosticDescriptor s_broken = Rule("ASM0299", "A check has failed", "The check of this text has failed, which is a mistake of the package and not of the text: {0}", DiagnosticSeverity.Warning);
 
     /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(s_instruction, s_name, s_register, s_sizes, s_place, s_others, s_skipped, s_fixed, s_unset, s_result, s_return, s_doubt, s_index, s_moved, s_crooked, s_whose, s_cut, s_outside, s_managed, s_windows, s_arm64, s_part, s_below, s_type, s_many, s_broken);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(s_instruction, s_name, s_register, s_sizes, s_place, s_others, s_skipped, s_fixed, s_unset, s_result, s_return, s_doubt, s_index, s_moved, s_crooked, s_whose, s_cut, s_outside, s_managed, s_windows, s_arm64, s_part, s_below, s_late, s_type, s_many, s_broken);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException">Never from Roslyn; the check is what analyzers owe their callers.</exception>
     public override void Initialize(AnalysisContext context)
     {
         if (context is null) throw new ArgumentNullException(nameof(context));
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        // Generated C# is looked at only for texts that came too late.
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(c => Guarded(c, CheckValue), SyntaxKind.StringLiteralExpression, SyntaxKind.InterpolatedStringExpression);
-        context.RegisterSyntaxNodeAction(c => Guarded(c, CheckAssignment), SyntaxKind.SimpleAssignmentExpression);
-        context.RegisterSyntaxNodeAction(c => Guarded(c, CheckSkipped), SyntaxKind.SimpleMemberAccessExpression);
-        context.RegisterSyntaxNodeAction(c => Guarded(c, CheckName), SyntaxKind.IdentifierName);
+        context.RegisterCompilationStartAction(start =>
+        {
+            if (start.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(Built, out _))
+            {
+                // The build step has checked everything else already.
+                start.RegisterSyntaxNodeAction(c => Guarded(c, CheckLate), SyntaxKind.IdentifierName);
+                return;
+            }
+            Written(CheckValue, SyntaxKind.StringLiteralExpression, SyntaxKind.InterpolatedStringExpression);
+            Written(CheckAssignment, SyntaxKind.SimpleAssignmentExpression);
+            Written(CheckSkipped, SyntaxKind.SimpleMemberAccessExpression);
+            Written(CheckName, SyntaxKind.IdentifierName);
+
+            // For C# that somebody has written.
+            void Written(Action<SyntaxNodeAnalysisContext> check, params SyntaxKind[] kinds) => start.RegisterSyntaxNodeAction(c => { if (!c.IsGeneratedCode) Guarded(c, check); }, kinds);
+        });
     }
 
     /// <summary>Runs one check and says so at the place when the check itself fails.</summary>
@@ -213,15 +229,35 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
     /// <exception cref="OperationCanceledException">The editor no longer needs the answer.</exception>
     private static void CheckName(SyntaxNodeAnalysisContext context)
     {
-        if (context.Node is not IdentifierNameSyntax { Identifier.ValueText: "asm" } name || !AsmSpelling.Ours(context.SemanticModel.GetSymbolInfo(name, context.CancellationToken).Symbol)) return;
-        // The full name may stand in front of it, and one of the words for a single system behind it.
-        ExpressionSyntax word = name.Parent is MemberAccessExpressionSyntax whole && whole.Name == name ? whole : name;
-        if (word.Parent is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "skipped" or "running" }) return;
-        if (word.Parent is MemberAccessExpressionSyntax one && one.Expression == word) word = one;
-        if (word.Parent is AssignmentExpressionSyntax set && set.Left == word) return;
+        if (Word(context) is not { } word || word.Parent is AssignmentExpressionSyntax set && set.Left == word) return;
         string wrong = word.Parent is not ElementAccessExpressionSyntax access || access.Expression != word ? "Here nobody gives it a text."
             : access.ArgumentList.Arguments.Count == 1 && AsmText.IsText(access.ArgumentList.Arguments[0].Expression) ? "" : "The build step reads the source and does not know what a constant or a method holds.";
         if (wrong.Length > 0) context.ReportDiagnostic(Diagnostic.Create(s_place, (word.Parent is ElementAccessExpressionSyntax ? word.Parent : word).GetLocation(), wrong));
+    }
+
+    /// <summary>In a real build every text has become machine code before the compiler starts. One that it still sees would do nothing, or throw.</summary>
+    /// <param name="context">A name and where to report.</param>
+    /// <exception cref="OperationCanceledException">Nobody needs the answer any more.</exception>
+    private static void CheckLate(SyntaxNodeAnalysisContext context)
+    {
+        if (Word(context)?.Parent is not { } text || text is not (AssignmentExpressionSyntax or ElementAccessExpressionSyntax)) return;
+        ExpressionSyntax? value = text is AssignmentExpressionSyntax set ? set.Right : ((ElementAccessExpressionSyntax)text).ArgumentList.Arguments.FirstOrDefault()?.Expression;
+        // The step leaves a text alone when C# does not know the type of a value in it. If that is still so, it is a mistake in the C#, and the compiler names it.
+        if (value is not null && AsmText.Read(value, context.SemanticModel, context.CancellationToken) is { } read && read.Operands.Any(o => o.Size == 0)) return;
+        context.ReportDiagnostic(Diagnostic.Create(s_late, text.GetLocation(), context.IsGeneratedCode
+            ? "a source generator has written the C# around this text only now, as it does for .razor and .cshtml files. Put the method into a .cs file; for a component that is Name.razor.cs, the other half of its class."
+            : "a source generator has written the type of a value in this text only now. Declare the variable with a type of C# itself, such as int."));
+    }
+
+    /// <summary>The word that a text can be given to, when a name is a part of one.</summary>
+    /// <param name="context">Any name.</param>
+    /// <returns><c>asm</c>, or <c>asm.x64</c> and its kind, with the full name that may stand in front of it; null for all other names, and for the questions <c>asm.skipped</c> and <c>asm.running</c>.</returns>
+    /// <exception cref="OperationCanceledException">Nobody needs the answer any more.</exception>
+    private static ExpressionSyntax? Word(SyntaxNodeAnalysisContext context)
+    {
+        if (context.Node is not IdentifierNameSyntax { Identifier.ValueText: "asm" } name || !AsmSpelling.Ours(context.SemanticModel.GetSymbolInfo(name, context.CancellationToken).Symbol)) return null;
+        ExpressionSyntax word = name.Parent is MemberAccessExpressionSyntax whole && whole.Name == name ? whole : name;
+        return word.Parent is not MemberAccessExpressionSyntax one || one.Expression != word ? word : one.Name.Identifier.ValueText is "skipped" or "running" ? null : one;
     }
 
     /// <summary>Marks words that mean nothing, and words that mean two things.</summary>

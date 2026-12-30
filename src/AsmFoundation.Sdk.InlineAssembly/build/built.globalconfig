@@ -1,0 +1,4 @@
+# The targets of AsmFoundation.Sdk.InlineAssembly add this file to a real build, where the compiler gets copies of the C# files without any assembly in them.
+# So the package's analyzer knows there that a text it still sees was missed (ASM0227). The builds that an editor makes to learn about a project do not have it.
+is_global = true
+asm_inline_built = true
