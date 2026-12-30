@@ -55,7 +55,7 @@ public sealed class AsmVersion
     public static AsmVersion For(AsmText text, AsmSystem system)
     {
         if (system == text.System) return new AsmVersion(system, text, null);
-        (AsmText? other, AsmObstacle? refusal) = system == AsmSystem.Windows ? AsmWindows.Translate(text) : (text, null);
+        (AsmText? other, AsmObstacle? refusal) = system == AsmSystem.Windows ? AsmWindows.Translate(text) : AsmArm64.Translate(text);
         return new AsmVersion(system, other, refusal);
     }
 }

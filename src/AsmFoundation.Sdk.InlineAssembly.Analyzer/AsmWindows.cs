@@ -66,6 +66,7 @@ internal sealed class AsmWindows
     private void Look()
     {
         if (_text.Stack.Below is { } below) Refuse(below, "it uses memory below the stack pointer, where Windows may write at any moment. Take the room first: sub rsp, 16, and add rsp, 16 at the end");
+        if (_text.Stack.Deep is { } deep) Refuse(deep, AsmStack.TooDeep);
         foreach (AsmWord verb in _text.Words.Where(w => w.Kind == AsmKind.Instruction))
         {
             if (Regex.IsMatch(verb.Instruction, "^(syscall|sysenter|int)$")) Refuse(verb, $"{verb.Text} asks the system itself, and every system has its own numbers for that");

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace AsmFoundation.Sdk.InlineAssembly;
@@ -264,8 +265,8 @@ internal sealed class X64Line
     /// <returns>Its value: decimal, hexadecimal (0x1F, 1Fh, $1F), octal (0o17, 17q), binary (0b101, 101b), with _ anywhere, or up to eight characters in quotes. Null for everything else.</returns>
     internal static long? Value(string word)
     {
-        if (word.Length > 2 && word.Length <= 10 && word[0] is '\'' or '"' && word[word.Length - 1] == word[0])
-            return word.Substring(1, word.Length - 2).Reverse().Aggregate(0L, (sum, c) => sum << 8 | (byte)c);
+        if (word.Length > 2 && word[0] is '\'' or '"' && word[word.Length - 1] == word[0])
+            return Encoding.UTF8.GetBytes(word.Substring(1, word.Length - 2)) is { Length: <= 8 } letters ? letters.Select((letter, i) => (long)letter << 8 * i).Aggregate(0L, (sum, part) => sum | part) : null;
         string digits = word.Replace("_", "").ToLowerInvariant();
         foreach ((string form, int radix) in new[] { ("^0[xh]([0-9a-f]+)$", 16), ("^\\$([0-9][0-9a-f]*)$", 16), ("^([0-9][0-9a-f]*)[hx]$", 16), ("^0[by]([01]+)$", 2), ("^([01]+)[by]$", 2), ("^0[oq]([0-7]+)$", 8), ("^([0-7]+)[oq]$", 8), ("^(?:0[dt])?([0-9]+)[dt]?$", 10) })
         {

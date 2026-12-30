@@ -55,6 +55,12 @@ public readonly struct AsmShift(AsmWord word, int bytes, AsmShiftKind kind)
 /// </remarks>
 public sealed class AsmStack
 {
+    /// <summary>How far down a text may go at once on a system that it was not written for, in bytes.</summary>
+    /// <remarks>Windows gives a thread its stack page by page, and only to somebody who touches the next one. Whoever goes further down at once meets memory that is not there. Linux does not care, so a text for Linux does nothing about it.</remarks>
+    internal const int Page = 4096;
+    /// <summary>What the translators say about a text that goes further.</summary>
+    internal const string TooDeep = "it takes more than 4096 bytes of the stack at once, and there may be no memory yet so far down. C# has stackalloc for that";
+
     /// <summary>x64: the stack pointer moved by a number that stands in the text.</summary>
     private static readonly Regex s_x64Move = new(@"^(?<verb>sub|add)\s+rsp\s*,\s*(?<number>0x[0-9a-f]+|\d+)\s*$|^lea\s+rsp\s*,\s*\[\s*rsp\s*(?<sign>[+-])\s*(?<number>0x[0-9a-f]+|\d+)\s*\]\s*$", RegexOptions.IgnoreCase);
     /// <summary>ARM64: the same, and the two addresses that move the pointer along: [sp, #-16]! and [sp], #16.</summary>
@@ -115,6 +121,8 @@ public sealed class AsmStack
     /// an exception and .NET itself may write there between two instructions.
     /// </remarks>
     public AsmWord? Below { get; }
+    /// <summary>The first instruction behind which the stack is more than a <see cref="Page"/> lower than the text or the subroutine around it has found it; null when none is certain to do that.</summary>
+    internal AsmWord? Deep { get; private set; }
     /// <summary>Whether some ret of the text does not end the C# method, but a subroutine, or code whose address the text only takes.</summary>
     public bool Mixed { get; }
     /// <summary>Places where the stack is not where it was at the beginning. The C# function would go on with somebody else's variables, or return to nowhere.</summary>
@@ -188,7 +196,7 @@ public sealed class AsmStack
     /// <summary>Whether a call goes to the very next line: the old way to get the own address, and no subroutine at all.</summary>
     /// <param name="call">A call of a label.</param>
     /// <returns>True when nothing that runs stands between the call and the label.</returns>
-    private bool Falls(AsmWord call) => Targets(call.Line).Any(target => target > call.Line && Running(call.Line + 1) == Running(target));
+    internal bool Falls(AsmWord call) => Targets(call.Line).Any(target => target > call.Line && Running(call.Line + 1) == Running(target));
 
     /// <summary>The next line that does something.</summary><param name="line">Where to begin.</param><returns>That line or a later one; the number of lines when there is none.</returns>
     private int Running(int line)
@@ -269,6 +277,7 @@ public sealed class AsmStack
             }
             AsmWord verb = Verb(line);
             if (verb.Text is null || Unknown(verb) || _text.Definition(line)) continue;
+            if (After(line, verb, bytes) > Page) Deep ??= verb;
             if (bytes != 0 && (_text.Returns(verb) || _text.LeavesFor(verb))) _shifted.Add(new AsmShift(verb, bytes, subroutine ? AsmShiftKind.Subroutine : AsmShiftKind.Return));
             else if (!subroutine && After(line, verb, bytes) is int now and < 0) _shifted.Add(new AsmShift(verb, now, AsmShiftKind.Taken));
             // How a subroutine was reached decides what it finds, so only the text's own beginning is certain.
@@ -292,15 +301,21 @@ public sealed class AsmStack
     {
         // Inside brackets a label is the place of data: "jmp [.table + rax*8]" goes where the table says, and that is not known here.
         foreach (AsmWord word in _text.Line(line).Where(w => w.Kind == AsmKind.Label && w.Operand >= 0 && !w.Address))
-        {
-            bool numbered = char.IsDigit(word.Text[0]);
-            if (!_labels.TryGetValue(numbered ? word.Text.Substring(0, word.Text.Length - 1) : word.Text, out List<int>? places)) continue;
-            // 1b is the last 1 up to here, 1f the next one.
-            if (numbered) places = word.Text[word.Text.Length - 1] == 'b' ? [.. places.Where(p => p <= line).Skip(places.Count(p => p <= line) - 1)] : [.. places.Where(p => p > line).Take(1)];
-            // NASM's names with a dot belong to the last name without one.
-            else if (places.Count > 1) places = [.. places.Where(p => Parent(p) == Parent(line))];
-            if (places.Count == 1) yield return places[0];
-        }
+            if (Place(word.Text, line) is { } place) yield return place;
+    }
+
+    /// <summary>The line that a label stands for.</summary>
+    /// <param name="label">Its name, as the text uses it.</param><param name="line">The line that uses it: numbered labels and those with a dot mean the nearest one.</param>
+    /// <returns>The line, counted from 0; null when the label cannot be found for certain.</returns>
+    internal int? Place(string label, int line)
+    {
+        bool numbered = char.IsDigit(label[0]);
+        if (!_labels.TryGetValue(numbered ? label.Substring(0, label.Length - 1) : label, out List<int>? places)) return null;
+        // 1b is the last 1 up to here, 1f the next one.
+        if (numbered) places = label[label.Length - 1] == 'b' ? [.. places.Where(p => p <= line).Skip(places.Count(p => p <= line) - 1)] : [.. places.Where(p => p > line).Take(1)];
+        // NASM's names with a dot belong to the last name without one.
+        else if (places.Count > 1) places = [.. places.Where(p => Parent(p) == Parent(line))];
+        return places.Count == 1 ? places[0] : null;
 
         int Parent(int from) => _labels.Where(l => l.Key[0] != '.').SelectMany(l => l.Value).Where(p => p <= from).DefaultIfEmpty(-1).Max();
     }
@@ -310,7 +325,7 @@ public sealed class AsmStack
     /// <param name="verb">Its instruction.</param>
     /// <param name="depth">How many bytes lower the stack is in front of it; null when that is unknown.</param>
     /// <returns>The same for behind it; null when the instruction moves the stack by something that is not a number.</returns>
-    private int? After(int line, AsmWord verb, int? depth)
+    internal int? After(int line, AsmWord verb, int? depth)
     {
         if (Unknown(verb)) return null;
         string instruction = verb.Instruction;

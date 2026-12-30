@@ -16,6 +16,19 @@ public sealed class GivenATextForAnotherSystem
         Check(signature, text, AsmSystem.Windows, expected);
     }
 
+    /// <summary>The names of the cases for ARM64.</summary>
+    public static TheoryData<string> OnArm64 => [.. TranslationCases.Arm64.Select(c => c.Name)];
+
+    /// <summary>Each text gets the expected lines on ARM64, or is refused at the expected word with the expected reason.</summary>
+    /// <param name="name">The case.</param>
+    [Theory]
+    [MemberData(nameof(OnArm64))]
+    public void It_is_translated_for_ARM64(string name)
+    {
+        (_, string signature, string text, string expected) = TranslationCases.Arm64.Single(c => c.Name == name);
+        Check(signature, text, AsmSystem.Arm64, expected);
+    }
+
     /// <summary>Translates one text and compares its lines.</summary>
     /// <param name="signature">The method around it.</param><param name="text">Its lines, parted by semicolons.</param>
     /// <param name="system">The system.</param><param name="expected">The lines in the same form, or one of the two words of <see cref="TranslationCases"/>.</param>

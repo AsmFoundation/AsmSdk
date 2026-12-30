@@ -216,11 +216,12 @@ public sealed class AsmText
     /// <remarks>
     /// The text has no return address for that function. So the jump is made a call, and the text ends when the function
     /// returns, which is what such a jump means. A jump to an address in a register stays inside the text, as far as
-    /// anybody can tell: that is how a table of jumps works.
+    /// anybody can tell: that is how a table of jumps works, also when a C# value counts its entries.
     /// </remarks>
     /// <param name="verb">An instruction.</param>
-    /// <returns>True for "jmp f" and "br f" with a C# value f.</returns>
-    internal bool LeavesFor(AsmWord verb) => verb.Kind == AsmKind.Instruction && AsmEffects.Leaves(X64, verb.Instruction) && _words[verb.Line].Any(w => w.Kind == AsmKind.Operand && w.Operand == 0);
+    /// <returns>True for "jmp f", "jmp [table_of_functions + 8]" and "br f", where nothing but C# values and numbers says where it goes.</returns>
+    internal bool LeavesFor(AsmWord verb) => verb.Kind == AsmKind.Instruction && AsmEffects.Leaves(X64, verb.Instruction)
+        && _words[verb.Line].FindAll(w => w.Operand == 0 && w.Kind is AsmKind.Operand or AsmKind.Register or AsmKind.Label) is { Count: > 0 } goal && goal.TrueForAll(w => w.Kind == AsmKind.Operand);
 
     /// <summary>Whether an instruction ends a function: ret, and on ARM64 the jump to x30, which is the same thing in longer words.</summary>
     /// <param name="verb">An instruction.</param>
@@ -230,6 +231,10 @@ public sealed class AsmText
 
     /// <summary>Every instruction of the text's CPU, in lower case.</summary>
     public IReadOnlyCollection<string> Instructions => X64 ? s_x64 : s_arm64;
+
+    /// <summary>Whether a word means something to ARM64's assembler, so that no label can have it as its name.</summary>
+    /// <param name="word">The word.</param><returns>True for registers, instructions, conditions and shifts.</returns>
+    internal static bool Means(string word) => s_arm64Register.IsMatch(word) || s_arm64Condition.IsMatch(word) || s_arm64Word.IsMatch(word) || s_arm64.Contains(word.ToLowerInvariant());
 
     /// <summary>The names that the text makes up for the assembler: shorter words for registers and values, and macros.</summary>
     public IReadOnlyCollection<string> Defined => _defined;
