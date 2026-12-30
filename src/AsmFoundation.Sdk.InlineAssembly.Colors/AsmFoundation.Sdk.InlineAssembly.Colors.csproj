@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    AsmFoundation.Sdk.InlineAssembly.Colors: the colours inside the quotes, in Visual Studio and VS Code.
+
+    A DLL of its own, because it uses an interface that Roslyn keeps for Microsoft's own packages: when that changes, the editor skips this DLL,
+    and only the colours are gone.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>AsmFoundation.Sdk.InlineAssembly</RootNamespace>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- The stand-in's own source must not be compiled into this DLL. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Stub/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.8.0" PrivateAssets="all" />
+    <ProjectReference Include="../AsmFoundation.Sdk.InlineAssembly.Analyzer/AsmFoundation.Sdk.InlineAssembly.Analyzer.csproj" />
+    <ProjectReference Include="Stub/Stub.csproj" Private="false" />
+  </ItemGroup>
+</Project>

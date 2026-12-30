@@ -1,0 +1,171 @@
+using System.Text;
+using AsmFoundation.Generated;
+
+namespace AsmFoundation.Sdk.InlineAssembly.Build;
+
+/// <summary>Writes the C# that every project with texts gets once: the images, how they get into executable memory, and the methods that the copies of the user's files call.</summary>
+/// <remarks>All of it is internal to the project. A library has its own machine code in itself and needs nothing beside it.</remarks>
+internal static class ImageWriter
+{
+    /// <summary>Writes the file.</summary>
+    /// <param name="sites">The places, with their keys and their room.</param><param name="images">Their machine code.</param>
+    /// <returns>Its text.</returns>
+    /// <exception cref="AsmException">More values than registers.</exception>
+    public static string Write(IReadOnlyList<Site> sites, Images images)
+    {
+        var text = new StringBuilder(Frame
+            .Replace("/*FIELDS*/", string.Concat(sites.Select(s => $"\n        internal static readonly nint F{s.Index} = At({s.Index});")) + $"\n        /// <summary>A function that does nothing and answers 0, and its key.</summary>\n        internal static readonly nint Nothing = At({sites.Count});\n        internal const ulong Key = 0x{images.Key:X}UL;")
+            .Replace("/*COUNT*/", sites.Count.ToString())
+            .Replace("/*MAY*/", string.Concat(sites.Select(s => $"\n        internal static readonly bool I{s.Index} = May({s.Index});")))
+            .Replace("/*STAMP*/", string.Join(',', (byte[])[.. AsmInside.Magic, .. BitConverter.GetBytes(images.Key), .. BitConverter.GetBytes(sites.Count), .. new byte[AsmInside.StampLength - AsmInside.StampReady]]))
+            .Replace("/*WINDOWS*/", string.Join(',', images.Windows)).Replace("/*SYSV*/", string.Join(',', images.SystemV)).Replace("/*ARM64*/", string.Join(',', images.Arm64)));
+        text.Append("namespace AsmFoundation.Generated\n{\n");
+        // One type for each size: the C# function's stack grows by what the text needs and by nothing else.
+        foreach (int longs in sites.Where(s => !s.Held).Select(s => s.Rooms.Longs).Where(n => n > 0).Distinct().Order())
+            text.Append($"    /// <summary>Where a text leaves changed variables for C#, and what it needs to find back when it is called.</summary>\n    internal struct AsmFrame{longs} {{ public long {string.Join(", ", Enumerable.Range(0, longs).Select(i => $"S{i}"))}; }}\n");
+        foreach (int longs in sites.Where(s => s.Held).Select(s => s.Rooms.Longs).Where(n => n > 0).Distinct().Order())
+            text.Append($"    /// <summary>The same for async methods and iterators. C# may make fields of their variables, but never of one of a ref struct, so its address stays right.</summary>\n    internal unsafe ref struct AsmHeld{longs}\n    {{\n        public long {string.Join(", ", Enumerable.Range(0, longs).Select(i => $"S{i}"))};\n"
+                + "        /// <summary>The address, which C# itself takes of no variable in there.</summary>\n        public long* At { [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] get => (long*)global::System.Runtime.CompilerServices.Unsafe.AsPointer(ref S0); }\n    }\n");
+        text.Append("    /// <summary>The methods that stand for the texts in C#.</summary>\n    internal static unsafe class AsmBlocks\n    {\n");
+        foreach (Site site in sites.Where(s => !s.Text.Block)) text.Append(Blocks.Method(site));
+        foreach (Site site in sites) text.Append(Blocks.Place(site));
+        text.Append(Helpers).Append("    }\n}\n");
+        return text.ToString();
+    }
+
+    /// <summary>What the copies call beside the texts themselves.</summary>
+    private const string Helpers = """
+                /// <summary>Lets the garbage collector stop this thread, if it is waiting to. A call of unmanaged code always looks, and nothing in C# does only that.</summary>
+                /// <remarks>Inlined by force: the JIT then leaves only the look and an empty call. Where it puts its stub in between, as inside some kinds of try, the look is there all the same.</remarks>
+                [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+                internal static void Poll() => ((delegate* unmanaged[SuppressGCTransition]<void>)AsmImage.Nothing)();
+
+                /// <summary>The same look behind a text in an expression, where no statement can stand.</summary>
+                /// <param name="result">What the text has answered.</param><returns>The same.</returns>
+                [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+                internal static long Look(long result) { if (*AsmImage.Trap != 0) Poll(); return result; }
+                /// <summary>The same for a double.</summary><param name="result">What the text has answered.</param><returns>The same.</returns>
+                [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+                internal static double Look(double result) { if (*AsmImage.Trap != 0) Poll(); return result; }
+                /// <summary>The same for a float.</summary><param name="result">What the text has answered.</param><returns>The same.</returns>
+                [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+                internal static float Look(float result) { if (*AsmImage.Trap != 0) Poll(); return result; }
+
+                /// <summary>Does nothing with memory that nobody wants, so that C# does not call it unused.</summary>
+                /// <param name="room">The address of nothing.</param>
+                [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+                internal static void Keep(byte* room) { }
+
+                /// <summary>Stops a program that would go on without the work of a text, on a CPU that no text is made for.</summary>
+                /// <param name="where">The text's file and line.</param>
+                /// <exception cref="global::System.PlatformNotSupportedException">Always.</exception>
+                internal static void Nowhere(string where) => throw new global::System.PlatformNotSupportedException(
+                    $"The assembly in {where} cannot run in this process ({(global::System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier)}): there is x64 and ARM64 machine code, and the system has to allow it. Write the same work in C# behind the text: if (asm.skipped) ...");
+
+        """;
+
+    /// <summary>The part that does not depend on the project, but for its marks.</summary>
+    private const string Frame = """
+        // <auto-generated/> by AsmFoundation.Sdk.InlineAssembly: this project's assembly as machine code.
+        #nullable enable
+        #pragma warning disable
+        namespace AsmFoundation
+        {
+            internal static partial class AsmRunning
+            {
+                /// <summary>The answer in a build with machine code.</summary>
+                /// <param name="text">Receives it.</param>
+                static partial void Tell(ref string text) => text = global::AsmFoundation.Generated.AsmImage.Description;
+            }
+        }
+        namespace AsmFoundation.Generated
+        {
+            using System.Runtime.InteropServices;
+
+            /// <summary>Maps the image that fits this process and knows where each text is in it.</summary>
+            internal static unsafe class AsmImage
+            {
+                /// <summary>Where the image is; 0 in a process that has none or may have none.</summary>
+                private static readonly nint s_image = Map(Pick());/*FIELDS*/
+                /// <summary>Whether the texts stand in the middle of .NET's own machine code. Otherwise they are called.</summary>
+                internal static readonly bool Inside = AsmInside.Begin((byte*)s_image, /*COUNT*/);/*MAY*/
+                /// <summary>A number that is not 0 while the runtime wants this thread to stop.</summary>
+                internal static readonly int* Trap = AsmInside.Trap();
+                /// <summary>Always 0, but the JIT does not know that.</summary>
+                internal static int None;
+                /// <summary>What the build step looks for in a program of NativeAOT, and where it notes that the texts are in their places.</summary>
+                internal static global::System.ReadOnlySpan<byte> Stamp => [/*STAMP*/];
+                /// <summary>The answer to asm.running.</summary>
+                internal static string Description => s_image == 0 ? "C#, because there is no machine code for this process" : Inside ? "machine code inside C#'s own" : "machine code, called";
+
+                /// <summary>Runs before any other code of this assembly: the JIT has to be asked before it compiles the first C# with a text in it.</summary>
+                /// <remarks>Without a JIT (NativeAOT) nothing is in a hurry, and a program that wants no new machine code can still say so before the first text runs.</remarks>
+                [global::System.Runtime.CompilerServices.ModuleInitializer]
+                internal static void First()
+                {
+                    if (global::System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled) global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(AsmImage).TypeHandle);
+                }
+
+                /// <summary>The image for x64 on Windows; empty when no text is for it.</summary>
+                private static global::System.ReadOnlySpan<byte> X64Windows => [/*WINDOWS*/];
+                /// <summary>The image for x64 on Linux and macOS; empty when no text is for them.</summary>
+                private static global::System.ReadOnlySpan<byte> X64Unix => [/*SYSV*/];
+                /// <summary>The image for ARM64; empty when no text is for it.</summary>
+                private static global::System.ReadOnlySpan<byte> Arm64 => [/*ARM64*/];
+
+                /// <summary>The image for this process: its own CPU counts, which under emulation is not the computer's.</summary>
+                /// <returns>The image; empty on every CPU that no text is made for.</returns>
+                private static global::System.ReadOnlySpan<byte> Pick() => RuntimeInformation.ProcessArchitecture switch
+                {
+                    Architecture.X64 => global::System.OperatingSystem.IsWindows() ? X64Windows : X64Unix,
+                    Architecture.Arm64 => Arm64,
+                    _ => default,
+                };
+
+                /// <summary>Whether a text stands inside on this system.</summary>
+                /// <param name="index">Its place in the table.</param><returns>False where it is called, and where there is none.</returns>
+                private static bool May(int index) => Inside && (((AsmPiece*)s_image)[index].Traits & AsmTraits.Inside) != 0;
+
+                /// <summary>The address of a text as a function.</summary>
+                /// <param name="index">Its place in the table.</param><returns>The address; 0 where this system has no such text.</returns>
+                private static nint At(int index)
+                {
+                    int offset = s_image == 0 ? 0 : ((AsmPiece*)s_image)[index].Function;
+                    return offset == 0 ? 0 : s_image + offset;
+                }
+
+                /// <summary>Puts the image into memory of its own that can be run: writable first, executable after, never both.</summary>
+                /// <param name="code">The image.</param><returns>Its address, or 0 when there is none, or when the operating system refuses.</returns>
+                private static nint Map(global::System.ReadOnlySpan<byte> code)
+                {
+                    if (code.IsEmpty) return 0;
+                    nuint size = (nuint)code.Length;
+                    bool windows = global::System.OperatingSystem.IsWindows(), mac = global::System.OperatingSystem.IsMacOS();
+                    nint pages = windows ? VirtualAlloc(0, size, 0x3000, 0x04) : mmap(0, size, 3, mac ? 0x1002 : 0x22, -1, 0);
+                    if (pages is 0 or -1) return 0;
+                    code.CopyTo(new global::System.Span<byte>((void*)pages, code.Length));
+                    uint old;
+                    if (windows ? VirtualProtect(pages, size, 0x20, &old) == 0 : mprotect(pages, size, 5) != 0) return 0;
+                    // An ARM64 CPU may still have the page's old contents among its instructions. Linux takes care of that itself, Windows and macOS want to be told.
+                    if (windows) FlushInstructionCache(-1, pages, size);
+                    else if (mac) sys_icache_invalidate(pages, size);
+                    return pages;
+                }
+
+                /// <summary>Windows: takes memory.</summary><param name="address">0: anywhere.</param><param name="size">Its size.</param><param name="type">0x3000: at once.</param><param name="protect">4: for reading and writing.</param><returns>The address, or 0.</returns>
+                [DllImport("kernel32", ExactSpelling = true)] private static extern nint VirtualAlloc(nint address, nuint size, uint type, uint protect);
+                /// <summary>Windows: says what may be done with memory.</summary><param name="address">Where.</param><param name="size">How much.</param><param name="protect">0x20: reading and running.</param><param name="old">Receives what was allowed before.</param><returns>0 when it is refused.</returns>
+                [DllImport("kernel32", ExactSpelling = true)] private static extern int VirtualProtect(nint address, nuint size, uint protect, uint* old);
+                /// <summary>Windows: makes the CPU forget old instructions.</summary><param name="process">-1: this one.</param><param name="address">Where.</param><param name="size">How much.</param><returns>0 when it has failed.</returns>
+                [DllImport("kernel32", ExactSpelling = true)] private static extern int FlushInstructionCache(nint process, nint address, nuint size);
+                /// <summary>Unix: takes memory.</summary><param name="address">0: anywhere.</param><param name="size">Its size.</param><param name="protect">3: for reading and writing.</param><param name="flags">Private and without a file.</param><param name="file">-1: none.</param><param name="offset">0.</param><returns>The address, or -1.</returns>
+                [DllImport("libc", ExactSpelling = true)] private static extern nint mmap(nint address, nuint size, int protect, int flags, int file, nint offset);
+                /// <summary>Unix: says what may be done with memory.</summary><param name="address">Where.</param><param name="size">How much.</param><param name="protect">5: reading and running.</param><returns>0 when it is granted.</returns>
+                [DllImport("libc", ExactSpelling = true)] private static extern int mprotect(nint address, nuint size, int protect);
+                /// <summary>macOS: makes the CPU forget old instructions.</summary><param name="address">Where.</param><param name="size">How much.</param>
+                [DllImport("libc", ExactSpelling = true)] private static extern void sys_icache_invalidate(nint address, nuint size);
+            }
+        }
+
+        """;
+}

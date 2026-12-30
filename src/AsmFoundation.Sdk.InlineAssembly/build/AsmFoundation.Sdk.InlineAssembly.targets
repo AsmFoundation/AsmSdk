@@ -1,0 +1,124 @@
+<Project>
+  <!--
+    AsmFoundation.Sdk.InlineAssembly: assembly inside C#.
+
+    What happens to a project that references the package:
+      1. The words (asm, asm.x64, asm.skipped ...) are compiled into it, from support/InlineAssembly.cs. To C# they are ordinary properties, so
+         every editor and every design-time build is content with them.
+      2. In a real build AsmInlineMake runs in front of the compiler. It reads the C# files, makes machine code of the texts in them with the
+         NASM and the llvm-mc in this package, and writes copies of those files with the machine code's calls in place of the texts.
+      3. AsmInline gives the compiler the copies instead of the files. Their #line directives name the files, so errors, breakpoints and stack
+         traces do, too.
+      4. In a program of NativeAOT AsmInlineNative puts the machine code into its places when the program is linked.
+
+    Properties:
+      AsmInlineToolsPath    A folder with nasm and llvm-mc to use instead of the package's own: for build machines that it has none for, such as
+                            Alpine Linux and Macs with an Intel processor.
+
+    Errors of this file:
+      ASM0293  no assemblers for this build machine
+      ASM0294  the .NET SDK is older than 10, or has no compiler library where it should be
+      ASM0295  AllowUnsafeBlocks is switched off
+      ASM0296  the build step could not be started (from the task AsmInlineStep)
+    All others come from the build step and are explained in the documentation's list of codes.
+  -->
+  <PropertyGroup>
+    <!-- C# for .NET 8 and later. A library may have older target frameworks beside those: for them the package is not there. -->
+    <_AsmInlineApplies Condition="'$(Language)' == 'C#' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '8.0'))">true</_AsmInlineApplies>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_AsmInlineApplies)' == 'true'">
+    <!-- The words are compiled into the project itself: a library that uses them has nothing extra to ship. -->
+    <Compile Include="$(MSBuildThisFileDirectory)../support/InlineAssembly.cs" Visible="false" />
+    <Using Include="AsmFoundation.InlineAssembly" Static="true" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(_AsmInlineApplies)' == 'true'">
+    <!-- Which of the package's assemblers run here. The SDKs of some Linux distributions name the distribution, so only the CPU is taken from that. -->
+    <_AsmInlineCpu Condition="$(NETCoreSdkRuntimeIdentifier.EndsWith('-x64'))">x64</_AsmInlineCpu>
+    <_AsmInlineCpu Condition="$(NETCoreSdkRuntimeIdentifier.EndsWith('-arm64'))">arm64</_AsmInlineCpu>
+    <_AsmInlineMachine>none</_AsmInlineMachine>
+    <_AsmInlineMachine Condition="$([MSBuild]::IsOSPlatform('Windows'))">win-$(_AsmInlineCpu)</_AsmInlineMachine>
+    <_AsmInlineMachine Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-$(_AsmInlineCpu)</_AsmInlineMachine>
+    <_AsmInlineMachine Condition="$([MSBuild]::IsOSPlatform('Linux')) and !$(NETCoreSdkRuntimeIdentifier.Contains('musl')) and !$(NETCoreSdkRuntimeIdentifier.StartsWith('alpine'))">linux-$(_AsmInlineCpu)</_AsmInlineMachine>
+    <_AsmInlineTools>$(AsmInlineToolsPath)</_AsmInlineTools>
+    <_AsmInlineTools Condition="'$(_AsmInlineTools)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../tools/$(_AsmInlineMachine)'))</_AsmInlineTools>
+    <!-- The build step runs on the .NET that builds the project, with the compiler library of the same SDK: it knows exactly the C# that the compiler
+         behind it knows. MSBuild in Visual Studio has a compiler of its own, for .NET Framework, so the place is named and not asked for. -->
+    <_AsmInlineDotnet>$(DOTNET_HOST_PATH)</_AsmInlineDotnet>
+    <_AsmInlineDotnet Condition="'$(_AsmInlineDotnet)' == ''">$([MSBuild]::NormalizePath('$(NetCoreRoot)', 'dotnet'))</_AsmInlineDotnet>
+    <_AsmInlineDotnet Condition="$([MSBuild]::IsOSPlatform('Windows')) and !$(_AsmInlineDotnet.EndsWith('.exe'))">$(_AsmInlineDotnet).exe</_AsmInlineDotnet>
+    <_AsmInlineCompiler>$([MSBuild]::NormalizePath('$(NetCoreRoot)/sdk/$(NETCoreSdkVersion)/Roslyn/bincore'))</_AsmInlineCompiler>
+    <_AsmInlineStep>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)../tools/net10.0/AsmFoundation.Sdk.InlineAssembly.Build.dll'))</_AsmInlineStep>
+    <!-- An editor loads a project with a design-time build that ends in CoreCompile, too, and takes its list of files from there. It must see the files
+         as they were written. WPF compiles a project twice, the first time only to look at its types: that needs no machine code. -->
+    <_AsmInlineBuilds Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true' and '$(_TargetAssemblyProjectName)' == ''">true</_AsmInlineBuilds>
+  </PropertyGroup>
+
+  <UsingTask TaskName="AsmFoundation.Sdk.InlineAssembly.Tasks.AsmInlineStep" AssemblyFile="$(MSBuildThisFileDirectory)../tasks/netstandard2.0/AsmFoundation.Sdk.InlineAssembly.Tasks.dll" />
+
+  <!--
+    AsmInlineSettings: writes down everything that the build step's result depends on, and says early what is missing.
+    The file changes only when something in it does, so its date tells AsmInlineMake whether there is anything to do.
+  -->
+  <Target Name="AsmInlineSettings" DependsOnTargets="PrepareForBuild;ResolveAssemblyReferences" Condition="'$(_AsmInlineBuilds)' == 'true'">
+    <Error Condition="$([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '10.0'))" Code="ASM0294" Text="Assembly in C# needs the .NET SDK 10 or later to build, and this is $(NETCoreSdkVersion). The project itself may stay with an older target framework." />
+    <Error Condition="!Exists('$(_AsmInlineCompiler)/Microsoft.CodeAnalysis.CSharp.dll')" Code="ASM0294" Text="The .NET SDK $(NETCoreSdkVersion) has no compiler library in $(_AsmInlineCompiler), where every SDK so far has had it. Please report this." />
+    <Error Condition="'$(AllowUnsafeBlocks)' != 'true'" Code="ASM0295" Text="Assembly in C# needs AllowUnsafeBlocks, and this project switches it off. Your own code need not be unsafe; the C# that the package writes for the assembly is." />
+    <Error Condition="!Exists('$(_AsmInlineTools)')" Code="ASM0293" Text="AsmFoundation.Sdk.InlineAssembly has no assemblers for this build machine ($(NETCoreSdkRuntimeIdentifier)). It has them for Windows and Linux with x64 and ARM64 and for macOS with ARM64. Install NASM and LLVM, and set AsmInlineToolsPath to a folder with nasm and llvm-mc." />
+    <PropertyGroup>
+      <!-- Combine, because the obj folder may be anywhere: UseArtifactsOutput and programs of a single file give a full path. -->
+      <_AsmInlineOut>$([MSBuild]::NormalizeDirectory($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'asm'))))</_AsmInlineOut>
+    </PropertyGroup>
+    <ItemGroup>
+      <_AsmInlineDefine Include="$(DefineConstants)" />
+      <_AsmInlineSetting Include="out $(_AsmInlineOut)" />
+      <_AsmInlineSetting Include="tools $(_AsmInlineTools)" />
+      <_AsmInlineSetting Include="inside $([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)../generated/AsmInside.cs'))" />
+      <_AsmInlineSetting Include="language $(LangVersion)" />
+      <_AsmInlineSetting Include="@(_AsmInlineDefine->'define %(Identity)')" />
+      <_AsmInlineSetting Include="@(EditorConfigFiles->'config %(FullPath)')" />
+      <_AsmInlineSetting Include="@(ReferencePathWithRefAssemblies->'ref %(FullPath)')" />
+      <!-- Each file's full path to read it, and the name that the project gave it: MSBuild takes a file out by that name only. -->
+      <_AsmInlineSetting Include="@(Compile->'file %(FullPath)|%(Identity)')" />
+    </ItemGroup>
+    <MakeDir Directories="$(_AsmInlineOut)" />
+    <WriteLinesToFile File="$(_AsmInlineOut)settings.txt" Lines="@(_AsmInlineSetting)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <!--
+    AsmInlineMake: the build step itself. It does not run when nothing has changed that it depends on.
+  -->
+  <Target Name="AsmInlineMake" DependsOnTargets="AsmInlineSettings" Condition="'$(_AsmInlineBuilds)' == 'true'"
+          Inputs="$(_AsmInlineOut)settings.txt;@(Compile);@(EditorConfigFiles);@(ReferencePathWithRefAssemblies);$(_AsmInlineStep)"
+          Outputs="$(_AsmInlineOut)removed.txt;$(_AsmInlineOut)added.txt">
+    <AsmInlineStep Dotnet="$(_AsmInlineDotnet)" Step="$(_AsmInlineStep)" Compiler="$(_AsmInlineCompiler)" Settings="$(_AsmInlineOut)settings.txt" />
+    <!-- The lists are written even when they are the same as before. Without that the step would run again every time once a file is newer. -->
+    <Touch Files="$(_AsmInlineOut)removed.txt;$(_AsmInlineOut)added.txt" />
+  </Target>
+
+  <!--
+    AsmInline: gives the compiler the copies instead of the files, whether or not they have just been made.
+  -->
+  <Target Name="AsmInline" BeforeTargets="CoreCompile" DependsOnTargets="AsmInlineMake" Condition="'$(_AsmInlineBuilds)' == 'true'">
+    <ReadLinesFromFile File="$(_AsmInlineOut)removed.txt"><Output TaskParameter="Lines" ItemName="_AsmInlineRemoved" /></ReadLinesFromFile>
+    <ReadLinesFromFile File="$(_AsmInlineOut)added.txt"><Output TaskParameter="Lines" ItemName="_AsmInlineAdded" /></ReadLinesFromFile>
+    <ItemGroup>
+      <Compile Remove="@(_AsmInlineRemoved)" />
+      <!-- What the build step has written comes first: C# runs what the files have to run at the start of the program in the files' order. -->
+      <_AsmInlineOthers Include="@(Compile)" />
+      <Compile Remove="@(Compile)" />
+      <Compile Include="@(_AsmInlineAdded);@(_AsmInlineOthers)" />
+      <FileWrites Include="@(_AsmInlineAdded);$(_AsmInlineOut)settings.txt;$(_AsmInlineOut)removed.txt;$(_AsmInlineOut)added.txt" />
+      <FileWrites Include="$(_AsmInlineOut)*.asm;$(_AsmInlineOut)*.bin;$(_AsmInlineOut)*.s;$(_AsmInlineOut)*.o" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    AsmInlineNative: NativeAOT. The program is finished, and its machine code has the places where the texts belong. Not on a Mac, where a
+    program is signed when it is linked and must not be changed any more: there the texts are called.
+  -->
+  <Target Name="AsmInlineNative" AfterTargets="LinkNative" Condition="'$(_AsmInlineApplies)' == 'true' and '$(NativeLib)' != 'Static' and !$([MSBuild]::IsOSPlatform('OSX')) and Exists('$(NativeBinary)')">
+    <AsmInlineStep Dotnet="$(_AsmInlineDotnet)" Step="$(_AsmInlineStep)" Program="$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(NativeBinary)'))" />
+  </Target>
+</Project>

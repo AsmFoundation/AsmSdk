@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A stand-in for the DLL of the same name that Visual Studio and VS Code bring along. Its real types are internal, so C# cannot compile against it;
+    this one has the four that are needed, public and empty. It is never shipped: in the editor the name finds the real one. The key is Microsoft's
+    public one, taken from that DLL, because the name of a signed DLL includes its key.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Microsoft.CodeAnalysis.ExternalAccess.AspNetCore</AssemblyName>
+    <!-- Older than every editor in use: a newer real one answers for an older name, never the other way round. -->
+    <AssemblyVersion>4.8.0.0</AssemblyVersion>
+    <PublicSign>true</PublicSign>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)microsoft.publickey</AssemblyOriginatorKeyFile>
+    <SignAssembly>true</SignAssembly>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>AsmFoundation.Sdk.InlineAssembly</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.8.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

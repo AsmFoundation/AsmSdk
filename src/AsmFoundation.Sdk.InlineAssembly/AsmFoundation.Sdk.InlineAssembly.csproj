@@ -1,0 +1,95 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Packs AsmFoundation.Sdk.InlineAssembly: assembly inside C#, for an ordinary project (dotnet add package, or #:package in a program of one file).
+
+    Nothing is compiled here. The package is:
+      build/              the MSBuild side, imported by NuGet
+      support/            the words (asm, asm.x64 ...), compiled into every project that references the package
+      generated/          the source that puts machine code into C#'s own at run time, compiled into projects that have some
+      analyzers/          the live checks, and the colours, the completion list and the light bulb for the editors that know how to load them
+      tools/net10.0/      the build step
+      tasks/              the MSBuild task that starts it
+      tools/<machine>/    NASM and llvm-mc for each machine that can build, from artifacts/toolchain (toolchain/fetch.cs stages them)
+
+    The assemblers are inside, and not a PackageReference to AsmFoundation.Toolchain.<machine>: restore would have to know the machine before it has
+    read this package, which only an MSBuild SDK can arrange, and a package should be one line in a project. Only the two programs that are needed
+    come along, about a third of what the toolchain packages hold.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <PackageId>AsmFoundation.Sdk.InlineAssembly</PackageId>
+    <Title>Assembly inside C#</Title>
+    <Description>Write assembly between lines of C#: asm = "crc32 crc, b"; uses C#'s variables by name, and stands in the middle of the machine code that .NET makes of the C# around it, with no call. One text runs on x64 and ARM64, on Windows, Linux and macOS, in debug and release builds, with the JIT and with NativeAOT. Mistakes are marked while you type, and the assemblers are in the package.</Description>
+    <PackageTags>assembly;asm;inline;inline-assembly;nasm;simd;x86-64;x64;arm64;aarch64;performance;intrinsics;csharp;analyzer</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <!-- Three licenses apply: NASM's, LLVM's and this repository's own. -->
+    <PackageLicenseExpression>BSD-2-Clause AND Apache-2.0 WITH LLVM-exception AND Apache-2.0</PackageLicenseExpression>
+    <!-- A build tool: what it makes is inside the assembly, and nobody who uses that needs the package. -->
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- NU5128: no lib folder, on purpose. NU5100: the build step's DLLs are in tools, on purpose. CS2008: nothing to compile. -->
+    <NoWarn>$(NoWarn);NU5128;NU5100;CS2008</NoWarn>
+    <_AsmStagedTools>$(MSBuildThisFileDirectory)../../artifacts/toolchain/</_AsmStagedTools>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="build/*.props;build/*.targets" Pack="true" PackagePath="build/" />
+    <None Include="support/*.cs" Pack="true" PackagePath="support/" />
+    <None Include="generated/*.cs" Pack="true" PackagePath="generated/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+    <None Include="../icon.png" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <!-- Built first through these references, which add no assembly reference, and packed by the target below. -->
+  <ItemGroup>
+    <ProjectReference Include="../AsmFoundation.Sdk.InlineAssembly.Analyzer/AsmFoundation.Sdk.InlineAssembly.Analyzer.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../AsmFoundation.Sdk.InlineAssembly.Editing/AsmFoundation.Sdk.InlineAssembly.Editing.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../AsmFoundation.Sdk.InlineAssembly.Colors/AsmFoundation.Sdk.InlineAssembly.Colors.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../AsmFoundation.Sdk.InlineAssembly.Build/AsmFoundation.Sdk.InlineAssembly.Build.csproj" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AsmFoundation.Sdk.InlineAssembly.Tasks/AsmFoundation.Sdk.InlineAssembly.Tasks.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <!-- The machines that can build, and what the two assemblers are called there. -->
+  <ItemGroup>
+    <_AsmMachine Include="win-x64;win-arm64" Nasm="nasm.exe" LlvmMc="llvm-mc.exe" />
+    <_AsmMachine Include="linux-x64;linux-arm64;osx-arm64" Nasm="nasm" LlvmMc="llvm-mc" />
+  </ItemGroup>
+
+  <!--
+    _PackInlineAssembly: adds what the other projects have built, and the assemblers of every machine that is staged.
+
+    Properties:
+      AsmAllMachines   true makes a missing machine an error. The release sets it; a build on one machine has only its own.
+    Error SDK0002: a machine's assemblers are missing.
+  -->
+  <Target Name="_PackInlineAssembly" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+    <MSBuild Projects="../AsmFoundation.Sdk.InlineAssembly.Analyzer/AsmFoundation.Sdk.InlineAssembly.Analyzer.csproj;../AsmFoundation.Sdk.InlineAssembly.Editing/AsmFoundation.Sdk.InlineAssembly.Editing.csproj;../AsmFoundation.Sdk.InlineAssembly.Colors/AsmFoundation.Sdk.InlineAssembly.Colors.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AsmEditorAssembly" />
+    </MSBuild>
+    <MSBuild Projects="../AsmFoundation.Sdk.InlineAssembly.Build/AsmFoundation.Sdk.InlineAssembly.Build.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AsmBuildStep" />
+    </MSBuild>
+    <MSBuild Projects="../AsmFoundation.Sdk.InlineAssembly.Tasks/AsmFoundation.Sdk.InlineAssembly.Tasks.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AsmTask" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_AsmTask)" Pack="true" PackagePath="tasks/netstandard2.0/" />
+      <None Include="@(_AsmEditorAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+      <!-- The build step reads C# with the analyzer's own reader, from a copy beside it. The compiler library is the SDK's. -->
+      <None Include="@(_AsmBuildStep);@(_AsmBuildStep->'%(RootDir)%(Directory)%(Filename).runtimeconfig.json');@(_AsmBuildStep->'%(RootDir)%(Directory)AsmFoundation.Sdk.InlineAssembly.Analyzer.dll')" Pack="true" PackagePath="tools/net10.0/" />
+      <_AsmStaged Include="@(_AsmMachine)" Condition="Exists('$(_AsmStagedTools)%(Identity)/tools/%(Nasm)') and Exists('$(_AsmStagedTools)%(Identity)/tools/%(LlvmMc)')" />
+      <_AsmMissing Include="@(_AsmMachine)" Exclude="@(_AsmStaged)" />
+      <None Include="$(_AsmStagedTools)%(_AsmStaged.Identity)/tools/%(_AsmStaged.Nasm);$(_AsmStagedTools)%(_AsmStaged.Identity)/tools/%(_AsmStaged.LlvmMc);$(_AsmStagedTools)%(_AsmStaged.Identity)/tools/LICENSE.nasm.txt;$(_AsmStagedTools)%(_AsmStaged.Identity)/tools/LICENSE.llvm.txt" Pack="true" PackagePath="tools/%(_AsmStaged.Identity)/" />
+    </ItemGroup>
+    <Error Condition="'@(_AsmStaged)' == '' or ('$(AsmAllMachines)' == 'true' and '@(_AsmMissing)' != '')" Code="SDK0002" Text="No assemblers for @(_AsmMissing, ', ') in $(_AsmStagedTools). On each of these machines run: dotnet run toolchain/fetch.cs" />
+  </Target>
+</Project>

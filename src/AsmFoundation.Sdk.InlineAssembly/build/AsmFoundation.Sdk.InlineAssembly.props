@@ -1,0 +1,10 @@
+<Project>
+  <!--
+    AsmFoundation.Sdk.InlineAssembly: assembly inside C#. NuGet imports this file in front of the project's own properties, so whatever the
+    project says about them wins. Everything else is in the .targets file beside it, which needs to know the project's language and framework.
+  -->
+  <PropertyGroup>
+    <!-- The generated C# calls machine code by its address. Nobody's own code has to be unsafe for that. -->
+    <AllowUnsafeBlocks Condition="'$(AllowUnsafeBlocks)' == ''">true</AllowUnsafeBlocks>
+  </PropertyGroup>
+</Project>

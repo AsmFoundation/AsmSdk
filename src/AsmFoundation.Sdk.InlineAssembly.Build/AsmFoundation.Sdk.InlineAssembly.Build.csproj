@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    AsmFoundation.Sdk.InlineAssembly.Build: the package's build step. It makes machine code of the assembly inside a project's C# and writes the
+    copies of the C# files that the compiler gets instead.
+
+    A program of its own and not an MSBuild task: it needs Roslyn, and a task would have to share the one that MSBuild or Visual Studio has loaded
+    already, whichever version that is. This one loads the compiler library of the .NET SDK that builds the project.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- It runs beside the SDK that builds the project, and a machine with .NET 11 alone has no runtime 10. -->
+    <RollForward>Major</RollForward>
+    <!-- It runs for a second: whatever the JIT learns about it comes too late. -->
+    <TieredPGO>false</TieredPGO>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The search for places, compiled here too: AsmInside.Patch goes over finished programs. -->
+    <DefineConstants>$(DefineConstants);ASM_BUILD</DefineConstants>
+    <RootNamespace>AsmFoundation.Sdk.InlineAssembly.Build</RootNamespace>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The version of .NET SDK 10.0.100, the oldest one that this has to run beside. It is not shipped: see Program.cs. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" ExcludeAssets="runtime" />
+    <ProjectReference Include="../AsmFoundation.Sdk.InlineAssembly.Analyzer/AsmFoundation.Sdk.InlineAssembly.Analyzer.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../AsmFoundation.Sdk.InlineAssembly/generated/AsmInside.cs" Link="Generated/AsmInside.cs" />
+  </ItemGroup>
+</Project>

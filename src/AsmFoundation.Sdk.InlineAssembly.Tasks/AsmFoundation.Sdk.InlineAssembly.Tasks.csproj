@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    AsmFoundation.Sdk.InlineAssembly.Tasks: the one MSBuild task of the package, which starts the build step.
+
+    netstandard2.0, as in AsmFoundation.Sdk.Tasks: one assembly for the .NET SDK's MSBuild and for Visual Studio's, which runs on .NET Framework.
+    MSBuild's own assemblies are there when it runs, and are referenced for compiling only.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>AsmFoundation.Sdk.InlineAssembly.Tasks</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.7.2" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

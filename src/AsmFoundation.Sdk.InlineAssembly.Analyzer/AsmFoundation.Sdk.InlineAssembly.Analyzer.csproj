@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    AsmFoundation.Sdk.InlineAssembly.Analyzer: reads the assembly inside C# and checks it while it is typed.
+
+    The reader in it (AsmText and what it leans on) is shared by all other parts of the package: the colours, the
+    completion list and the light bulb in the editor, and the build step, which makes machine code of what is read here.
+    That is why an editor can never see something else in a text than the build does.
+
+    netstandard2.0, because Visual Studio loads analyzers into .NET Framework, and Microsoft.CodeAnalysis.CSharp 4.8.0,
+    as in AsmFoundation.Sdk.Bindings: the oldest compiler that has to load it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>AsmFoundation.Sdk.InlineAssembly</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The names of all instructions, as the bundled assemblers list them (tests/AsmSdk.InlineAssembly.Tests compares them). -->
+    <EmbeddedResource Include="x64.txt;arm64.txt" LogicalName="%(Filename)" />
+    <!-- Roslyn's release tracking of diagnostic IDs: a change of an ID or a severity shows in review. -->
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md;AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>
