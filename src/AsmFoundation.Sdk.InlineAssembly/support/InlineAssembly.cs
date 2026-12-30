@@ -49,7 +49,7 @@ namespace AsmFoundation
         /// </remarks>
         /// <value>The assembly, written out: a constant or a method is not enough, because the build reads the source.</value>
         [StringSyntax("Route")]
-        public static AsmTexts asm { get => AsmTexts.All; set { } }
+        public static AsmTexts asm { get => AsmTexts.All; set => AsmRunning.Lost(); }
     }
 
     /// <summary>The words behind <c>asm</c>: a text for one CPU or one system, a text as a value, and the questions about what runs.</summary>
@@ -67,25 +67,25 @@ namespace AsmFoundation
         /// <remarks>On Windows the same text runs, or a translation of it: called functions get their values where Windows has them, and rsi and rdi, which C# keeps there, become other registers.</remarks>
         /// <value>The assembly, written out.</value>
         [StringSyntax("Route")]
-        public AsmText x64 { get => AsmText.One; set { } }
+        public AsmText x64 { get => AsmText.One; set => AsmRunning.Lost(); }
 
         /// <summary>x64 on Windows only: <c>asm.win_x64 = "...";</c>, as it stands.</summary>
         /// <remarks>Free are rax, rcx, rdx, r8 to r11 and xmm0 to xmm5. A called function gets its values in rcx, rdx, r8 and r9, or in xmm0 to xmm3.</remarks>
         /// <value>The assembly, written out.</value>
         [StringSyntax("Route")]
-        public AsmText win_x64 { get => AsmText.One; set { } }
+        public AsmText win_x64 { get => AsmText.One; set => AsmRunning.Lost(); }
 
         /// <summary>x64 on Linux and macOS only: <c>asm.unix_x64 = "...";</c>, as it stands.</summary>
         /// <remarks>Free are rax, rcx, rdx, rsi, rdi, r8 to r11 and xmm0 to xmm15. A called function gets its values in rdi, rsi, rdx, rcx, r8 and r9, or in xmm0 to xmm7.</remarks>
         /// <value>The assembly, written out.</value>
         [StringSyntax("Route")]
-        public AsmText unix_x64 { get => AsmText.One; set { } }
+        public AsmText unix_x64 { get => AsmText.One; set => AsmRunning.Lost(); }
 
         /// <summary>ARM64 only: <c>asm.arm64 = "...";</c>, in the GNU syntax and as it stands, under every operating system.</summary>
         /// <remarks>Free are x0 to x17, v0 to v7 and v16 to v31. A called function gets its values in x0 to x7, or in v0 to v7.</remarks>
         /// <value>The assembly, written out.</value>
         [StringSyntax("Route")]
-        public AsmText arm64 { get => AsmText.One; set { } }
+        public AsmText arm64 { get => AsmText.One; set => AsmRunning.Lost(); }
 
         /// <summary>True when none of the texts right above could run in this process, so that C# has to do their work.</summary>
         /// <remarks>
@@ -233,10 +233,16 @@ namespace AsmFoundation
         public override string ToString() => _bits.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>The build step's answer to <c>asm.running</c>. Its other half is there only in a build.</summary>
+    /// <summary>The build step's answer to <c>asm.running</c>, and what happens without a build step. Its other half is there only in a build.</summary>
     [global::Microsoft.CodeAnalysis.Embedded]
     internal static partial class AsmRunning
     {
+        /// <summary>Stops a program that has come to a text itself, as C# sees it. A build leaves none: it has put machine code in the place of each.</summary>
+        /// <remarks>Whoever changes C# in a running program (hot reload) compiles without the build step. Going on as if the text had done its work would be the worst that could happen.</remarks>
+        /// <exception cref="global::System.InvalidOperationException">Always.</exception>
+        [DoesNotReturn]
+        internal static void Lost() => throw new global::System.InvalidOperationException("This C# has assembly in it and was compiled without the build step of AsmFoundation.Sdk.InlineAssembly, as hot reload does it. Build the program again and restart it.");
+
         /// <summary>Tells what runs. Without the build step the call disappears.</summary>
         /// <param name="text">Receives the description when there is machine code.</param>
         static partial void Tell(ref string text);

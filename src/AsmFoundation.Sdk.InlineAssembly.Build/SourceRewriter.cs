@@ -19,8 +19,8 @@ namespace AsmFoundation.Sdk.InlineAssembly.Build;
 /// </remarks>
 /// <param name="references">The project's reference assemblies: the types of variables come from them.</param>
 /// <param name="options">How the project's C# is read: its version and its symbols for #if.</param>
-/// <param name="severities">What the project wants to hear about which rule, from its .editorconfig files; null without any.</param>
-internal sealed class SourceRewriter(IReadOnlyList<string> references, CSharpParseOptions options, SyntaxTreeOptionsProvider? severities)
+/// <param name="severities">What the project wants to hear about which rule.</param>
+internal sealed class SourceRewriter(IReadOnlyList<string> references, CSharpParseOptions options, Severities severities)
 {
     /// <summary>A quick look whether a file can have anything to do with assembly: nearly none does, and then nothing of the project is read.</summary>
     private static readonly Regex s_maybe = new(@"\basm\b", RegexOptions.CultureInvariant);
@@ -52,8 +52,7 @@ internal sealed class SourceRewriter(IReadOnlyList<string> references, CSharpPar
 
         var texts = written.ToDictionary(p => p.Key, p => suspects.Contains(p.Key) ? Braces.Take(p.Value, p.Key, options) : p.Value);
         Dictionary<string, SyntaxTree> trees = texts.AsParallel().ToDictionary(p => p.Key, p => CSharpSyntaxTree.ParseText(Microsoft.CodeAnalysis.Text.SourceText.From(p.Value, Encoding.UTF8), options, p.Key));
-        var compilation = CSharpCompilation.Create("texts", paths.Select(p => trees[p]), references.Select(r => MetadataReference.CreateFromFile(r)),
-            new CSharpCompilationOptions(OutputKind.ConsoleApplication, allowUnsafe: true).WithSyntaxTreeOptionsProvider(severities));
+        var compilation = CSharpCompilation.Create("texts", paths.Select(p => trees[p]), references.Select(r => MetadataReference.CreateFromFile(r)), severities.Options);
         Check(compilation, [.. suspects.Select(s => trees[s])]);
 
         foreach (string path in paths.Where(suspects.Contains))

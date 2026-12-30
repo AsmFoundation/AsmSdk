@@ -1,8 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Text;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Text;
 
 namespace AsmFoundation.Sdk.InlineAssembly.Build;
 
@@ -11,8 +7,8 @@ namespace AsmFoundation.Sdk.InlineAssembly.Build;
 /// A file and not a command line, because a project may have more files than a command line has room for, and because MSBuild can
 /// compare a file with the one of the last build: when nothing in it has changed, the step need not run.
 /// <para>
-/// Each line is a word, a space, and a value: <c>out</c>, <c>tools</c>, <c>inside</c>, <c>language</c> once, and <c>define</c>, <c>ref</c>, <c>config</c>
-/// and <c>file</c> as often as needed. Behind a file's path may come | and the name that the project gave it.
+/// Each line is a word, a space, and a value: <c>out</c>, <c>tools</c>, <c>inside</c>, <c>language</c>, <c>strict</c> once, and <c>define</c>, <c>ref</c>, <c>config</c>,
+/// <c>error</c>, <c>warning</c>, <c>quiet</c> and <c>file</c> as often as needed. Behind a file's path may come | and the name that the project gave it.
 /// </para>
 /// </remarks>
 internal sealed class Settings
@@ -32,8 +28,8 @@ internal sealed class Settings
     public List<string> Files { get; } = [];
     /// <summary>How the project's C# is read.</summary>
     public CSharpParseOptions Options { get; private set; } = CSharpParseOptions.Default;
-    /// <summary>What the project's .editorconfig files say about the severity of each rule; null without any.</summary>
-    public SyntaxTreeOptionsProvider? Severities { get; private set; }
+    /// <summary>What the project wants to hear about which rule.</summary>
+    public Severities Severities { get; private set; } = new(false, [], [], [], []);
 
     /// <summary>Reads the file.</summary>
     /// <param name="path">Its path.</param><returns>The settings.</returns>
@@ -43,7 +39,8 @@ internal sealed class Settings
     {
         var settings = new Settings();
         var symbols = new List<string>();
-        var configs = new List<string>();
+        List<string> configs = [], errors = [], warnings = [], quiet = [];
+        bool strict = false;
         LanguageVersion language = LanguageVersion.Default;
         // Two spellings of one file are one file wherever the system takes them for one.
         var known = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
@@ -61,6 +58,10 @@ internal sealed class Settings
                 case "define": if (value.Length > 0) symbols.Add(value); break;
                 case "ref": if (File.Exists(value)) settings.References.Add(value); break;
                 case "config": if (File.Exists(value)) configs.Add(value); break;
+                case "strict": strict = value.Equals("true", StringComparison.OrdinalIgnoreCase); break;
+                case "error": errors.AddRange(Codes(value)); break;
+                case "warning": warnings.AddRange(Codes(value)); break;
+                case "quiet": quiet.AddRange(Codes(value)); break;
                 case "file":
                     string[] parts = value.Split('|');
                     // A project with its package folder inside finds the package's sources twice: once by the package's own word, once by **/*.cs.
@@ -73,36 +74,15 @@ internal sealed class Settings
             }
         }
         settings.Options = new CSharpParseOptions(language, preprocessorSymbols: symbols);
-        if (configs.Count > 0) settings.Severities = new FromConfigs(AnalyzerConfigSet.Create(configs.ConvertAll(c => AnalyzerConfig.Parse(SourceText.From(File.ReadAllText(c), Encoding.UTF8), c)), out _));
+        settings.Severities = new Severities(strict, errors, warnings, quiet, configs);
         return settings;
+
+        // MSBuild parts the lists of codes at semicolons, but C# projects may use commas and spaces, too.
+        static string[] Codes(string value) => value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
     }
 
     /// <summary>The name by which MSBuild knows a file: an item is taken out by the name that it was put in with.</summary>
     /// <param name="path">A file's full path.</param>
     /// <returns>The project's own name for it; without one it is relative to the project, where this runs.</returns>
     public string Name(string path) => _names.TryGetValue(path, out string? name) ? name : Path.GetRelativePath(Environment.CurrentDirectory, path);
-
-    /// <summary>Asks a project's .editorconfig files how much a rule matters, as the compiler does.</summary>
-    /// <param name="configs">The files.</param>
-    private sealed class FromConfigs(AnalyzerConfigSet configs) : SyntaxTreeOptionsProvider
-    {
-        /// <summary>Whether a file counts as generated, so that nobody wants advice about it.</summary>
-        /// <param name="tree">The file.</param><param name="cancellationToken">Not needed: nothing here takes long.</param>
-        /// <returns>What the configuration says, if it says anything.</returns>
-        public override GeneratedKind IsGenerated(SyntaxTree tree, CancellationToken cancellationToken) =>
-            configs.GetOptionsForSourcePath(tree.FilePath).AnalyzerOptions.TryGetValue("generated_code", out string? value) && bool.TryParse(value, out bool generated)
-                ? generated ? GeneratedKind.MarkedGenerated : GeneratedKind.NotGenerated : GeneratedKind.Unknown;
-
-        /// <summary>The severity of a rule in one file.</summary>
-        /// <param name="tree">The file.</param><param name="diagnosticId">The rule.</param><param name="cancellationToken">Not needed.</param><param name="severity">Receives the severity.</param>
-        /// <returns>False when no file says anything about it.</returns>
-        public override bool TryGetDiagnosticValue(SyntaxTree tree, string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic severity) =>
-            configs.GetOptionsForSourcePath(tree.FilePath).TreeOptions.TryGetValue(diagnosticId, out severity);
-
-        /// <summary>The severity of a rule in the whole project.</summary>
-        /// <param name="diagnosticId">The rule.</param><param name="cancellationToken">Not needed.</param><param name="severity">Receives the severity.</param>
-        /// <returns>False when no global file says anything about it.</returns>
-        public override bool TryGetGlobalDiagnosticValue(string diagnosticId, CancellationToken cancellationToken, [NotNullWhen(true)] out ReportDiagnostic severity) =>
-            configs.GlobalConfigOptions.TreeOptions.TryGetValue(diagnosticId, out severity);
-    }
 }

@@ -295,13 +295,13 @@ internal sealed partial class AsmArm64
         if (start.Text is null) return;
         Name();
         _origin = start;
-        if (_frame > 0) Emit($"sub sp, sp, #{_frame}");
+        if (_frame > 0) Beside($"sub sp, sp, #{_frame}");
         bool data = false;
         for (_line = 0; _line < _text.Lines && _refusal is null; _line++)
         {
             AsmWord label = _text.Line(_line).FirstOrDefault(w => w.Kind == AsmKind.Label && w.Operand < 0);
             AsmWord directive = _text.Line(_line).FirstOrDefault(w => w.Kind == AsmKind.Directive);
-            if (_flow.Runs(_line) && data) { Emit(".balign 4"); data = false; }
+            if (_flow.Runs(_line) && data) { Beside(".balign 4"); data = false; }
             if (label.Text is not null)
             {
                 _origin = label;
@@ -317,18 +317,18 @@ internal sealed partial class AsmArm64
         if (_flow.Runs(_text.Lines))
         {
             _origin = _text.Words.Last(w => w.Kind == AsmKind.Instruction);
-            if (data) Emit(".balign 4");
+            if (data) Beside(".balign 4");
             Leave();
         }
-        else if (data) Emit(".balign 4");
+        else if (data) Beside(".balign 4");
     }
 
     /// <summary>Gives back the stack and puts an integer result where C# looks for it.</summary>
     private void Leave()
     {
-        if (Result() == false && _registers.TryGetValue("rax", out string? rax) && rax != "0") Emit($"mov x0, x{rax}");
-        if (Result() == true && _registers.TryGetValue("xmm0", out string? first) && first != "v0") Emit($"mov v0.16b, {first}.16b");
-        if (_frame > 0) Emit($"add sp, sp, #{_frame}");
+        if (Result() == false && _registers.TryGetValue("rax", out string? rax) && rax != "0") Beside($"mov x0, x{rax}");
+        if (Result() == true && _registers.TryGetValue("xmm0", out string? first) && first != "v0") Beside($"mov v0.16b, {first}.16b");
+        if (_frame > 0) Beside($"add sp, sp, #{_frame}");
     }
 
     /// <summary>Gives the labels names that GNU's assembler takes: there a name with a dot in front may be one of its own words.</summary>
@@ -404,6 +404,9 @@ internal sealed partial class AsmArm64
 
     /// <summary>Adds one instruction.</summary><param name="line">It, with C# values as marks.</param>
     private void Emit(string line) => _lines.Add(AsmWriter.New(_origin, "    " + line));
+
+    /// <summary>Adds one that the text needs as a whole.</summary><param name="line">It. No remark of the text is about it.</param>
+    private void Beside(string line) => _lines.Add(AsmWriter.New(_origin, "    " + line, added: true));
 
     /// <summary>A register that nobody else has while this instruction is translated.</summary>
     /// <returns>x16, x17, and then whatever the text leaves free. C#'s values stay out of all that a translation names.</returns>

@@ -5,7 +5,11 @@
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- net8.0 is older than what the package knows how to put a text into, so there the texts are called. Texts in async methods and iterators need C# 13. -->
+    <TourFramework Condition="'$(TourFramework)' == ''">net10.0</TourFramework>
+    <TargetFramework>$(TourFramework)</TargetFramework>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

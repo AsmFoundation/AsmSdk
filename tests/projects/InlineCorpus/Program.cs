@@ -5,6 +5,8 @@ using System.Runtime.InteropServices;
 //   InlineCorpus            all of them; the end-to-end suite compares the lines with results.txt
 //   InlineCorpus 17         text 17 alone, state by state, with all registers: for a look at one that differs
 int only = args is [var number] ? int.Parse(number) : -1;
+// Where the texts are only called, .NET makes no exception of a division that the CPU stops, and the process ends.
+bool inside = asm.running.Contains("inside");
 unsafe
 {
     // The texts want their memory at a multiple of 16, and find out nothing about where it is.
@@ -14,19 +16,29 @@ unsafe
     {
         if (only >= 0 && i != only) continue;
         Case one = Texts.All[i];
+        if (one.Stops && !inside)
+        {
+            Console.WriteLine($"{i} stops");
+            continue;
+        }
         ulong sum = State.Seed;
+        bool stopped = false;
         for (int k = 0; k < State.PerText; k++)
         {
             State.Fill(memory, i, k, one.Reals);
             string end = "";
             try { one.Text(memory); }
             // On x64 the CPU stops the division, on ARM64 the translation asks first. In C# both are the same.
-            catch (ArithmeticException stopped) { end = stopped.GetType().Name; }
+            catch (ArithmeticException e)
+            {
+                end = e.GetType().Name;
+                stopped = true;
+            }
             if (one.Reals) State.Settle(bytes);
             sum = State.Sum(bytes, end, sum);
             if (only >= 0) Console.WriteLine($"state {k} {end}\n{State.Describe(bytes)}");
         }
-        Console.WriteLine($"{i} {sum:X16}");
+        Console.WriteLine($"{i} {sum:X16}{(stopped ? " stops" : "")}{(stopped == one.Stops ? "" : ", and Texts.All says something else")}");
     }
     NativeMemory.AlignedFree(memory);
 }

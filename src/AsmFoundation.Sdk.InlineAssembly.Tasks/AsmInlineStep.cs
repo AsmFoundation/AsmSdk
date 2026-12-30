@@ -32,8 +32,8 @@ public sealed class AsmInlineStep : ToolTask
     /// <summary>The program's name, for MSBuild's messages.</summary>
     protected override string ToolName => Path.GetFileName(Dotnet);
 
-    /// <summary>What it says is a message for whoever asks for details, unless it is worded as an error or a warning.</summary>
-    protected override MessageImportance StandardOutputLoggingImportance => MessageImportance.Low;
+    /// <summary>What it says is a message for whoever asks with -v:normal, unless it is worded as an error or a warning.</summary>
+    protected override MessageImportance StandardOutputLoggingImportance => MessageImportance.Normal;
 
     /// <summary>The same for what .NET itself says when the program cannot start; <see cref="HandleTaskExecutionErrors"/> tells where to look.</summary>
     protected override MessageImportance StandardErrorLoggingImportance => MessageImportance.Normal;

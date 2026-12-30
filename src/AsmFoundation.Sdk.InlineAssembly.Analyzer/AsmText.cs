@@ -288,6 +288,10 @@ public sealed class AsmText
     /// <summary>The words that are a C# variable here and a register's name as well. The variable wins; the reader may think otherwise.</summary>
     public IEnumerable<AsmWord> Doubtful => ByName ? Words.Where(w => w.Kind == AsmKind.Operand && (X64 ? s_x64Register : s_arm64Register).IsMatch(w.Text)) : [];
 
+    /// <summary>Whether somebody could take a register of a translation for a C# variable, or the other way round: x1 is a register for the translator, and a good name in C#.</summary>
+    /// <remarks>If such a translation stood in the file by its names alone, the variable would win, and the text would do something else.</remarks>
+    internal bool Mistakable => !ByName && (Words.Any(w => w.Kind is AsmKind.Register or AsmKind.Word && Find(w.Text) is not null) || Operands.Any(o => (X64 ? s_x64Register : s_arm64Register).IsMatch(o.Name)));
+
     /// <summary>Whether the text may change its copy of a C# value.</summary>
     /// <param name="operand">One of the operands.</param>
     /// <returns>True when an instruction writes the register that holds it.</returns>
@@ -426,6 +430,15 @@ public sealed class AsmText
         return Regex.Match(register, @"^e?(ax|bx|cx|dx|si|di|bp|sp)l?$") is { Success: true } old ? "r" + old.Groups[1].Value : register;
     }
 
+    /// <summary>How many bytes of an integer register a name stands for.</summary>
+    /// <param name="register">Any register of the text's CPU.</param>
+    /// <returns>1, 2, 4 or 8; 0 for vectors and everything else.</returns>
+    internal int Bytes(string register)
+    {
+        Match name = Regex.Match(register, X64 ? @"^(?:(?<b>[abcd][lh]|(?:si|di|bp|sp)l|r\d+b)|(?<w>[abcd]x|si|di|bp|sp|r\d+w)|(?<d>e(?:[abcd]x|si|di|bp|sp)|r\d+d)|(?<q>r(?:[abcd]x|si|di|bp|sp)|r\d+))$" : @"^(?:(?<d>w(?:\d+|sp|zr))|(?<q>x(?:\d+|zr)|sp|lr|fp))$", RegexOptions.IgnoreCase);
+        return name.Groups["b"].Success ? 1 : name.Groups["w"].Success ? 2 : name.Groups["d"].Success ? 4 : name.Groups["q"].Success ? 8 : 0;
+    }
+
     /// <summary>How many bytes of a value's register a word stands for.</summary>
     /// <param name="word">A C# value in the text.</param>
     /// <param name="operand">The value.</param>
@@ -459,14 +472,13 @@ public sealed class AsmText
     /// <param name="suffix">Makes the labels the text's own, so that another text can use the same names. NASM does that itself for names with a dot.</param>
     /// <param name="end">The label behind the text, where every ret goes that ends the C# method: the stack is C#'s own and holds no return address.</param>
     /// <param name="stopped">Gives the instructions for an exception, by the numbers of <see cref="Stops"/>. Needed only for a text that <see cref="CanStop"/>.</param>
-    /// <returns>Each line with its number in the C# file; several with the same number where one instruction became more.</returns>
+    /// <returns>Each line with the place in the C# file that it belongs to; several with the same place where one instruction became more.</returns>
     /// <exception cref="InvalidOperationException">The text can stop, and nobody has said how.</exception>
-    public IEnumerable<(int Line, string Text)> Render(AsmPlan plan, string suffix, string end, Func<int, IReadOnlyList<string>>? stopped = null)
+    public IEnumerable<(TextSpan Place, string Line)> Render(AsmPlan plan, string suffix, string end, Func<int, IReadOnlyList<string>>? stopped = null)
     {
         string jump = $"{(X64 ? "jmp" : "b")} {end}";
         for (int number = 0; number < _lines.Count; number++)
         {
-            int start = _lines[number].Start;
             var text = new StringBuilder(_lines[number].Text);
             bool last = Stack.Ends(number) && _words[number].Any(Returns), leaves = _words[number].Any(LeavesFor);
             int why = _words[number].Select(Stops).DefaultIfEmpty(0).Max();
@@ -492,7 +504,9 @@ public sealed class AsmText
                 };
                 if (other is not null) text.Remove(word.At, Length(word)).Insert(word.At, other);
             }
-            int place = Value.SyntaxTree.GetMappedLineSpan(new TextSpan(start, 0)).StartLinePosition.Line + 1;
+            // What a message shall mark: the instruction with its operands, without the label in front of it and the comment behind it.
+            AsmWord[] marked = [.. _words[number].Where(w => w.Kind != AsmKind.Comment).SkipWhile(w => w.Operand < 0 && w.Kind is AsmKind.Label or AsmKind.Punctuation)];
+            TextSpan place = marked.Length == 0 ? _lines[number].Place(0, 0) : TextSpan.FromBounds(marked[0].Span.Start, marked[marked.Length - 1].Span.End);
             yield return (place, text.Replace(Hole, " ").ToString());
             if (leaves) yield return (place, jump);
             foreach (string more in stop.Skip(1)) yield return (place, more);
@@ -794,7 +808,7 @@ public sealed class AsmText
     /// <summary>Where a sign stands in a line for the first time outside of quotes.</summary>
     /// <param name="line">The line.</param><param name="from">Where to begin, outside of quotes.</param><param name="sign">One character or two.</param>
     /// <returns>The place, or -1.</returns>
-    private static int Find(string line, int from, string sign)
+    public static int Find(string line, int from, string sign)
     {
         char quote = '\0';
         for (int i = from; i < line.Length; i++)

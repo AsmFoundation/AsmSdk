@@ -13,7 +13,9 @@ namespace AsmFoundation.Sdk.InlineAssembly;
 /// <param name="origin">The instruction that a translated line was made from; null for a line of the file.</param>
 /// <param name="holes">The C# expressions of the holes, by the place of their masks in the line.</param>
 /// <param name="places">The place of each character in the file, and behind them the place of the line's end; null where the file has the same characters, one for one.</param>
-public readonly struct AsmLine(string text, int start, TextSpan? origin, IReadOnlyDictionary<int, string> holes, IReadOnlyList<int>? places = null)
+/// <param name="from">For a translated line the number of the line that it was made from.</param>
+/// <param name="added">Whether a translated line belongs to the text as a whole and not to the instruction that it stands beside.</param>
+public readonly struct AsmLine(string text, int start, TextSpan? origin, IReadOnlyDictionary<int, string> holes, IReadOnlyList<int>? places = null, int from = 0, bool added = false)
 {
     /// <summary>Stands for a whole hole, because a hole's C# may contain anything, and nothing of it is assembly.</summary>
     public const char Hole = '\u0001';
@@ -26,6 +28,10 @@ public readonly struct AsmLine(string text, int start, TextSpan? origin, IReadOn
     public IReadOnlyDictionary<int, string> Holes { get; } = holes;
     /// <summary>The instruction that a translated line was made from; null for a line of the file.</summary>
     public TextSpan? Origin { get; } = origin;
+    /// <summary>The line of the original text that a translated line was made from, counted from 0. A line of the file does not know its own number: 0.</summary>
+    public int From { get; } = from;
+    /// <summary>Whether a translated line belongs to the text as a whole, as the room that it takes on the stack does. Its instruction is only a neighbour then.</summary>
+    public bool Added { get; } = added;
 
     /// <summary>The place in the file of some characters of the line.</summary>
     /// <param name="at">Where they begin in the line.</param><param name="length">How many there are.</param>

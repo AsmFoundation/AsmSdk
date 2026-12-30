@@ -41,7 +41,10 @@ public sealed class GivenAPlan
         AsmText read = Harness.Text(Harness.Valid(AnalyzerCases.Method(signature, $"asm.{word} = \"\"\"\n{string.Join('\n', text.Split("; "))}\n\"\"\"; if (asm.skipped) return;")));
         var site = new Site(0, [AsmVersion.For(read, on)], "Test.cs", 1);
         Assert.Equal(registers, string.Join(' ', site.Rooms[on].Plan.Places.Where(p => p.Operand is not null).Select(p => p.Register)));
-        string[] lines = [.. (on == AsmSystem.Arm64 ? Frames.Arm64(site) : Frames.X64(site, on)).Split('\n').SkipWhile(l => l != "asm$0$in:").Skip(1).TakeWhile(l => !l.StartsWith("%idefine", StringComparison.Ordinal) && !l.StartsWith(".macro", StringComparison.Ordinal))];
+        var listing = new Listing();
+        if (on == AsmSystem.Arm64) Frames.Arm64(listing, site);
+        else Frames.X64(listing, site, on);
+        string[] lines = [.. listing.ToString().Split('\n').SkipWhile(l => l != "asm$0$in:").Skip(1).TakeWhile(l => !l.StartsWith("%idefine", StringComparison.Ordinal) && !l.StartsWith(".macro", StringComparison.Ordinal))];
         Assert.Equal(moves, string.Join("; ", lines));
     }
 

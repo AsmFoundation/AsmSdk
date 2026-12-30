@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace AsmFoundation.Sdk.InlineAssembly;
@@ -88,6 +89,35 @@ public sealed class AsmGroup
         IReadOnlyList<AssignmentExpressionSyntax> work = Works.First(w => w.Contains(block));
         AsmTarget target = AsmSpelling.Of(block);
         return [.. AsmSpelling.Systems.Where(system => AsmSpelling.Closeness(target, system) is > 0 and int own && work.All(other => AsmSpelling.Closeness(AsmSpelling.Of(other), system) <= own))];
+    }
+
+    /// <summary>The systems on which a value is asked for: those that no closer text is there for in the same chain of ??.</summary>
+    /// <remarks>
+    /// As with blocks the order means nothing: in <c>asm["A"] ?? asm.arm64["B"] ?? C#</c> ARM64 gets B. Everywhere else A is null then, or B. Of two texts under the
+    /// same word the first one has an answer, and nobody ever asks the second.
+    /// </remarks>
+    /// <param name="value">An indexer that is spelled like a value: <c>asm["..."]</c>.</param>
+    /// <returns>The systems, none when all of them have another text.</returns>
+    public static IReadOnlyList<AsmSystem> Systems(ElementAccessExpressionSyntax value)
+    {
+        var chain = new List<ElementAccessExpressionSyntax>();
+        Collect(AsmText.Chain(value));
+        int place = chain.IndexOf(value);
+        AsmTarget target = AsmSpelling.Target(value.Expression)!.Value;
+        return [.. AsmSpelling.Systems.Where(system => AsmSpelling.Closeness(target, system) is > 0 and int own
+            && chain.Select((other, i) => (Closeness: AsmSpelling.Closeness(AsmSpelling.Target(other.Expression)!.Value, system), Place: i)).All(o => o.Closeness < own || (o.Closeness == own && o.Place >= place)))];
+
+        // Only what stands between the ?? itself: a text inside a condition or a call may never be asked.
+        void Collect(ExpressionSyntax part)
+        {
+            while (part is ParenthesizedExpressionSyntax inner) part = inner.Expression;
+            if (part is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } two)
+            {
+                Collect(two.Left);
+                Collect(two.Right);
+            }
+            else if (part is ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } one && AsmSpelling.Target(one.Expression) is not null) chain.Add(one);
+        }
     }
 
     /// <summary>Whether a system has a text in one piece of work.</summary>

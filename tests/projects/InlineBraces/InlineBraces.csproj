@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Assembly in braces, asm { ... } else { ... }: no C# that an editor knows, but the build takes it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AsmFoundation.Sdk.InlineAssembly" Version="$(AsmSdkVersion)" />
+  </ItemGroup>
+</Project>

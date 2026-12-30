@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace AsmFoundation.Sdk.InlineAssembly;
 
@@ -42,10 +43,12 @@ public sealed class AsmVersion
 
     /// <summary>A text on every system that it runs on.</summary>
     /// <param name="text">A text from the file.</param>
-    /// <returns>The system that it was written for comes first. A block that a closer one replaces everywhere has none.</returns>
+    /// <returns>The system that it was written for comes first. A text that closer ones replace everywhere has none.</returns>
     public static IReadOnlyList<AsmVersion> Of(AsmText text)
     {
-        IEnumerable<AsmSystem> systems = text.Assignment is { } block ? AsmGroup.Of(block).Systems(block) : AsmSpelling.Systems.Where(s => AsmSpelling.Closeness(text.Target, s) > 0);
+        IEnumerable<AsmSystem> systems = text.Assignment is { } block ? AsmGroup.Of(block).Systems(block)
+            : !text.Block && text.Value.Parent?.Parent?.Parent is ElementAccessExpressionSyntax value ? AsmGroup.Systems(value)
+            : AsmSpelling.Systems.Where(s => AsmSpelling.Closeness(text.Target, s) > 0);
         return [.. systems.OrderBy(s => s == text.System ? 0 : 1).Select(s => For(text, s))];
     }
 

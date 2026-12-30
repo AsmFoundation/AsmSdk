@@ -26,6 +26,8 @@ internal static class Places
         check("an iterator", string.Join(' ', Squares(5)), "1 4 9 16 25");
         check("an asynchronous method", await Later(20, 22), 42);
         check("an asynchronous method with several results", await Split(0x1_0000_0002), (2u, 1u));
+        check("floating point in an asynchronous method", await Squared(1.5), 2.25);
+        check("floating point in an iterator", string.Join(' ', Roots(65536).Select(r => (int)r)), "256 16 4 2");
         var log = new List<string>();
         check("try and finally around a ret", (Finally(log), string.Join(',', log)), (7, "finally"));
         check("a catch", Catch("no number"), -1);
@@ -208,6 +210,25 @@ internal static class Places
         asm = "mov rax, value; mov low, eax; shr rax, 32; mov high, eax";
         await Task.Yield();
         return (low, high);
+    }
+
+    /// <summary>The same with a result that is no integer.</summary><param name="x">A number.</param><returns>Its square.</returns>
+    private static async Task<double> Squared(double x)
+    {
+        await Task.Yield();
+        asm = "mulsd x, x";
+        await Task.Yield();
+        return x;
+    }
+
+    /// <summary>The same in an iterator, with the shorter of the two types.</summary><param name="x">A number.</param><returns>Its root, the root of that, and so on: four of them.</returns>
+    private static IEnumerable<float> Roots(float x)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            asm = "sqrtss x, x";
+            yield return x;
+        }
     }
 
     /// <summary>ret leaves the method in C#'s own way, so finally runs.</summary><param name="log">Gets a line from finally.</param><returns>7.</returns>

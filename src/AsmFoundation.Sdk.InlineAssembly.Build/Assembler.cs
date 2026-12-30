@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,14 +21,27 @@ internal sealed record Images(byte[] Windows, byte[] SystemV, byte[] Arm64, ulon
 /// </remarks>
 /// <param name="tools">The folder with nasm and llvm-mc for this machine.</param>
 /// <param name="work">Where the generated sources go. They stay there, for whoever wants to see what the assembler got.</param>
-internal sealed class Assembler(string tools, string work)
+/// <param name="severities">What the project makes of the assemblers' warnings.</param>
+internal sealed class Assembler(string tools, string work, Severities severities)
 {
     /// <summary>The numbers of a table's entry.</summary>
     private const int Entry = 8;
-    /// <summary>NASM's messages: a place, a kind, and behind a warning its name.</summary>
-    private static readonly Regex s_nasm = new(@"^(?<file>.+?)\((?<line>\d+)\) : (?<kind>warning|error|fatal|panic): (?<text>.*?)(?:\s*\[-w\+(?:error=)?(?<name>[a-z0-9-]+)\])?\s*$", RegexOptions.CultureInvariant);
+    /// <summary>NASM's messages: a place in the generated source, a kind, and behind a warning its name.</summary>
+    private static readonly Regex s_nasm = new(@"^.+?\((?<line>\d+)\) : (?<kind>warning|error|fatal|panic): (?<text>.*?)(?:\s*\[-w\+(?:error=)?(?<name>[a-z0-9-]+)\])?\s*$", RegexOptions.CultureInvariant);
     /// <summary>llvm-mc's messages. The column is one of the line with the registers in it, so it means nothing in C#.</summary>
-    private static readonly Regex s_llvm = new(@"^(?<file>.+?):(?<line>\d+):\d+: (?<kind>error|warning): (?<text>.*)$", RegexOptions.CultureInvariant);
+    private static readonly Regex s_llvm = new(@"^.+?:(?<line>\d+):\d+: (?<kind>error|warning): (?<text>.*)$", RegexOptions.CultureInvariant);
+    /// <summary>The warnings that were passed on already. Windows' and Linux' version of a text are assembled at the same time, and both have the same to say about it.</summary>
+    private readonly ConcurrentDictionary<(string Place, string Why), bool> _warned = new();
+    /// <summary>Warnings that the project has declared to be errors. They stop the build when all assemblers are done: nobody wants to hear of them one by one.</summary>
+    private readonly ConcurrentQueue<string> _grave = new();
+
+    /// <summary>What an assembler has against some lines.</summary>
+    /// <param name="errors">For each of them its place in C#, the reason, and what the assembler got.</param>
+    private sealed class Refused(IReadOnlyList<(string Place, string Why, string Line)> errors) : Exception
+    {
+        /// <summary>For each of them its place in C#, the reason, and what the assembler got.</summary>
+        public IReadOnlyList<(string Place, string Why, string Line)> Errors { get; } = errors;
+    }
 
     /// <summary>All images at once.</summary>
     /// <remarks>It also decides for each place how much room C# has to leave there, and gives it its key. Until then nothing of the C# can be written.</remarks>
@@ -39,8 +53,11 @@ internal sealed class Assembler(string tools, string work)
         Task<byte[]>[] tasks = [.. AsmSpelling.Systems.Select(s => Task.Run(() => sites.Any(p => p.Versions.ContainsKey(s)) ? Image(sites, s) : []))];
         // All of them have to end before one of them may speak: its message would come in the middle of another build then.
         Task.WhenAll(tasks).ContinueWith(_ => { }, TaskScheduler.Default).Wait();
-        string[] refused = [.. tasks.Where(t => t.IsFaulted).Select(t => t.Exception!.InnerException is AsmException e ? e.Message : throw t.Exception).SelectMany(m => m.Split('\n')).Distinct()];
-        if (refused.Length > 0) throw new AsmException(string.Join('\n', refused));
+        Exception[] failures = [.. tasks.Where(t => t.IsFaulted).Select(t => t.Exception!.InnerException!)];
+        if (failures.FirstOrDefault(f => f is not (AsmException or Refused)) is not null and var broken) throw new AggregateException(broken);
+        // What is wrong on Windows and on Linux is one mistake, although the two have different registers in the line.
+        string[] refused = [.. failures.OfType<Refused>().SelectMany(f => f.Errors).DistinctBy(e => (e.Place, e.Why)).Select(e => $"{e.Place}: error ASM0225: {e.Why}{e.Line}"), .. failures.OfType<AsmException>().SelectMany(f => f.Message.Split('\n')).Distinct()];
+        if (refused.Length + _grave.Count > 0) throw new AsmException(string.Join('\n', [.. refused, .. _grave]));
         byte[][] images = [.. tasks.Select(t => t.Result)];
         string[] outside = [.. sites.SelectMany(p => p.Versions.Keys.Select(s => (Place: p, System: s, Why: p.Obstacle(s)))).Where(o => o.Why is not null).GroupBy(o => o.Place)
             .Select(g => $"{g.Key.File}({g.Key.Line}): error ASM0219: This text cannot stand in the middle of C#'s own machine code{(g.Count() < g.Key.Versions.Count ? $" on {AsmSpelling.Place(g.First().System)}" : "")}: {g.First().Why}").Distinct()];
@@ -160,15 +177,17 @@ internal sealed class Assembler(string tools, string work)
     /// <param name="away">How many instructions of the smallest size stand in front of each text, which would otherwise begin at a multiple of 16.</param>
     /// <param name="origin">x64: the address that the assembler takes for the image's.</param>
     /// <returns>A table, then the code.</returns>
-    /// <exception cref="AsmException">An assembler refused a text; the message names the C# line.</exception>
+    /// <exception cref="Refused">An assembler refused a text.</exception>
+    /// <exception cref="AsmException">A text names something that is not there, or an assembler could not run.</exception>
     private byte[] Assemble(IReadOnlyList<Site> sites, AsmSystem system, string name, int away, int origin)
     {
         bool arm64 = system == AsmSystem.Arm64;
         string source = Path.Combine(work, (system switch { AsmSystem.Windows => "x64-windows", AsmSystem.SystemV => "x64-unix", _ => "arm64" }) + (name.Length > 0 ? "-" + name : "") + (arm64 ? ".s" : ".asm")), image = Path.ChangeExtension(source, arm64 ? ".o" : ".bin");
-        File.WriteAllText(source, arm64 ? Arm64(sites, away) : X64(sites, system, away, origin));
+        Listing listing = arm64 ? Arm64(sites, away) : X64(sites, system, away, origin);
+        File.WriteAllText(source, listing.ToString());
         // All extensions, as NASM does it. Whether the CPU has one is a question at run time, and C# has the answers (Crc32.IsSupported).
-        if (arm64) Run("llvm-mc", ["-triple=aarch64-unknown-linux-gnu", "-mattr=+all", "-filetype=obj", "-o", image, source], s_llvm, name.Length == 0);
-        else Run("nasm", ["-f", "bin", "-Xvc", "-o", image, source], s_nasm, name.Length == 0);
+        if (arm64) Run("llvm-mc", ["-triple=aarch64-unknown-linux-gnu", "-mattr=+all", "-filetype=obj", "-o", image, source], s_llvm, listing, name.Length == 0);
+        else Run("nasm", ["-f", "bin", "-Xvc", "-o", image, source], s_nasm, listing, name.Length == 0);
         return arm64 ? Taken(sites, image) : File.ReadAllBytes(image);
     }
 
@@ -193,42 +212,65 @@ internal sealed class Assembler(string tools, string work)
     /// <param name="sites">All places.</param><param name="system">Windows' calling convention or System V's.</param>
     /// <param name="away">How many bytes stand in front of each text.</param><param name="origin">The image's address.</param>
     /// <returns>NASM source.</returns>
-    private static string X64(IReadOnlyList<Site> sites, AsmSystem system, int away, int origin)
+    private static Listing X64(IReadOnlyList<Site> sites, AsmSystem system, int away, int origin)
     {
-        var text = new StringBuilder($"bits 64\ndefault rel\norg {origin}\n{Frames.Back}image:\n");
+        Listing code = new Listing().Add($"bits 64\ndefault rel\norg {origin}\n{Frames.Back}image:\n");
         foreach (Site site in sites)
-            text.Append(!site.Versions.ContainsKey(system) ? "times 8 dd 0\n" : $"dd asm${site.Index} - image, asm${site.Index}$in - image, asm${site.Index}$out - asm${site.Index}$in\ntimes 5 dd 0\n");
-        text.Append("dd asm$nothing - image\ntimes 7 dd 0\nalign 16, int3\nasm$nothing:\nxor eax, eax\nret\n");
-        foreach (Site site in sites.Where(s => s.Versions.ContainsKey(system))) text.Append($"align 16, int3\ntimes {away} int3\n").Append(Frames.X64(site, system));
-        return text.ToString();
+            code.Add(!site.Versions.ContainsKey(system) ? "times 8 dd 0\n" : $"dd asm${site.Index} - image, asm${site.Index}$in - image, asm${site.Index}$out - asm${site.Index}$in\ntimes 5 dd 0\n");
+        code.Add("dd asm$nothing - image\ntimes 7 dd 0\nalign 16, int3\nasm$nothing:\nxor eax, eax\nret\n");
+        foreach (Site site in sites.Where(s => s.Versions.ContainsKey(system))) Frames.X64(code.Add($"align 16, int3\ntimes {away} int3\n"), site, system);
+        return code;
     }
 
     /// <summary>The ARM64 source.</summary>
     /// <param name="sites">All places.</param><param name="away">How many instructions stand in front of each text.</param>
     /// <returns>GNU source.</returns>
-    private static string Arm64(IReadOnlyList<Site> sites, int away)
+    private static Listing Arm64(IReadOnlyList<Site> sites, int away)
     {
-        var text = new StringBuilder(".text\n.p2align 6\nimage:\n");
+        Listing code = new Listing().Add(".text\n.p2align 6\nimage:\n");
         foreach (Site site in sites)
-            text.Append(!site.Versions.ContainsKey(AsmSystem.Arm64) ? ".zero 32\n" : $".word asm${site.Index} - image, asm${site.Index}$in - image, asm${site.Index}$out - asm${site.Index}$in\n.zero 20\n");
-        text.Append(".word asm$nothing - image\n.zero 28\n.p2align 4\nasm$nothing:\nmov x0, #0\nret\n");
-        foreach (Site site in sites.Where(s => s.Versions.ContainsKey(AsmSystem.Arm64)))
+            code.Add(!site.Versions.ContainsKey(AsmSystem.Arm64) ? ".zero 32\n" : $".word asm${site.Index} - image, asm${site.Index}$in - image, asm${site.Index}$out - asm${site.Index}$in\n.zero 20\n");
+        code.Add(".word asm$nothing - image\n.zero 28\n.p2align 4\nasm$nothing:\nmov x0, #0\nret\n");
+        foreach (Site site in sites.Where(s => s.Versions.ContainsKey(AsmSystem.Arm64))) Frames.Arm64(code.Add(".p2align 4\n" + string.Concat(Enumerable.Repeat("brk #0\n", away))), site);
+        return code;
+    }
+
+    /// <summary>Makes sure that the system lets a program run: NuGet unpacks files on Linux and macOS without the right to that.</summary>
+    /// <param name="path">The program.</param>
+    /// <returns>The same program, or a copy of it in the build's own folder when somebody else owns the original.</returns>
+    /// <exception cref="IOException">The copy could not be written.</exception>
+    private string Runnable(string path)
+    {
+        const UnixFileMode Run = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+        if (OperatingSystem.IsWindows() || (File.GetUnixFileMode(path) & Run) != 0) return path;
+        try
         {
-            text.Append(".p2align 4\n").Insert(text.Length, "brk #0\n", away).Append(Frames.Arm64(site));
+            File.SetUnixFileMode(path, File.GetUnixFileMode(path) | Run);
+            return path;
         }
-        return text.ToString();
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            // A folder of packages that is only for reading, as in some containers. The two assemblers run several times at once, so the copy gets its name last.
+            string own = Path.Combine(work, Path.GetFileName(path)), begun = own + "." + Guid.NewGuid().ToString("N");
+            File.Copy(path, begun);
+            File.SetUnixFileMode(begun, UnixFileMode.UserRead | UnixFileMode.UserWrite | Run);
+            File.Move(begun, own, overwrite: true);
+            return own;
+        }
     }
 
     /// <summary>Runs an assembler and passes on what it says in MSBuild's own form.</summary>
     /// <param name="tool">Its name.</param><param name="arguments">Its command line.</param>
-    /// <param name="message">What its messages look like.</param><param name="speaks">Whether its warnings are wanted: the same source goes through it more than once.</param>
-    /// <exception cref="AsmException">It has refused the source, or it is not there.</exception>
-    private void Run(string tool, IEnumerable<string> arguments, Regex message, bool speaks)
+    /// <param name="message">What its messages look like.</param><param name="listing">The source, which knows where its lines come from.</param>
+    /// <param name="speaks">Whether its warnings are wanted: the same source goes through it more than once.</param>
+    /// <exception cref="Refused">It has refused some lines of a text.</exception>
+    /// <exception cref="AsmException">It has refused something else, or it is not there.</exception>
+    private void Run(string tool, IEnumerable<string> arguments, Regex message, Listing listing, bool speaks)
     {
         string path = Path.Combine(tools, tool + (OperatingSystem.IsWindows() ? ".exe" : ""));
         if (!File.Exists(path)) throw new AsmException($"AsmFoundation.Sdk.InlineAssembly : error ASM0293: The package has no {tool} for this machine ({path}). Assembly in C# can be built on Windows and Linux with x64 and ARM64, and on macOS with ARM64");
         Process process;
-        try { process = Process.Start(new ProcessStartInfo(path, arguments) { RedirectStandardError = true, RedirectStandardOutput = true })!; }
+        try { process = Process.Start(new ProcessStartInfo(Runnable(path), arguments) { RedirectStandardError = true, RedirectStandardOutput = true })!; }
         catch (System.ComponentModel.Win32Exception e) { throw new AsmException($"AsmFoundation.Sdk.InlineAssembly : error ASM0293: {tool} could not be started: {e.Message} ({path})"); }
         using (process)
         {
@@ -237,13 +279,27 @@ internal sealed class Assembler(string tools, string work)
             string log = process.StandardError.ReadToEnd() + standard.Result;
             process.WaitForExit();
             Match[] said = [.. log.Split('\n').Select(l => message.Match(l.TrimEnd('\r'))).Where(m => m.Success)];
-            if (speaks)
-                foreach (Match m in said.Where(m => m.Groups["kind"].Value == "warning"))
-                    // The name is the code, as in AsmFoundation.Sdk's own builds, so that NoWarn can name it.
-                    Console.WriteLine($"{m.Groups["file"].Value}({m.Groups["line"].Value}): warning {(m.Groups["name"].Success ? m.Groups["name"].Value : "ASM0226")}: {m.Groups["text"].Value}");
+            foreach (Match m in said.Where(m => speaks && m.Groups["kind"].Value == "warning"))
+            {
+                (string place, string why, string line) = About(m);
+                // The name is the code, as in AsmFoundation.Sdk's own builds, so that NoWarn can name it.
+                string code = m.Groups["name"].Success ? m.Groups["name"].Value : "ASM0226";
+                if (!_warned.TryAdd((place, why), true) || severities.Of(code) is not { } severity) continue;
+                string all = $"{place}: {severity} {code}: {why}{line}";
+                if (severity == "error") _grave.Enqueue(all);
+                else Console.WriteLine(all);
+            }
             if (process.ExitCode == 0) return;
-            string[] errors = [.. said.Where(m => m.Groups["kind"].Value != "warning").Select(m => $"{m.Groups["file"].Value}({m.Groups["line"].Value}): error ASM0225: {m.Groups["text"].Value} ({tool})")];
-            throw new AsmException(errors.Length > 0 ? string.Join('\n', errors) : $"AsmFoundation.Sdk.InlineAssembly : error ASM0225: {tool} has failed: {log.ReplaceLineEndings(" ")}");
+            (string, string, string)[] errors = [.. said.Where(m => m.Groups["kind"].Value != "warning").Select(About)];
+            throw errors.Length > 0 ? new Refused(errors) : new AsmException($"AsmFoundation.Sdk.InlineAssembly : error ASM0298: {tool} has failed: {log.ReplaceLineEndings(" ")}");
+        }
+
+        // A message with its place in C#, and what stood there for the assembler: "mov cx, edx" says at once why "mov level, n" was wrong.
+        (string Place, string Why, string Line) About(Match said)
+        {
+            string why = said.Groups["text"].Value.TrimEnd('.');
+            return listing.Origin(int.Parse(said.Groups["line"].ValueSpan)) is not var (place, line, system) ? ("AsmFoundation.Sdk.InlineAssembly ", why, $" (from {tool}, about a line that the package has added)")
+                : (place, why, $": {line} ({tool}{(system.Length > 0 ? $", in the translation for {system}" : "")})");
         }
     }
 }

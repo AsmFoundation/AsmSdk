@@ -84,6 +84,14 @@ internal static class AnalyzerCases
         ("x64: 32-bit arithmetic in an address", Method(number, "asm.x64 = \"inc a; lea eax, [a + b]; ret\"; return a + b;")),
         ("arm64: an index that the address extends", Method("int M(int* p, int i)", "asm.arm64 = \"add i, i, #1; ldr w0, [p, i, sxtw #2]; ldr w0, [p, [|i|]{ASM0213}, lsl #2]; ret\"; return p[i];")),
 
+        // Sizes: nobody sees them any more once variables have the place of registers.
+        ("x64: variables of different sizes", Method("void M(int a, short b, long c, byte d)", "asm.x64 = \"mov a, [|b|]{ASM0204}; add c, [|a|]{ASM0204}; cmp d, [|a|]{ASM0204}; xchg b, [|c|]{ASM0204}; mov a, a; mov c, c\"; if (asm.skipped) a++;")),
+        ("x64: variables beside registers and memory", Method("void M(int a, long c, int* p)", "asm.x64 = \"mov eax, [|c|]{ASM0204}; mov rax, [|a|]{ASM0204}; mov eax, a; mov c, [|dword|]{ASM0204} [p]; mov qword [p], [|a|]{ASM0204}; mov a, [p]; mov c, [p + rax]; imul c, [|a|]{ASM0204}, 5; cmovz c, [|eax|]{ASM0204}\"; if (asm.skipped) a++;")),
+        ("x64: different sizes that are right", Method("void M(int a, short b, long c, byte d, float f, long* p)", "asm.x64 = \"xor eax, eax; xor ecx, ecx; xor edx, edx; movsxd c, a; movzx a, b; movsx c, d; shl a, cl; crc32 a, d; mov [p], a; mov a, 5; cmp d, 1; lea c, [p + c]; movd xmm0, a; cvtsi2ss f, c; out dx, al; mov c, [p + rcx*8]; movq c, xmm0; test d, d\"; if (asm.skipped) a++;")),
+        ("x64: a macro's operands", Method("void M(int a, long c)", "asm.x64 = \"\"\"\n %macro take 2\n mov %1, %2\n %endmacro\n take a, eax\n take c, rax\n \"\"\"; if (asm.skipped) a++; _ = \"ASM0209\";")),
+        ("arm64: variables of different sizes", Method("void M(int a, short b, long c, double d)", "asm.arm64 = \"mov a, [|c|]{ASM0204}; add c, c, [|a|]{ASM0204}; add a, a, b; cmp x9, [|w9|]{ASM0204}; csel c, c, [|a|]{ASM0204}, eq\"; if (asm.skipped) a++;".Replace("cmp x9", "mov x9, c; cmp x9"))),
+        ("arm64: different sizes that are right", Method("void M(int a, short b, long c, double d, long* p)", "asm.arm64 = \"movi v0.2d, #0; movi v1.2d, #0; add c, c, a, sxtw; sxtw c, a; cmp c, b, sxth; ldr a, [p, a, sxtw #2]; mov c, sp; fmov c, d; umov a, v0.s[0]; smull c, a, a; lsl a, a, b; and c, c, #0xFF; mov v0.16b, v1.16b; mov c, xzr\"; if (asm.skipped) a++;")),
+
         // Registers: all of them are free, but nothing is in them.
         ("x64: the caller's registers", In(two, "x64", "mov esi, a\nmov r12d, b\nlea ebx, [rsi + r12]\npcmpeqd xmm6, xmm6")),
         ("x64: registers that values arrive in", In(add, "x64", "mov ecx, 5\nxor edx, edx\nmov rax, [sum + rcx]")),
@@ -207,6 +215,11 @@ internal static class AnalyzerCases
         ("ret in an async method and in an iterator", "using AsmFoundation; static class C { static async System.Threading.Tasks.Task<int> M(int a) { await System.Threading.Tasks.Task.Yield(); asm.x64 = \"mov eax, a; [|ret|]{ASM0211}\"; return a; } static System.Collections.Generic.IEnumerable<int> N(int a) { asm.x64 = \"mov eax, a; [|ret|]{ASM0211}\"; yield return a; } }"),
         ("a method whose result no register can hold", Method("string M(int a)", "asm.x64 = \"mov eax, a; [|ret|]{ASM0211}\"; return \"\";")),
         ("such a method can still have blocks", Method("string M(int a)", "asm.x64 = \"inc a\"; if (asm.skipped) a++; return a.ToString();")),
+        // A system that has a closer text needs no translation, whichever of them stands first. Where nothing is closer it does.
+        ("a value with a closer one in front of it", Method(number, "return asm.arm64[\"add w0, a, b\"] ?? asm[\"pdep eax, a, b\"] ?? a; /* no ASM0222 */")),
+        ("a value with a closer one behind it", Method(number, "return asm[\"pdep eax, a, b\"] ?? (asm.arm64[\"add w0, a, b\"] ?? a); /* no ASM0222 */")),
+        ("a value without a closer one", Method(number, "return asm.win_x64[\"lea eax, [a + b]\"] ?? asm[\"[|pdep|]{ASM0222} eax, a, b\"] ?? a;")),
+        ("a closer value somewhere else in the expression", Method(number, "return a > b ? asm.arm64[\"add w0, a, b\"] ?? a : asm[\"[|pdep|]{ASM0222} eax, a, b\"] ?? b;")),
         ("eighteen values", Method($"int M({string.Join(", ", Enumerable.Range(0, 18).Select(i => $"int v{i}x"))})", $"asm.x64 = \"xor eax, eax; {string.Join("; ", Enumerable.Range(0, 18).Select(i => $"add eax, {(i == 14 ? "[|" : "")}v{i}x{(i == 14 ? "|]{ASM0291}" : "")}"))}; ret\"; return 0;")),
     ];
 

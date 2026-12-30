@@ -36,14 +36,15 @@ internal static class AsmWriter
         }
         result.Append(line.Text, from, line.Text.Length - from);
         AsmWord verb = text.Stack.Verb(number);
-        return new AsmLine(result.ToString(), line.Start, verb.Text is not null ? verb.Span : text.Line(number).Select(w => (TextSpan?)w.Span).FirstOrDefault() ?? new TextSpan(line.Start, 0), holes);
+        return new AsmLine(result.ToString(), line.Start, verb.Text is not null ? verb.Span : text.Line(number).Select(w => (TextSpan?)w.Span).FirstOrDefault() ?? new TextSpan(line.Start, 0), holes, from: number);
     }
 
     /// <summary>A line that the file does not have.</summary>
     /// <param name="for">The instruction that it is there for: messages mark that one, and a debugger stops there.</param>
     /// <param name="assembly">The line. A C# value is written as its name between two marks, see <see cref="Value"/>.</param>
+    /// <param name="added">Whether the line belongs to the text as a whole, and the instruction is only the nearest one.</param>
     /// <returns>The line for the translation.</returns>
-    public static AsmLine New(AsmWord @for, string assembly)
+    public static AsmLine New(AsmWord @for, string assembly, bool added = false)
     {
         var holes = new Dictionary<int, string>();
         for (Match value; (value = Regex.Match(assembly, "\u0002([^\u0003]*)\u0003")).Success;)
@@ -51,7 +52,7 @@ internal static class AsmWriter
             holes[value.Index] = value.Groups[1].Value;
             assembly = $"{assembly.Substring(0, value.Index)}{AsmLine.Hole}{assembly.Substring(value.Index + value.Length)}";
         }
-        return new AsmLine(assembly, @for.Span.Start, @for.Span, holes);
+        return new AsmLine(assembly, @for.Span.Start, @for.Span, holes, from: @for.Line, added: added);
     }
 
     /// <summary>A C# value inside a line for <see cref="New"/>.</summary>

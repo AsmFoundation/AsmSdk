@@ -23,16 +23,22 @@
     <PackageReference Include="xunit.v3" Version="4.0.3" />
     <!-- The oldest version that the build step runs with: the one of .NET SDK 10.0.100. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <!-- The editor's half of the same version: the light bulb and the completion list run in it (Editor.cs). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.0.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/AsmFoundation.Sdk.InlineAssembly.Analyzer/AsmFoundation.Sdk.InlineAssembly.Analyzer.csproj" />
+    <ProjectReference Include="../../src/AsmFoundation.Sdk.InlineAssembly.Editing/AsmFoundation.Sdk.InlineAssembly.Editing.csproj" />
     <ProjectReference Include="../../src/AsmFoundation.Sdk.InlineAssembly.Build/AsmFoundation.Sdk.InlineAssembly.Build.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- The words as a project gets them, for the C# that the tests compile. -->
     <EmbeddedResource Include="../../src/AsmFoundation.Sdk.InlineAssembly/support/InlineAssembly.cs" LogicalName="InlineAssembly.cs" />
+    <EmbeddedResource Include="WrittenDown.md" LogicalName="WrittenDown.md" />
+    <!-- Hundreds of texts that use every instruction which can be translated. -->
+    <EmbeddedResource Include="../projects/InlineCorpus/Texts.cs" LogicalName="Texts.cs" />
   </ItemGroup>
 
   <ItemGroup>

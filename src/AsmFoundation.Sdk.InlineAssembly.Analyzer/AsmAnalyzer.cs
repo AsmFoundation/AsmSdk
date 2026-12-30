@@ -31,6 +31,7 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor s_instruction = Rule("ASM0201", "Unknown instruction", "'{0}' is not an instruction of {1}{2}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_name = Rule("ASM0202", "Unknown name", "'{0}' is no register, no label of this text and no {1}{2}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_register = Rule("ASM0203", "The register belongs to the system", "x18 belongs to the operating system on Windows and macOS. Use another register.", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor s_sizes = Rule("ASM0204", "Different sizes", "'{0}' has {1} bits here and '{2}' has {3}, and {4} wants the same on both sides. {5}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_place = Rule("ASM0205", "The text stands where it cannot work", "The text has to be written out where it is used: asm = \"...\"; or asm[\"...\"] ?? C#. {0}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_others = Rule("ASM0206", "Other CPUs", "The C# below runs after this text, too, and {0} has done nothing here. {1}", DiagnosticSeverity.Warning);
     private static readonly DiagnosticDescriptor s_skipped = Rule("ASM0207", "No text above", "asm.skipped asks about the texts right above its statement, and there are none", DiagnosticSeverity.Error);
@@ -56,7 +57,7 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor s_broken = Rule("ASM0299", "A check has failed", "The check of this text has failed, which is a mistake of the package and not of the text: {0}", DiagnosticSeverity.Warning);
 
     /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(s_instruction, s_name, s_register, s_place, s_others, s_skipped, s_fixed, s_unset, s_result, s_return, s_doubt, s_index, s_moved, s_crooked, s_whose, s_cut, s_outside, s_managed, s_windows, s_arm64, s_part, s_below, s_type, s_many, s_broken);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(s_instruction, s_name, s_register, s_sizes, s_place, s_others, s_skipped, s_fixed, s_unset, s_result, s_return, s_doubt, s_index, s_moved, s_crooked, s_whose, s_cut, s_outside, s_managed, s_windows, s_arm64, s_part, s_below, s_type, s_many, s_broken);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException">Never from Roslyn; the check is what analyzers owe their callers.</exception>
@@ -114,12 +115,57 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
         if (text.Block) Surroundings(context, text);
         else Value(context, text);
         // One that nobody has written yet, or that has mistakes already, needs no advice about other systems.
-        if (text.Words.Any(w => w.Kind == AsmKind.Instruction) && !text.Words.Any(w => w.Kind is AsmKind.UnknownInstruction or AsmKind.UnknownName)) Versions(context, text);
+        if (Sizes(context, text) && text.Words.Any(w => w.Kind == AsmKind.Instruction) && !text.Words.Any(w => w.Kind is AsmKind.UnknownInstruction or AsmKind.UnknownName)) Versions(context, text);
         foreach (AsmOperand operand in text.Operands.Where(o => o.Type is not null and not IErrorTypeSymbol && o.Size == 0))
         {
             string hint = operand.Type is IArrayTypeSymbol or { Name: "Span" or "ReadOnlySpan" or "String" } ? ". Pin it with fixed, and use the pointer" : operand.Type!.IsUnmanagedType ? ". Use its address" : "";
             context.ReportDiagnostic(Diagnostic.Create(s_type, Place(text, First(text, operand)), operand.Name, operand.Type!.ToMinimalDisplayString(context.SemanticModel, text.Value.SpanStart), hint));
         }
+    }
+
+    /// <summary>x64: instructions whose first two operands have the same size.</summary>
+    private static readonly Regex s_x64Even = new("^(mov|add|adc|sub|sbb|and|or|xor|cmp|test|xchg|xadd|cmpxchg|imul|cmov\\w+|bs[fr]|popcnt|[lt]zcnt|bt[src]?|sh[lr]d)$");
+    /// <summary>ARM64: instructions whose integer registers are all w or all x.</summary>
+    private static readonly Regex s_arm64Even = new("^(mov|mvn|negs?|adds?|subs?|ands?|or[rn]|eo[rn]|bics?|cm[pn]|ccm[pn]|tst|mul|mneg|m(add|sub)|[su]div|cs(el|inc|inv|neg)|c(inc|inv|neg)|ls[lr]|asr|ror|cl[zs]|rbit|rev|(adc|sbc)s?|extr|bfi|bfxil|[su]bf(x|iz))$");
+
+    /// <summary>Marks operands of different size. In plain assembly their names show it (eax, cx); a C# variable does not, and the assembler would only speak of a wrong combination.</summary>
+    /// <param name="context">Where to report.</param><param name="text">The assembly.</param>
+    /// <returns>True when there was nothing to report.</returns>
+    private static bool Sizes(SyntaxNodeAnalysisContext context, AsmText text)
+    {
+        bool fine = true;
+        // What stands in a macro has its size only where the macro is used.
+        foreach (IGrouping<int, AsmWord> line in text.Words.GroupBy(w => w.Line).Where(l => !text.Own(l.Key)))
+        {
+            AsmWord verb = line.LastOrDefault(w => w.Kind == AsmKind.Instruction && w.Operand < 0);
+            if (verb.Text is null || !(text.X64 ? s_x64Even : s_arm64Even).IsMatch(verb.Instruction)) continue;
+            // "add x0, x1, w2, sxtw" says itself what happens to the narrow one.
+            if (!text.X64 && line.Any(w => w.Kind == AsmKind.Word && Regex.IsMatch(w.Text, "^[su]xt[bhwx]$", RegexOptions.IgnoreCase))) continue;
+            List<(AsmWord Word, int Bytes)> sized = [.. line.Where(w => !w.Address && w.Operand >= 0 && (!text.X64 || w.Operand < 2)).Select(w => (w, Bytes(w))).Where(s => s.Item2 > 0)];
+            int other = sized.FindIndex(s => s.Bytes != sized[0].Bytes);
+            if (other < 0) continue;
+            fine = false;
+            (AsmWord a, int wide) = sized[0];
+            (AsmWord b, int narrow) = sized[other];
+            context.ReportDiagnostic(Diagnostic.Create(s_sizes, Place(text, b), b.Text, 8 * narrow, a.Text, 8 * wide, verb.Text, (text.X64, wide > narrow) switch
+            {
+                (true, true) when wide == 8 && narrow == 4 => $"movsxd makes it 64 bits wide and keeps its sign; a number without one only needs mov eax, {b.Text}, which clears the upper half of rax.",
+                (true, true) => $"movsx makes it wider and keeps its sign, movzx does it for a number without one.",
+                (true, false) => $"Take it into a register first: mov {AsmPlan.Part("rax", narrow)}, {b.Text}. Then {AsmPlan.Part("rax", wide)} is its lower part.",
+                (false, true) => $"Say how to make it wider: sxtw x9, {b.Text}. Behind add, sub and cmp it can stand there: {b.Text}, sxtw.",
+                _ => $"Take it into a register first: mov x9, {b.Text}. Then w9 is its lower half.",
+            }));
+        }
+        return fine;
+
+        // A memory operand has a size only when somebody has written one in front of it: dword [p].
+        int Bytes(AsmWord word) => word.Kind switch
+        {
+            AsmKind.Register => text.Bytes(word.Text),
+            AsmKind.Operand when text.Named(word) is { Vector: false, Size: > 0 and var size } => text.X64 ? size : Math.Max(4, size),
+            AsmKind.Word when text.X64 => word.Text.ToLowerInvariant() switch { "byte" => 1, "word" => 2, "dword" => 4, "qword" => 8, _ => 0 },
+            _ => 0,
+        };
     }
 
     /// <summary>Checks a value: what it leaves for C#, and that nothing is expected back which cannot come.</summary>

@@ -8,6 +8,7 @@ Rule ID | Category | Severity | Notes
 ASM0201 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: Unknown instruction
 ASM0202 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: Unknown name
 ASM0203 | AsmFoundation.InlineAssembly | Warning | AsmAnalyzer: The register belongs to the system
+ASM0204 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: Different sizes
 ASM0205 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: The text stands where it cannot work
 ASM0206 | AsmFoundation.InlineAssembly | Warning | AsmAnalyzer: Other CPUs
 ASM0207 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: No text above

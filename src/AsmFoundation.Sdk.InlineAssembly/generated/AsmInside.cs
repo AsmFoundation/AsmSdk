@@ -2,8 +2,17 @@
 #nullable enable
 #pragma warning disable
 
+#if ASM_BUILD
+namespace Microsoft.CodeAnalysis
+{
+    /// <summary>In a project this comes with the words. The build step has no words.</summary>
+    internal sealed partial class EmbeddedAttribute : global::System.Attribute { }
+}
+#endif
+
 namespace AsmFoundation.Generated
 {
+    // Every type in here is an embedded one: other assemblies do not see it, also not those that InternalsVisibleTo lets in and that have texts of their own.
     using System;
     using System.Reflection;
     using System.Runtime.CompilerServices;
@@ -12,6 +21,7 @@ namespace AsmFoundation.Generated
     using System.Threading;
 
     /// <summary>What a piece of assembly allows. The build step decides it.</summary>
+    [global::Microsoft.CodeAnalysis.Embedded]
     [Flags]
     internal enum AsmTraits
     {
@@ -26,6 +36,7 @@ namespace AsmFoundation.Generated
     }
 
     /// <summary>One piece of assembly in the image's table. The build step writes these numbers, so their order is fixed.</summary>
+    [global::Microsoft.CodeAnalysis.Embedded]
     [StructLayout(LayoutKind.Sequential)]
     internal struct AsmPiece
     {
@@ -48,6 +59,7 @@ namespace AsmFoundation.Generated
 
     /// <summary>Where the marks in front of a call go on ARM64.</summary>
     /// <remarks>A class of its own, because it has nothing to initialise: otherwise .NET may ask whether that has been done in between the two marks of a place, and they have to stand side by side.</remarks>
+    [global::Microsoft.CodeAnalysis.Embedded]
     internal static class AsmMarks
     {
         /// <summary>Nobody ever reads it. Volatile keeps the marks where they are.</summary>
@@ -83,6 +95,7 @@ namespace AsmFoundation.Generated
     /// and notes in a stamp that it has done so.
     /// </para>
     /// </remarks>
+    [global::Microsoft.CodeAnalysis.Embedded]
     internal static unsafe class AsmInside
     {
         /// <summary>The versions of the interface between runtime and JIT that this was tried with: .NET 10 and .NET 11, 16 bytes each. Updates of one .NET keep it, a new .NET gets a new one.</summary>
@@ -120,7 +133,20 @@ namespace AsmFoundation.Generated
 
         /// <summary>What was done so far, for logs and tests: places with a piece inside, and places with a call.</summary>
         /// <remarks>A method counts once for each version that the JIT has made of it, and a version may hold several copies of a place. Threads that compile at the same moment may miss each other's count.</remarks>
-        public static (int Placed, int Called) Done => RuntimeFeature.IsDynamicCodeCompiled ? (s_placed, s_called) : (Stamped(StampPlaced), Stamped(StampCalled));
+        public static (int Placed, int Called) Done => HasJit ? (s_placed, s_called) : (Stamped(StampPlaced), Stamped(StampCalled));
+
+        /// <summary>Whether this .NET makes machine code while the program runs. False in a program of NativeAOT.</summary>
+        /// <remarks>
+        /// Not RuntimeFeature.IsDynamicCodeCompiled: a project with PublishAot says no there from its first dotnet run on, although it runs with a JIT until it is
+        /// published, and so does every program of a single file. This one asks how many methods the JIT has made. NativeAOT's own answer is a plain 0, so its compiler
+        /// leaves out all that is only for a JIT.
+        /// </remarks>
+        private static bool HasJit => global::System.Runtime.JitInfo.GetCompiledMethodCount() != 0;
+
+        /// <summary>Nothing, but the JIT has to make it: code from ahead of time never has methods that ask for all optimisations. Without it <see cref="HasJit"/> would
+        /// depend on what else has run before.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        private static void Warm() { }
 
         /// <summary>A number of this program's own stamp.</summary>
         /// <param name="at">Its place there.</param>
@@ -154,7 +180,8 @@ namespace AsmFoundation.Generated
             s_windows = OperatingSystem.IsWindows();
             if (image == null || Environment.GetEnvironmentVariable("ASM_INSIDE") == "0") return false;
             // Without a JIT the pieces are in their places already, or they never will be. And NativeAOT can leave out all of the rest.
-            if (!RuntimeFeature.IsDynamicCodeCompiled) return Stamped(StampReady) != 0;
+            Warm();
+            if (!HasJit) return Stamped(StampReady) != 0;
             try
             {
                 // An assembly that can be unloaded would leave the runtime with the address of a function that is gone.
@@ -927,7 +954,7 @@ namespace AsmFoundation.Generated
                 s_probing = s_image != null;
                 if (s_probing)
                 {
-                    if (RuntimeFeature.IsDynamicCodeCompiled) RuntimeHelpers.PrepareMethod(typeof(AsmInside).GetMethod(nameof(Probe), BindingFlags.Static | BindingFlags.NonPublic)!.MethodHandle);
+                    if (HasJit) RuntimeHelpers.PrepareMethod(typeof(AsmInside).GetMethod(nameof(Probe), BindingFlags.Static | BindingFlags.NonPublic)!.MethodHandle);
                     // Compile has seen the code, if it is in place. Otherwise the finished code lies where the function's address leads.
                     if (s_trap == null)
                     {

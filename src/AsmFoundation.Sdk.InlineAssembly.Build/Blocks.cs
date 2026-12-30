@@ -59,7 +59,7 @@ internal static class Blocks
         int count = text.Back.Count, longs = site.Rooms.Longs;
 
         // What the call itself answers: the method's result after a ret, or the one changed variable.
-        string got = prefix + "result", kind = Result(text);
+        string got = prefix + "result", kind = Result(site);
         // Nothing but moves may stand between the key and the call. So whatever takes more is done before: a branch for a bool, a method in a hole.
         AsmOperand[] first = [.. text.Operands.Where(o => o.Symbol is not (ILocalSymbol or IParameterSymbol) || o.Type!.SpecialType == SpecialType.System_Boolean)];
         string before = string.Concat(first.Select((o, i) => $"{(o.Vector ? Keyword(o) : "long")} {prefix}value{i} = {Bits(o, Value(text, o, flow, spell))}; ")) + (site.Held && longs > 0 && !site.Bare ? $"long* {prefix}at = {frame}.At; " : "");
@@ -69,7 +69,7 @@ internal static class Blocks
         string start = longs == 0 || site.Bare ? "" : site.Held ? Held(site, frame) + " " : $"{Generated}.AsmFrame{longs} {frame}; {(either ? $"{frame}.S{count} = 0; " : "")}";
 
         string end = result is null ? " return;" : $" return {From(result, got)};";
-        if (!text.ThroughMemory) body += text.Flow != AsmFlow.GoesOn ? end : text.Back is [AsmOperand one] ? $" {Target(text, one, spell)} = {From(one.Type!, got)};" : "";
+        if (!text.ThroughMemory) body += text.Flow != AsmFlow.GoesOn ? end : text.Back is [AsmOperand one] ? $" {Target(text, one, spell)} = {From(one.Type!, site.Held && one.Vector ? Real(one, got) : got)};" : "";
         else
         {
             string back = string.Concat(text.Back.Select((o, i) => $" {Target(text, o, spell)} = {From(o.Type!, Slot(o, frame, i, site.Held))};"));
@@ -103,7 +103,7 @@ internal static class Blocks
             AsmText text = site.Text;
             string got = $"{Generated}.AsmBlocks.Look({Generated}.AsmBlocks.B{site.Index}({string.Join(", ", text.Operands.Select(o => Bits(o, Typed(o, Target(text, o, spell)))))}))";
             // The register's bits, whichever register it is. The conversion behind it turns them back, and the JIT drops both.
-            string bits = Result(text) switch { "double" => $"global::System.BitConverter.DoubleToInt64Bits({got})", "float" => $"global::System.BitConverter.SingleToInt32Bits({got})", _ => got };
+            string bits = Result(site) switch { "double" => $"global::System.BitConverter.DoubleToInt64Bits({got})", "float" => $"global::System.BitConverter.SingleToInt32Bits({got})", _ => got };
             return $"{Generated}.AsmImage.F{site.Index} != 0 ? new {Answer}({bits}) : ";
         }
     }
@@ -127,7 +127,7 @@ internal static class Blocks
     /// <exception cref="AsmException">More values than registers.</exception>
     public static string Method(Site site)
     {
-        string result = Result(site.Text);
+        string result = Result(site);
         string call = Run(site, result, "r", key => Call(site, site.Text.Operands.Select((_, i) => "p" + i), "(long*)&frame", key), site.Bare ? $"AsmFrame{site.Rooms.Longs} frame; " : "");
         // Inlined by force: otherwise every value makes a detour through a second call.
         return "        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining), global::System.Runtime.CompilerServices.SkipLocalsInit, global::System.Diagnostics.StackTraceHidden]\n"
@@ -149,7 +149,7 @@ internal static class Blocks
         // The same values in the same registers as the machine code's function, and the key behind them.
         IEnumerable<string> takes = text.Operands.Select((o, i) => $"{(o.Vector ? Keyword(o) : "long")} p{i}").Concat(site.Bare ? [] : [.. Enumerable.Range(0, site.Rooms.Fill).Select(i => $"long e{i}"), .. site.Rooms.Longs > 0 ? new[] { "long* frame" } : []]).Concat(text.X64 ? ["ulong key"] : []);
         string call = Call(site, text.Operands.Select((_, i) => "p" + i), site.Bare ? "(long*)&frame" : "frame", null);
-        return $"        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]\n        internal static {Returned(text)} C{site.Index}({string.Join(", ", takes)}) {(site.Bare ? $"{{ AsmFrame{site.Rooms.Longs} frame; {(Returned(text) == "void" ? "" : "return ")}{call}; }}" : $"=> {call};")}\n";
+        return $"        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]\n        internal static {Returned(site)} C{site.Index}({string.Join(", ", takes)}) {(site.Bare ? $"{{ AsmFrame{site.Rooms.Longs} frame; {(Returned(site) == "void" ? "" : "return ")}{call}; }}" : $"=> {call};")}\n";
     }
 
     /// <summary>The call with everything that turns it into a place for the text.</summary>
@@ -167,9 +167,13 @@ internal static class Blocks
     /// parts of it are written to memory in front of the call. Numbers of 16 bits are too cheap to be moved, and the field is
     /// volatile, so nothing passes by.
     /// </para>
+    /// <para>
+    /// Between the call and the instructions without a meaning only its result may be put away. In async methods and iterators a debug build makes a field of every
+    /// variable, and would load the object in between. It cannot do that with a variable of a ref struct, so there the call gives back one of those.
+    /// </para>
     /// </remarks>
     /// <param name="site">The place.</param>
-    /// <param name="kind">What <see cref="Result"/> gives.</param>
+    /// <param name="kind">What <see cref="Result(Site)"/> gives.</param>
     /// <param name="name">The variable for the answer.</param>
     /// <param name="call">Writes the call, see <see cref="Call"/> for what it is given.</param>
     /// <param name="local">Declares the local that only the function wants, in front of its call; empty when there is none, or when it is there already.</param>
@@ -177,12 +181,13 @@ internal static class Blocks
     private static string Run(Site site, string kind, string name, Func<string?, string> call, string local)
     {
         bool stops = site.Text.CanStop;
-        string type = Returned(site.Text), got = stops ? name + "_and" : name, take = type == "void" ? "" : got + " = ", why = kind == "void" ? got : got + ".Stop";
+        // The answer is the result itself, or a struct with the result in it.
+        string type = Returned(site), got = type == kind || type == "long" ? name : name + "_and", take = type == "void" ? "" : got + " = ", why = kind != "void" ? got + ".Stop" : type == "long" ? got : got + ".Value";
         bool x64 = site.X64;
         string spare = string.Concat(Enumerable.Repeat(x64 ? " global::System.Runtime.Intrinsics.X86.Sse.StoreFence();" : " global::System.Runtime.Intrinsics.Arm.ArmBase.Yield();", site.Spare));
         string marks = x64 ? "" : $"{Generated}.AsmMarks.Mark = 0x{site.Key & 0xFFFF:X4}; {Generated}.AsmMarks.Mark = 0x{site.Key >> 32 & 0xFFFF:X4}; ";
         return $"{(type == "void" ? "" : $"{type} {got}; ")}if ({Generated}.AsmImage.I{site.Index} && global::System.Numerics.Vector<byte>.Count != 0) {{ {marks}{take}{call(x64 ? Key(site) : "")};{spare} }} else {(local.Length > 0 ? $"{{ {local}{take}{call(null)}; }}" : $"{take}{call(null)};")}"
-            + (!stops ? "" : $" if ({why} != 0) {Generated}.AsmBlocks.Stopped((long){why});{(kind == "void" ? "" : $" {kind} {name} = {got}.Value;")}");
+            + (stops ? $" if ({why} != 0) {Generated}.AsmBlocks.Stopped((long){why});" : "") + (kind == "void" || got == name ? "" : $" {kind} {name} = {got}.Value;");
     }
 
     /// <summary>A place's key as C# writes it.</summary><param name="site">The place.</param><returns>The number; 0 for one that has none, so that nobody looks for it.</returns>
@@ -202,29 +207,45 @@ internal static class Blocks
         Rooms rooms = site.Rooms;
         string all = string.Join(", ", values.Concat(key is not null && site.Bare ? [] : [.. Enumerable.Repeat("0", rooms.Fill), .. rooms.Longs > 0 ? new[] { address } : []]).Concat(string.IsNullOrEmpty(key) ? [] : [key]));
         if (key is not null) return $"{Generated}.AsmBlocks.C{site.Index}({all})";
-        IEnumerable<string> types = text.Operands.Select(o => o.Vector ? Keyword(o) : "long").Concat(Enumerable.Repeat("long", rooms.Fill)).Concat(rooms.Longs > 0 ? ["long*"] : []).Append(Returned(text));
+        IEnumerable<string> types = text.Operands.Select(o => o.Vector ? Keyword(o) : "long").Concat(Enumerable.Repeat("long", rooms.Fill)).Concat(rooms.Longs > 0 ? ["long*"] : []).Append(Returned(site));
         return $"((delegate*<{string.Join(", ", types)}>){Generated}.AsmImage.F{site.Index})({all})";
     }
 
     /// <summary>What the machine code hands back in the result's register.</summary>
-    /// <param name="text">The text.</param>
-    /// <returns>float, double, long or void: the method's own result after ret, the value of an expression, otherwise the one changed variable that needs no memory.</returns>
-    internal static string Result(AsmText text) => !text.Block ? Native(text.Answer.Type!)
+    /// <param name="site">The place.</param>
+    /// <returns>float, double, long or void: the method's own result after ret, the value of an expression, otherwise the one changed variable that needs no memory. In an async
+    /// method or an iterator the bits of a floating-point number come as a long: the systems do not agree about the register of a struct with a double in it.</returns>
+    internal static string Result(Site site) => Result(site.Text) is var result && site.Held && result != "void" ? "long" : result;
+
+    /// <summary>The same without a look at the C# around the place.</summary><param name="text">The text.</param><returns>float, double, long or void.</returns>
+    private static string Result(AsmText text) => !text.Block ? Native(text.Answer.Type!)
         : text.Flow == AsmFlow.GoesOn ? text.Back is [AsmOperand one] && !text.ThroughMemory ? Native(one.Type!) : "void"
         : text.Home!.ReturnsVoid ? "void" : Native(text.Home.ReturnType);
 
     /// <summary>What a call of the machine code gives back: the result, and in the register beside it the exception that C# shall throw, when the text can ask for one.</summary>
     /// <remarks>Two registers and no memory, because .NET returns a struct of two numbers like that on ARM64, which is the only CPU with such texts. So it works in every place, also in a query or an async method.</remarks>
-    /// <param name="text">The text.</param>
-    /// <returns>What <see cref="Result"/> gives, or one of the structs that <see cref="ImageWriter"/> writes; long alone for a text without a result.</returns>
-    private static string Returned(AsmText text) => !text.CanStop ? Result(text) : Result(text) switch { "void" => "long", "long" => $"{Generated}.AsmLong", "double" => $"{Generated}.AsmDouble", _ => $"{Generated}.AsmSingle" };
+    /// <param name="site">The place.</param>
+    /// <returns>What <see cref="Result(Site)"/> gives, or one of the structs that <see cref="ImageWriter"/> writes; for a text without a result that can stop the exception alone.</returns>
+    private static string Returned(Site site) => (Result(site), site.Text.CanStop) switch
+    {
+        ("void", false) => "void",
+        ("void", true) or ("long", false) => site.Held ? $"{Generated}.AsmOne" : "long",
+        (var real, false) => real,
+        ("long", true) => $"{Generated}.AsmLong",
+        ("double", true) => $"{Generated}.AsmDouble",
+        _ => $"{Generated}.AsmSingle",
+    };
 
     /// <summary>A changed value where the machine code has left it.</summary>
     /// <param name="operand">The value.</param><param name="frame">The local's name.</param><param name="place">The value's number among the changed ones.</param>
     /// <param name="held">Whether the local is in an async method or an iterator, where C# takes no address of it.</param>
     /// <returns>An expression of the type <see cref="Native"/> gives.</returns>
-    private static string Slot(AsmOperand operand, string frame, int place, bool held) => !operand.Vector ? $"{frame}.S{place}" : !held ? $"*({Native(operand.Type!)}*)&{frame}.S{place}"
-        : operand.Size == 8 ? $"global::System.BitConverter.Int64BitsToDouble({frame}.S{place})" : $"global::System.BitConverter.Int32BitsToSingle(unchecked((int){frame}.S{place}))";
+    private static string Slot(AsmOperand operand, string frame, int place, bool held) => !operand.Vector ? $"{frame}.S{place}" : held ? Real(operand, $"{frame}.S{place}") : $"*({Native(operand.Type!)}*)&{frame}.S{place}";
+
+    /// <summary>A floating-point number from its bits.</summary>
+    /// <param name="operand">The value that it is for.</param><param name="bits">An expression of the type long.</param>
+    /// <returns>An expression of the type double or float.</returns>
+    private static string Real(AsmOperand operand, string bits) => operand.Size == 8 ? $"global::System.BitConverter.Int64BitsToDouble({bits})" : $"global::System.BitConverter.Int32BitsToSingle(unchecked((int){bits}))";
 
     /// <summary>A value as C# has it at the block.</summary>
     /// <param name="text">The block.</param>

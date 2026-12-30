@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Mistakes in assembly, one a line, each with the code that the build has to answer with at exactly that place: tests/AsmSdk.Tests/InlineAssemblyTests.cs
+    reads them out of the comments. Which = Checks has those that the package's checks find, Which = Assemblers those that NASM and llvm-mc find, who get
+    their turn only when the checks have nothing against a project.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Which Condition="'$(Which)' == ''">Checks</Which>
+    <IntermediateOutputPath>obj/$(Which)/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Which).cs" />
+    <PackageReference Include="AsmFoundation.Sdk.InlineAssembly" Version="$(AsmSdkVersion)" />
+  </ItemGroup>
+</Project>

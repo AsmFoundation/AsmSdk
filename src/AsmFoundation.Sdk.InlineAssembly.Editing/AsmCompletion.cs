@@ -16,8 +16,8 @@ namespace AsmFoundation.Sdk.InlineAssembly;
 
 /// <summary>The completion list inside a string of assembly: instructions first on a line, then the C# variables in reach, labels and registers.</summary>
 /// <remarks>
-/// Roslyn loads it from the package, so Visual Studio and VS Code show it without a plugin. Rider does not: it asks
-/// packages for analyzers and fixes only. The list knows nothing about operand forms; the assembler does.
+/// Roslyn loads it from the package, so Visual Studio, VS Code and Rider (since 2025.2) show it without a plugin. The list knows nothing about
+/// operand forms; the assembler does.
 /// </remarks>
 [ExportCompletionProvider(nameof(AsmCompletion), LanguageNames.CSharp)]
 public sealed class AsmCompletion : CompletionProvider

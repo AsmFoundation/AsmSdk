@@ -2,7 +2,8 @@
 /// <remarks>
 /// A program has made them, and <c>results.txt</c> has what they do on an x64 CPU. The registers come out of the memory in front of each text and go back into
 /// it behind, so a register with a wrong value in it is seen. Addresses never get into the results, because they differ from run to run.
-/// <para>To add a text, add a method and its line in <see cref="All"/>, run the program on an x64 machine and add the new line to results.txt.</para>
+/// <para>To add a text, add a method and its line in <see cref="All"/>, run the program on an x64 machine and add the new line to results.txt. The program says so when a text
+/// stops and its line does not have the last <c>true</c>.</para>
 /// </remarks>
 internal static unsafe class Texts
 {
@@ -40,14 +41,14 @@ internal static unsafe class Texts
         new(&T224, false), new(&T225, false), new(&T226, false), new(&T227, false), new(&T228, false), new(&T229, false), new(&T230, false), new(&T231, false),
         new(&T232, false), new(&T233, false), new(&T234, false), new(&T235, false), new(&T236, false), new(&T237, false), new(&T238, false), new(&T239, false),
         new(&T240, false), new(&T241, false), new(&T242, false), new(&T243, false), new(&T244, false), new(&T245, false), new(&T246, false), new(&T247, false),
-        new(&T248, false), new(&T249, false), new(&T250, false), new(&T251, false), new(&T252, false), new(&T253, false), new(&T254, false), new(&T255, false),
-        new(&T256, false), new(&T257, false), new(&T258, false), new(&T259, false), new(&T260, false), new(&T261, false), new(&T262, false), new(&T263, false),
-        new(&T264, false), new(&T265, false), new(&T266, false), new(&T267, false), new(&T268, false), new(&T269, false), new(&T270, false), new(&T271, false),
-        new(&T272, false), new(&T273, false), new(&T274, false), new(&T275, false), new(&T276, false), new(&T277, false), new(&T278, false), new(&T279, false),
-        new(&T280, false), new(&T281, false), new(&T282, false), new(&T283, false), new(&T284, false), new(&T285, false), new(&T286, false), new(&T287, false),
-        new(&T288, false), new(&T289, false), new(&T290, false), new(&T291, false), new(&T292, false), new(&T293, false), new(&T294, false), new(&T295, false),
-        new(&T296, false), new(&T297, false), new(&T298, false), new(&T299, false), new(&T300, false), new(&T301, false), new(&T302, false), new(&T303, false),
-        new(&T304, false), new(&T305, false), new(&T306, false), new(&T307, false), new(&T308, false), new(&T309, false), new(&T310, false), new(&T311, false),
+        new(&T248, false), new(&T249, false), new(&T250, false, true), new(&T251, false, true), new(&T252, false, true), new(&T253, false, true), new(&T254, false, true), new(&T255, false, true),
+        new(&T256, false, true), new(&T257, false, true), new(&T258, false), new(&T259, false, true), new(&T260, false, true), new(&T261, false, true), new(&T262, false, true), new(&T263, false, true),
+        new(&T264, false, true), new(&T265, false, true), new(&T266, false), new(&T267, false), new(&T268, false), new(&T269, false), new(&T270, false, true), new(&T271, false, true),
+        new(&T272, false, true), new(&T273, false, true), new(&T274, false), new(&T275, false, true), new(&T276, false, true), new(&T277, false), new(&T278, false, true), new(&T279, false, true),
+        new(&T280, false), new(&T281, false), new(&T282, false, true), new(&T283, false, true), new(&T284, false), new(&T285, false, true), new(&T286, false, true), new(&T287, false, true),
+        new(&T288, false, true), new(&T289, false, true), new(&T290, false, true), new(&T291, false, true), new(&T292, false, true), new(&T293, false), new(&T294, false, true), new(&T295, false, true),
+        new(&T296, false, true), new(&T297, false, true), new(&T298, false, true), new(&T299, false), new(&T300, false, true), new(&T301, false, true), new(&T302, false, true), new(&T303, false, true),
+        new(&T304, false), new(&T305, false, true), new(&T306, false), new(&T307, false, true), new(&T308, false, true), new(&T309, false), new(&T310, false), new(&T311, false),
         new(&T312, false), new(&T313, false), new(&T314, false), new(&T315, false), new(&T316, false), new(&T317, false), new(&T318, false), new(&T319, false),
         new(&T320, false), new(&T321, false), new(&T322, false), new(&T323, false), new(&T324, false), new(&T325, false), new(&T326, false), new(&T327, false),
         new(&T328, false), new(&T329, false), new(&T330, false), new(&T331, false), new(&T332, false), new(&T333, false), new(&T334, false), new(&T335, false),
@@ -771,10 +772,13 @@ internal static unsafe class Texts
 /// <summary>One of the texts.</summary>
 /// <param name="text">The method around it, which gets the address of its memory.</param>
 /// <param name="reals">Whether it calculates with floating-point numbers, so that the memory shall hold some that make sense.</param>
-internal readonly unsafe struct Case(delegate*<byte*, void> text, bool reals)
+/// <param name="stops">Whether it divides by zero, or gets a quotient that is too long, in one of its states: the CPU stops it there.</param>
+internal readonly unsafe struct Case(delegate*<byte*, void> text, bool reals, bool stops = false)
 {
     /// <summary>The method around the text, which gets the address of its memory.</summary>
     public delegate*<byte*, void> Text { get; } = text;
     /// <summary>Whether it calculates with floating-point numbers.</summary>
     public bool Reals { get; } = reals;
+    /// <summary>Whether the CPU stops it in one of its states. Where a text is only called, .NET takes that for a crash and ends the program, so it does not run there.</summary>
+    public bool Stops { get; } = stops;
 }

@@ -73,10 +73,31 @@ internal static class Harness
     /// <summary>The first text of a file.</summary>
     /// <param name="compilation">The file with the words beside it.</param>
     /// <returns>The text as the package reads it.</returns>
-    public static AsmText Text(CSharpCompilation compilation)
+    public static AsmText Text(CSharpCompilation compilation) => Texts(compilation).First();
+
+    /// <summary>All texts of a file.</summary>
+    /// <param name="compilation">The file with the words beside it.</param>
+    /// <returns>The texts as the package reads them, from top to bottom.</returns>
+    public static IEnumerable<AsmText> Texts(CSharpCompilation compilation)
     {
         SyntaxTree tree = compilation.SyntaxTrees[0];
         SemanticModel model = compilation.GetSemanticModel(tree);
-        return tree.GetRoot(TestContext.Current.CancellationToken).DescendantNodes().OfType<ExpressionSyntax>().Select(e => AsmText.Read(e, model, TestContext.Current.CancellationToken)).First(t => t is not null)!;
+        return tree.GetRoot(TestContext.Current.CancellationToken).DescendantNodes().OfType<ExpressionSyntax>().Select(e => AsmText.Read(e, model, TestContext.Current.CancellationToken)).OfType<AsmText>();
+    }
+
+    /// <summary>A text's lines with the C# in their holes.</summary>
+    /// <param name="text">A translation, or a text from a file.</param>
+    /// <returns>What somebody would write to get the same.</returns>
+    public static IEnumerable<string> Lines(AsmText text)
+    {
+        for (int i = 0; i < text.Lines; i++)
+        {
+            AsmLine line = text.Raw(i);
+            string shown = line.Text;
+            // From the end, so that the places in front stay right.
+            foreach ((int at, string name) in line.Holes.OrderByDescending(h => h.Key)) shown = shown[..at] + name + shown[at..].TrimStart(AsmLine.Hole);
+            // Without holes C#'s names stand there already.
+            yield return shown;
+        }
     }
 }

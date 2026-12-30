@@ -12,12 +12,14 @@ internal static class ObjectFile
 {
     /// <summary>The kinds of sections that are looked at: contents, names of symbols, places to be filled in.</summary>
     private const int Contents = 1, Names = 3, FillIn = 4;
+    /// <summary>The flag of a section that a program has in its memory. Notes for debuggers have none.</summary>
+    private const int Loaded = 2;
 
     /// <summary>Reads the code of an ELF object for ARM64.</summary>
     /// <param name="path">The file.</param>
     /// <returns>The bytes of .text, and the places in them that want to be filled in later, each with the name that stands behind it; empty for a place in the code itself.</returns>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    /// <exception cref="AsmException">It is no such file, or it has contents in another section.</exception>
+    /// <exception cref="AsmException">It is no such file, or a text has put something into another section, as with .data.</exception>
     public static (byte[] Code, IReadOnlyList<(int At, string Name)> Open) Read(string path)
     {
         byte[] file = File.ReadAllBytes(path);
@@ -28,7 +30,14 @@ internal static class ObjectFile
         for (int i = 0; i < count; i++)
         {
             int head = heads + size * i;
-            if (Name(names + Int(head)) != ".text" || Int(head + 4) != Contents) continue;
+            string name = Name(names + Int(head));
+            if (name != ".text" || Int(head + 4) != Contents)
+            {
+                // How to unwind the stack is nothing that a text could tell .NET, and compilers write it into everything.
+                if ((Long(head + 8) & Loaded) != 0 && Long(head + 0x20) > 0 && name != ".eh_frame" && Int(head + 4) != FillIn)
+                    throw new AsmException($"AsmFoundation.Sdk.InlineAssembly : error ASM0217: A text for ARM64 puts something into the section {name}, and only what stands among its own lines comes along. Leave out .data and .section, and jump over the data");
+                continue;
+            }
             text = i;
             code = file[Long(head + 0x18)..(Long(head + 0x18) + Long(head + 0x20))];
         }

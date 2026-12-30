@@ -27,6 +27,8 @@ internal static class Faults
         check("a value in a query", Name(() => (from n in new[] { 2, 1, 0 } select asm["mov eax, 10; cdq; idiv n"] ?? 10 / n).Sum()), nameof(DivideByZeroException));
         check("a value of floating point beside a division", (Ratio(100, 7), Name(() => Ratio(1, 0))), (14.0, nameof(DivideByZeroException)));
         check("an asynchronous method", (await Later(10, 5), await Later(10, 0)), ("2", nameof(DivideByZeroException)));
+        check("floating point in an asynchronous method", (await Share(100, 8), await Share(1, 0)), (12.0, double.NaN));
+        check("an asynchronous method without a result", (await Tried(5), await Tried(0)), (true, false));
         check("an iterator", Name(() => Steps(3).Sum()), nameof(DivideByZeroException));
         check("in a loop with the work of the garbage collector", Often(2000), 1000);
         check("a stack that was moved", (Moved(100, 7), Name(() => Moved(100, 0))), (14L, nameof(DivideByZeroException)));
@@ -174,6 +176,27 @@ internal static class Faults
             return $"{a}";
         }
         catch (DivideByZeroException e) { return e.GetType().Name; }
+    }
+
+    /// <summary>The same with a result that is no integer.</summary><param name="a">A number.</param><param name="b">Another.</param><returns>The quotient without what is behind the point, or NaN.</returns>
+    private static async Task<double> Share(int a, int b)
+    {
+        double share = 0;
+        await Task.Yield();
+        try { asm = "mov eax, a; cdq; idiv b; cvtsi2sd share, eax"; }
+        catch (DivideByZeroException) { share = double.NaN; }
+        await Task.Yield();
+        return share;
+    }
+
+    /// <summary>The same for a text that changes nothing: all it can do is stop.</summary><param name="b">A number.</param><returns>Whether something can be divided by it.</returns>
+    private static async Task<bool> Tried(int b)
+    {
+        await Task.Yield();
+        try { asm = "mov eax, 1; cdq; idiv b"; }
+        catch (DivideByZeroException) { return false; }
+        await Task.Yield();
+        return true;
     }
 
     /// <summary>An exception from an iterator.</summary><param name="n">Where to begin; it goes down to 0.</param><returns>Quotients, and then the exception.</returns>

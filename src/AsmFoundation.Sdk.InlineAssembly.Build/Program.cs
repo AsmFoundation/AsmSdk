@@ -52,7 +52,7 @@ static void Make(string file)
     var added = new List<string>();
     if (rewriter.Sites.Count > 0)
     {
-        Images images = new Assembler(settings.Tools, settings.Output).Make(rewriter.Sites);
+        Images images = new Assembler(settings.Tools, settings.Output, settings.Severities).Make(rewriter.Sites);
         Save(image, ImageWriter.Write(rewriter.Sites, images));
         // The image first: C# runs what the files have to run at the start of the program in the files' order, and it has to be there before
         // anything of the project's own.
@@ -70,7 +70,9 @@ static void Make(string file)
     File.WriteAllLines(Path.Combine(settings.Output, "removed.txt"), written.Keys.Select(settings.Name));
     File.WriteAllLines(Path.Combine(settings.Output, "added.txt"), [.. added, .. written.Values]);
     // Every place inside, on every system: the build stops otherwise. Seen with -v:normal.
-    if (rewriter.Sites.Count > 0) Console.WriteLine($"AsmFoundation.Sdk.InlineAssembly: {rewriter.Sites.Count} places with assembly in {written.Count} files");
+    if (rewriter.Sites.Count > 0) Console.WriteLine($"AsmFoundation.Sdk.InlineAssembly: {Many(rewriter.Sites.Count, "place")} with assembly in {Many(written.Count, "file")}");
+
+    static string Many(int count, string what) => $"{count} {what}{(count == 1 ? "" : "s")}";
 }
 
 // Leaves a file alone that would not change: its new date alone would make MSBuild compile the project again.

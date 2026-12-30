@@ -22,18 +22,23 @@ internal static class ImageWriter
         text.Append("namespace AsmFoundation.Generated\n{\n");
         // One type for each size: the C# function's stack grows by what the text needs and by nothing else.
         foreach (int longs in sites.Where(s => !s.Held).Select(s => s.Rooms.Longs).Where(n => n > 0).Distinct().Order())
-            text.Append($"    /// <summary>Where a text leaves changed variables for C#, and what it needs to find back when it is called.</summary>\n    internal struct AsmFrame{longs} {{ public long {string.Join(", ", Enumerable.Range(0, longs).Select(i => $"S{i}"))}; }}\n");
+            text.Append($"    /// <summary>Where a text leaves changed variables for C#, and what it needs to find back when it is called.</summary>\n{Embedded}    internal struct AsmFrame{longs} {{ public long {string.Join(", ", Enumerable.Range(0, longs).Select(i => $"S{i}"))}; }}\n");
         foreach (int longs in sites.Where(s => s.Held).Select(s => s.Rooms.Longs).Where(n => n > 0).Distinct().Order())
-            text.Append($"    /// <summary>The same for async methods and iterators. C# may make fields of their variables, but never of one of a ref struct, so its address stays right.</summary>\n    internal unsafe ref struct AsmHeld{longs}\n    {{\n        public long {string.Join(", ", Enumerable.Range(0, longs).Select(i => $"S{i}"))};\n"
+            text.Append($"    /// <summary>The same for async methods and iterators. C# may make fields of their variables, but never of one of a ref struct, so its address stays right.</summary>\n{Embedded}    internal unsafe ref struct AsmHeld{longs}\n    {{\n        public long {string.Join(", ", Enumerable.Range(0, longs).Select(i => $"S{i}"))};\n"
                 + "        /// <summary>The address, which C# itself takes of no variable in there.</summary>\n        public long* At { [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] get => (long*)global::System.Runtime.CompilerServices.Unsafe.AsPointer(ref S0); }\n    }\n");
-        foreach (string type in sites.Where(s => s.Text.CanStop).Select(s => Blocks.Result(s.Text)).Where(r => r != "void").Distinct().Order())
-            text.Append($"    /// <summary>A text's result, and what C# shall throw instead of using it: nothing, or one of the two numbers of AsmBlocks.Stopped.</summary>\n    internal struct Asm{type switch { "long" => "Long", "double" => "Double", _ => "Single" }} {{ public {type} Value, Stop; }}\n");
-        text.Append("    /// <summary>The methods that stand for the texts in C#.</summary>\n    internal static unsafe class AsmBlocks\n    {\n");
+        if (sites.Any(s => s.Held))
+            text.Append($"    /// <summary>A text's result there, for the few instructions behind its call. A debug build makes a field of every other variable, and loading the object for that would come in between.</summary>\n{Embedded}    internal ref struct AsmOne {{ public long Value; }}\n");
+        foreach (string type in sites.Where(s => s.Text.CanStop).Select(Blocks.Result).Where(r => r != "void").Distinct().Order())
+            text.Append($"    /// <summary>A text's result, and what C# shall throw instead of using it: nothing, or one of the two numbers of AsmBlocks.Stopped.</summary>\n{Embedded}    internal ref struct Asm{type switch { "long" => "Long", "double" => "Double", _ => "Single" }} {{ public {type} Value, Stop; }}\n");
+        text.Append($"    /// <summary>The methods that stand for the texts in C#.</summary>\n{Embedded}    internal static unsafe class AsmBlocks\n    {{\n");
         foreach (Site site in sites.Where(s => !s.Text.Block)) text.Append(Blocks.Method(site));
         foreach (Site site in sites) text.Append(Blocks.Place(site));
         text.Append(Helpers).Append("    }\n}\n");
         return text.ToString();
     }
+
+    /// <summary>In front of every type, so that no other assembly sees it: it may have texts of its own, and InternalsVisibleTo may let it in.</summary>
+    private const string Embedded = "    [global::Microsoft.CodeAnalysis.Embedded]\n";
 
     /// <summary>What the copies call beside the texts themselves.</summary>
     private const string Helpers = """
@@ -93,6 +98,7 @@ internal static class ImageWriter
             using System.Runtime.InteropServices;
 
             /// <summary>Maps the image that fits this process and knows where each text is in it.</summary>
+            [global::Microsoft.CodeAnalysis.Embedded]
             internal static unsafe class AsmImage
             {
                 /// <summary>Where the image is; 0 in a process that has none or may have none.</summary>

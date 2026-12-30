@@ -25,10 +25,11 @@ for (int round = args is ["often"] ? 100 : 1; round > 0; round--)
     Vectors.Run(Check);
 }
 if (args is ["stress"] && asm.running.Contains("inside")) Check("mistakes while the garbage collector works", Threads.Stress(TimeSpan.FromSeconds(4)), 0L);
-Check("a collection need not wait for a loop of texts", Threads.Waits() < TimeSpan.FromSeconds(2), true);
+TimeSpan waited = Threads.Waits();
+Check($"a collection need not wait for a loop of texts, and waited {waited.TotalMilliseconds:0} ms", waited < TimeSpan.FromSeconds(2), true);
 
 (int placed, int called) = AsmFoundation.Generated.AsmInside.Done;
-Console.WriteLine($"{passed} passed, {failed} failed on {RuntimeInformation.RuntimeIdentifier}; {asm.running}, {called} places called{(called > 0 ? $", the last one text {AsmFoundation.Generated.AsmInside.Missed}" : "")}{(placed > 0 ? "" : ", none inside")}");
+Console.WriteLine($"{passed} passed, {failed} failed on {RuntimeInformation.RuntimeIdentifier} with {RuntimeInformation.FrameworkDescription}; {asm.running}, {called} places called{(called > 0 ? $", the last one text {AsmFoundation.Generated.AsmInside.Missed}" : "")}{(placed > 0 ? "" : ", none inside")}");
 return failed;
 
 // Compares a result with what plain C# gives.
@@ -73,24 +74,28 @@ internal static unsafe class Threads
     /// <returns>The time for five of them.</returns>
     public static TimeSpan Waits()
     {
-        using var ready = new ManualResetEventSlim();
-        bool stop = false;
-        int result = 0;
-        var thread = new Thread(() =>
+        while (true)
         {
-            int n = 0;
-            ready.Set();
-            while (!Volatile.Read(ref stop)) asm = "inc n; imul n, 3";
-            result = n;
-        });
-        thread.Start();
-        ready.Wait();
-        var clock = Stopwatch.StartNew();
-        for (int i = 0; i < 5; i++) GC.Collect();
-        TimeSpan time = clock.Elapsed;
-        Volatile.Write(ref stop, true);
-        thread.Join();
-        return result == 0 ? TimeSpan.MaxValue : time;
+            using var ready = new ManualResetEventSlim();
+            bool stop = false;
+            int result = 0;
+            var thread = new Thread(() =>
+            {
+                int n = 0;
+                ready.Set();
+                while (!Volatile.Read(ref stop)) asm = "inc n; imul n, 3";
+                result = n;
+            });
+            thread.Start();
+            ready.Wait();
+            var clock = Stopwatch.StartNew();
+            for (int i = 0; i < 5; i++) GC.Collect();
+            TimeSpan time = clock.Elapsed;
+            Volatile.Write(ref stop, true);
+            thread.Join();
+            // On a busy computer the other thread may be put aside before its loop has begun. Then nothing was measured.
+            if (result != 0) return time;
+        }
     }
 
     /// <summary>A loop over pinned memory.</summary><param name="data">Three numbers.</param><returns>Their sum.</returns>

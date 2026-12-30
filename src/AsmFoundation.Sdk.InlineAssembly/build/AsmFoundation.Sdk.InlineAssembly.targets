@@ -20,6 +20,7 @@
       ASM0294  the .NET SDK is older than 10, or has no compiler library where it should be
       ASM0295  AllowUnsafeBlocks is switched off
       ASM0296  the build step could not be started (from the task AsmInlineStep)
+      ASM0297  LangVersion asks for a C# older than 12
     All others come from the build step and are explained in the documentation's list of codes.
   -->
   <PropertyGroup>
@@ -65,6 +66,8 @@
     <Error Condition="$([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '10.0'))" Code="ASM0294" Text="Assembly in C# needs the .NET SDK 10 or later to build, and this is $(NETCoreSdkVersion). The project itself may stay with an older target framework." />
     <Error Condition="!Exists('$(_AsmInlineCompiler)/Microsoft.CodeAnalysis.CSharp.dll')" Code="ASM0294" Text="The .NET SDK $(NETCoreSdkVersion) has no compiler library in $(_AsmInlineCompiler), where every SDK so far has had it. Please report this." />
     <Error Condition="'$(AllowUnsafeBlocks)' != 'true'" Code="ASM0295" Text="Assembly in C# needs AllowUnsafeBlocks, and this project switches it off. Your own code need not be unsafe; the C# that the package writes for the assembly is." />
+    <!-- .NET 8 itself begins with C# 12, so this is a project that asks for less. A name such as latest is new enough. -->
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(LangVersion)', '^(iso-?[12]|[1-9]|7\.[0-3]|1[01])(\.0)?$', System.Text.RegularExpressions.RegexOptions.IgnoreCase))" Code="ASM0297" Text="Assembly in C# needs C# 12 or later, and this project asks for C# $(LangVersion). Without LangVersion it gets the C# of its target framework, which is new enough." />
     <Error Condition="!Exists('$(_AsmInlineTools)')" Code="ASM0293" Text="AsmFoundation.Sdk.InlineAssembly has no assemblers for this build machine ($(NETCoreSdkRuntimeIdentifier)). It has them for Windows and Linux with x64 and ARM64 and for macOS with ARM64. Install NASM and LLVM, and set AsmInlineToolsPath to a folder with nasm and llvm-mc." />
     <PropertyGroup>
       <!-- Combine, because the obj folder may be anywhere: UseArtifactsOutput and programs of a single file give a full path. -->
@@ -78,6 +81,12 @@
       <_AsmInlineSetting Include="language $(LangVersion)" />
       <_AsmInlineSetting Include="@(_AsmInlineDefine->'define %(Identity)')" />
       <_AsmInlineSetting Include="@(EditorConfigFiles->'config %(FullPath)')" />
+      <!-- The compiler gets copies without any text in them, so the build step is the one who warns about texts, and it asks the same properties. -->
+      <_AsmInlineSetting Include="strict $(TreatWarningsAsErrors)" />
+      <_AsmInlineError Include="$(WarningsAsErrors)" />
+      <_AsmInlineWarning Include="$(WarningsNotAsErrors)" />
+      <_AsmInlineQuiet Include="$(NoWarn)" />
+      <_AsmInlineSetting Include="@(_AsmInlineError->'error %(Identity)');@(_AsmInlineWarning->'warning %(Identity)');@(_AsmInlineQuiet->'quiet %(Identity)')" />
       <_AsmInlineSetting Include="@(ReferencePathWithRefAssemblies->'ref %(FullPath)')" />
       <!-- Each file's full path to read it, and the name that the project gave it: MSBuild takes a file out by that name only. -->
       <_AsmInlineSetting Include="@(Compile->'file %(FullPath)|%(Identity)')" />

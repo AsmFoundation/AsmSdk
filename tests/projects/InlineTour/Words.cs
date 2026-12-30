@@ -14,6 +14,7 @@ internal static class Words
         check("one text for every CPU", Add(40, 2), 42);
         check("the closest text wins", Closest(), Expected);
         check("the closest value wins", ClosestValue(), Expected);
+        check("the closest value wins from behind, too", asm["mov eax, 1"] ?? asm.x64["mov eax, 2"] ?? asm.arm64["mov w0, #4"] ?? asm.win_x64["mov eax, 3"] ?? 0, Expected);
         check("a word that comes again begins something new", Twice(5), 7);
         check("C# for the system that has no text", OneSystem(10), 11);
         check("the question behind a text that runs everywhere", Skipped(), false);

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A library with assembly in it, as somebody would publish one: for .NET 10, for .NET 8, and for older frameworks, where the package has nothing to
+    offer and C# does the work. Its internal types are open to the program beside it, which has assembly of its own.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net8.0;netstandard2.0</TargetFrameworks>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <PackageId>Test.InlinePair</PackageId>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- PrivateAssets as "dotnet add package" writes it for a package that is only for building: without it the library's own package would name this one as a dependency. -->
+    <PackageReference Include="AsmFoundation.Sdk.InlineAssembly" Version="$(AsmSdkVersion)" PrivateAssets="all" />
+    <InternalsVisibleTo Include="InlinePair.App" />
+  </ItemGroup>
+</Project>
