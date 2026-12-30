@@ -221,6 +221,41 @@ public sealed class GivenABuildStep : IDisposable
         Assert.Equal(before, File.ReadAllBytes(own));
     }
 
+    /// <summary>A program whose linker was stopped names parts that its file does not have. The search for calls goes by addresses, so it must not even begin.</summary>
+    /// <param name="percent">How much of the program is there: most of it, half of it, and only a piece of its head.</param>
+    [Theory]
+    [InlineData(90)]
+    [InlineData(50)]
+    [InlineData(1)]
+    public void It_says_that_a_program_ends_too_early(int percent)
+    {
+        // An assembly of .NET is a program for Windows as far as its outside goes, and its first part, which is nearly all of it, counts as code.
+        byte[] windows = File.ReadAllBytes(typeof(AsmText).Assembly.Location), linux = Linux(256, 768);
+        foreach ((byte[] whole, string name) in new[] { (windows, "cut.dll"), (linux, "cut") })
+        {
+            string path = Write(name, "");
+            File.WriteAllBytes(path, whole);
+            Finished.Patch(path);
+            // Less than 65 bytes are no program of any kind.
+            File.WriteAllBytes(path, whole[..Math.Max(0x41, whole.Length * percent / 100)]);
+            AssertSays("ASM0292", $"{path} : error ASM0292: This program ends too early", () => Finished.Patch(path));
+        }
+    }
+
+    /// <summary>The smallest file that passes for a program for Linux: a head, and one part that is loaded as code.</summary>
+    /// <param name="at">Where the code begins.</param><param name="length">Its length. The file has 1024 bytes.</param>
+    /// <returns>The file, with nothing but zeros for code.</returns>
+    private static byte[] Linux(int at, int length)
+    {
+        byte[] file = new byte[1024];
+        "\u007fELF\u0002"u8.CopyTo(file);
+        (file[0x12], file[0x20], file[0x36], file[0x38]) = (0x3E, 0x40, 0x38, 1);
+        (file[0x40], file[0x44]) = (1, 5);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(0x40 + 8), at);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(0x40 + 32), length);
+        return file;
+    }
+
     /// <summary>
     /// A finished program of NativeAOT: the text goes behind the place of its call, the call goes, and the stamp says so. A key that stands where no call follows changes
     /// nothing but the count of places that are called, and doing it all again changes nothing at all.
@@ -232,13 +267,8 @@ public sealed class GivenABuildStep : IDisposable
     public void It_puts_a_text_into_a_finished_program(bool call)
     {
         const ulong Key = 0x1234_5678_9ABC_DEF1, Nothing = 0x2345_6789_9ABC_DEF1;
-        // The smallest file that passes for a program for Linux: a head, and one part that is loaded as code.
-        byte[] file = new byte[1024];
-        "\u007fELF\u0002"u8.CopyTo(file);
-        (file[0x12], file[0x20], file[0x36], file[0x38]) = (0x3E, 0x40, 0x38, 1);
         const int Code = 256, Stamp = 512, Table = 640;
-        (file[0x40], file[0x44], file[0x40 + 32]) = (1, 5, 128);
-        Number(0x40 + 8, Code);
+        byte[] file = Linux(Code, 128);
 
         // mov rsi, key; call [rip + 0]; sfence; sfence; ret. Or a ret in the place of the call.
         byte[] code = [0x48, 0xBE, .. BitConverter.GetBytes(Key), .. call ? new byte[] { 0xFF, 0x15, 0, 0, 0, 0 } : [0xC3, 0x90, 0x90, 0x90, 0x90, 0x90], 0x0F, 0xAE, 0xF8, 0x0F, 0xAE, 0xF8, 0xC3];

@@ -23,6 +23,7 @@ namespace AsmFoundation
     {
         // To C# a text sets a property, so every editor accepts it. The build step puts the machine code in its place. And "Route", because that is
         // the one language of strings that Roslyn lets a package colour.
+        // The types behind the word are marked as nothing to browse. Nobody writes their names, and VS Code would offer all five to everybody who types "asm".
 
         /// <summary>Assembly between lines of C#, for every CPU: <c>asm = "add a, b";</c></summary>
         /// <remarks>
@@ -54,7 +55,7 @@ namespace AsmFoundation
 
     /// <summary>The words behind <c>asm</c>: a text for one CPU or one system, a text as a value, and the questions about what runs.</summary>
     [InterpolatedStringHandler]
-    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode, global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
     internal sealed class AsmTexts
     {
         /// <summary>The object behind the word. Nothing is ever kept in it.</summary>
@@ -133,7 +134,7 @@ namespace AsmFoundation
 
     /// <summary>A text for one CPU or one system. It exists for the compiler only and holds nothing.</summary>
     [InterpolatedStringHandler]
-    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode, global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
     internal sealed class AsmText
     {
         /// <summary>The object behind the words.</summary>
@@ -169,7 +170,7 @@ namespace AsmFoundation
 
     /// <summary>The holes of a text that is a value. It only tells C# which values may stand there: every number, and every pointer.</summary>
     [InterpolatedStringHandler]
-    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode, global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
     internal ref struct AsmHoles
     {
         /// <summary>What C# calls first. It says that nobody wants the values: without the build step nothing can run here, so C# does not even evaluate them.</summary>
@@ -193,7 +194,7 @@ namespace AsmFoundation
     /// <c>float</c> and <c>double</c> the text's own register is xmm0, when C# makes one of them right where the text stands.
     /// </remarks>
     /// <param name="bits">The register's lower 64 bits.</param>
-    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode, global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
     internal readonly struct AsmResult(long bits)
     {
         /// <summary>The register's bits, for the conversions.</summary>
@@ -234,7 +235,7 @@ namespace AsmFoundation
     }
 
     /// <summary>The build step's answer to <c>asm.running</c>, and what happens without a build step. Its other half is there only in a build.</summary>
-    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode]
+    [global::Microsoft.CodeAnalysis.Embedded, global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage, global::System.Diagnostics.DebuggerNonUserCode, global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
     internal static partial class AsmRunning
     {
         /// <summary>Stops a program that has come to a text itself, as C# sees it. A build leaves none: it has put machine code in the place of each.</summary>

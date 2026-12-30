@@ -190,7 +190,7 @@ any other rule: `dotnet_diagnostic.ASM0206.severity = none`.
 | `ASM0227` | A source generator has written the C# around the text while the project was compiled, as from a `.razor` or `.cshtml` file, or the type of a value in the text. The build step runs before that | Put the method into a `.cs` file, for a component into `Name.razor.cs`; or declare the variable with a type of C# itself |
 | `ASM0290` | The value's type fits into no register | Its address, or a type that does |
 | `ASM0291` | The text and its values need more registers than there are | Several values in one array or struct, by its address |
-| `ASM0292` | Native AOT has made a program that is neither for Windows nor for Linux | |
+| `ASM0292` | Native AOT has made a program that is neither for Windows nor for Linux, or its file ends too early | |
 | `ASM0293` | The package has no assemblers for the machine that builds | `AsmInlineToolsPath` |
 | `ASM0294` | The .NET SDK is older than 10 | Install a newer one. The project's target framework may stay |
 | `ASM0295` | The project sets `AllowUnsafeBlocks` to `false` | Leave it out |

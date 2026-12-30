@@ -15,7 +15,7 @@ namespace AsmFoundation.Sdk.InlineAssembly.Build
         /// <remarks>Doing it again changes nothing, because the stamps say that it has been done. A program without any stamp stays as it is.</remarks>
         /// <param name="path">The program or library, for Windows or Linux.</param>
         /// <exception cref="IOException">The file cannot be read or written.</exception>
-        /// <exception cref="AsmException">It is no program of a kind that is known here, or its table is damaged.</exception>
+        /// <exception cref="AsmException">It is no program of a kind that is known here, or its file is cut off.</exception>
         public static void Patch(string path)
         {
             byte[] file = File.ReadAllBytes(path);
@@ -78,33 +78,43 @@ namespace AsmFoundation.Sdk.InlineAssembly.Build
         /// <summary>Finds out what kind of program it is, and where its machine code is.</summary>
         /// <param name="file">The program.</param><param name="path">Its name, for messages.</param>
         /// <returns>Whether it is for Windows and for ARM64, and the parts of the file that are loaded as code.</returns>
-        /// <exception cref="AsmException">It is neither a program for Windows nor one for Linux.</exception>
+        /// <exception cref="AsmException">It is neither a program for Windows nor one for Linux, or its file is cut off.</exception>
         private static (bool Windows, bool Arm64, List<(int, int)> Code) Read(byte[] file, string path)
         {
             var code = new List<(int, int)>();
-            if (file.Length > 0x40 && file[0] == 'M' && file[1] == 'Z')
+            try
             {
-                int head = Int(0x3C), sections = head + 24 + Short(head + 20);
-                for (int i = 0; i < Short(head + 6); i++)
-                    // "May be executed"; then the size and the place in the file.
-                    if ((Int(sections + 40 * i + 36) & 0x20000000) != 0) code.Add((Int(sections + 40 * i + 20), Int(sections + 40 * i + 16)));
-                return (true, Short(head + 4) == 0xAA64, code);
-            }
-            if (file.Length > 0x40 && file.AsSpan(0, 5).SequenceEqual("\u007fELF\u0002"u8))
-            {
-                int heads = Int(0x20);
-                for (int i = 0; i < Short(0x38); i++)
+                if (file.Length > 0x40 && file[0] == 'M' && file[1] == 'Z')
                 {
-                    int head = heads + i * Short(0x36);
-                    // Loaded, and executable.
-                    if (Int(head) == 1 && (Int(head + 4) & 1) != 0) code.Add((Int(head + 8), Int(head + 32)));
+                    int head = Int(0x3C), sections = head + 24 + Short(head + 20);
+                    for (int i = 0; i < Short(head + 6); i++)
+                        // "May be executed"; then the size and the place in the file.
+                        if ((Int(sections + 40 * i + 36) & 0x20000000) != 0) Part(Int(sections + 40 * i + 20), Int(sections + 40 * i + 16));
+                    return (true, Short(head + 4) == 0xAA64, code);
                 }
-                return (false, Short(0x12) == 0xB7, code);
+                if (file.Length > 0x40 && file.AsSpan(0, 5).SequenceEqual("\u007fELF\u0002"u8))
+                {
+                    int heads = Int(0x20);
+                    for (int i = 0; i < Short(0x38); i++)
+                    {
+                        int head = heads + i * Short(0x36);
+                        // Loaded, and executable.
+                        if (Int(head) == 1 && (Int(head + 4) & 1) != 0) Part(Int(head + 8), Int(head + 32));
+                    }
+                    return (false, Short(0x12) == 0xB7, code);
+                }
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // Its head says more than the file has: the linker was stopped, or the disk was full.
+                throw new AsmException($"{path} : error ASM0292: This program ends too early. Delete it and publish again");
             }
             throw new AsmException($"{path} : error ASM0292: Texts can be put into programs for Windows and Linux only");
 
             int Int(int at) => BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(at));
             int Short(int at) => BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(at));
+            // The search goes by addresses and asks nobody whether there is memory, so every part has to lie in the file.
+            void Part(int at, int length) => code.Add((at, file.AsSpan(at, length).Length));
         }
     }
 }

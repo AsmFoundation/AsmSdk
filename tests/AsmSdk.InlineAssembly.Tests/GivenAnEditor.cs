@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Completion;
 
 namespace AsmSdk.InlineAssembly.Tests;
@@ -56,6 +58,20 @@ public sealed class GivenAnEditor
         Assert.DoesNotContain("dword", others);
         // Outside of assembly C# has its list for itself.
         Assert.DoesNotContain("vfmadd231sd", await Editor.Completions(AnalyzerCases.Method(Signature, "asm = \"mov eax, count; ret\"; $$return count;")));
+    }
+
+    /// <summary>Behind <c>asm.</c> an editor offers the words, which is where somebody finds out what there is. The types behind them are in no list.</summary>
+    /// <remarks>Roslyn leaves out a type of a namespace without a using when it is marked as nothing to browse, also one of the same project. Methods it always shows, so the three that the compiler calls for a text with holes stay visible.</remarks>
+    /// <returns>A task that fails with the list, or with the type that has no mark.</returns>
+    [Fact]
+    public async Task Its_list_has_the_words_and_none_of_the_types_behind_them()
+    {
+        string[] words = await Editor.Completions(AnalyzerCases.Method("void M(int a)", "bool other = asm.$$skipped;"));
+        Assert.Equal(["arm64", "running", "skipped", "unix_x64", "win_x64", "x64"], words.Where(w => char.IsLower(w[0]) && !w.StartsWith("this", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        INamespaceSymbol ours = Harness.Compile("").GlobalNamespace.GetNamespaceMembers().Single(n => n.Name == "AsmFoundation");
+        INamedTypeSymbol[] behind = [.. ours.GetTypeMembers().Where(t => t.Name != "InlineAssembly")];
+        Assert.Equal(5, behind.Length);
+        Assert.All(behind, t => Assert.Contains(t.GetAttributes(), a => a.AttributeClass!.Name == "EditorBrowsableAttribute" && a.ConstructorArguments[0].Value is (int)EditorBrowsableState.Never));
     }
 
     /// <summary>
