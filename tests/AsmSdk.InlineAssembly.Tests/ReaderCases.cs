@@ -33,6 +33,9 @@ internal static class ReaderCases
         ("Arm64", "fmov d0, d; blr f; fmov d, d0", "d", ""), ("Arm64", "mov x0, a; mov x1, b; br f", "b", "x0"),
         // What the text has put into a register is meant for the function, even when no line names it again.
         ("Windows", "mov rcx, 1; mov n, 5; mov [b], n; call f; ret", "n", "rcx"), ("Windows", "mov rcx, 1; mov rcx, [rcx]; mov n, 5; mov [b], n; mov rcx, 2; mov [b], rcx; ret", "n", ""),
+        // A second call: the function's address comes back from the stack, into any register but those of the function's own values and of the first one's results.
+        ("Windows", "sub rsp, 48; mov [rsp + 32], f; mov ecx, n; call f; mov ecx, eax; mov f, [rsp + 32]; call f; add rsp, 48; ret", "f", "rax rcx rdx rsp"), ("SystemV", "mov r9, 1; call f; mov edi, eax; mov f, [b]; call f; ret", "f", "r9 rax rdi rdx"),
+        ("Arm64", "mov w0, n; blr f; ldr f, [b]; mov x3, x0; blr f; ret", "f", "x0 x1 x3"),
         // The result waits for ret.
         ("Windows", "mov rax, 5; mov a, [b]; mov [b], a; ret", "a", "rax"), ("Windows", "mov r9, 5; mov a, [b]; mov [b], a; mov rax, 1; ret", "a", ""), ("Arm64", "mov x0, 5; ldr a, [b]; str a, [b]; ret", "a", "x0"),
         // A part of a register leaves the rest as it was.

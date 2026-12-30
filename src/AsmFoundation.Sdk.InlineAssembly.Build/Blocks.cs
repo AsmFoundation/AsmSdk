@@ -32,10 +32,11 @@ internal static class Blocks
     /// <remarks>One pair of braces around all of it: the block may stand behind an if without any, and an else behind it must stay that if's.</remarks>
     /// <param name="sites">The block's places, one for each CPU, or more where the systems need different C#.</param>
     /// <param name="model">The file's meaning: which variables have a value yet, and what types are called here.</param>
+    /// <param name="spell">Writes a hole's expression, which may hold another text.</param>
     /// <param name="behind">C# to run behind the block, for a process that none of the texts beside it is for; empty when nobody asks for that.</param>
     /// <returns>One statement on one line. It does nothing in a process without the block's machine code.</returns>
     /// <exception cref="AsmException">More values than registers.</exception>
-    public static string Statement(IEnumerable<Site> sites, SemanticModel model, string behind) => $"unsafe {{ {string.Concat(sites.Select(s => Statement(s, model)))}{behind}}}";
+    public static string Statement(IEnumerable<Site> sites, SemanticModel model, Func<ExpressionSyntax, string> spell, string behind) => $"unsafe {{ {string.Concat(sites.Select(s => Statement(s, model, spell)))}{behind}}}";
 
     /// <summary>The C# of a block in one of its places.</summary>
     /// <remarks>
@@ -45,12 +46,13 @@ internal static class Blocks
     /// </remarks>
     /// <param name="site">The place, with its key and its room, which are known only after its machine code.</param>
     /// <param name="model">The file's meaning.</param>
+    /// <param name="spell">Writes a hole's expression, which may hold another text.</param>
     /// <returns>One if, with a space behind it.</returns>
     /// <exception cref="AsmException">More values than registers.</exception>
-    private static string Statement(Site site, SemanticModel model)
+    private static string Statement(Site site, SemanticModel model, Func<ExpressionSyntax, string> spell)
     {
         AsmText text = site.Text;
-        DataFlowAnalysis flow = model.AnalyzeDataFlow(text.Statement!)!;
+        DataFlowAnalysis flow = model.AnalyzeDataFlow(text.Assignment!)!;
         string prefix = $"asm{site.Index}_", frame = prefix + "frame";
         ITypeSymbol? result = text.Flow == AsmFlow.GoesOn || text.Home!.ReturnsVoid ? null : text.Home.ReturnType;
         bool either = text.Flow == AsmFlow.Either;
@@ -60,17 +62,17 @@ internal static class Blocks
         string got = prefix + "result", kind = Result(text);
         // Nothing but moves may stand between the key and the call. So whatever takes more is done before: a branch for a bool, a method in a hole.
         AsmOperand[] first = [.. text.Operands.Where(o => o.Symbol is not (ILocalSymbol or IParameterSymbol) || o.Type!.SpecialType == SpecialType.System_Boolean)];
-        string before = string.Concat(first.Select((o, i) => $"{(o.Vector ? Keyword(o) : "long")} {prefix}value{i} = {Bits(o, Value(text, o, flow))}; ")) + (site.Held && longs > 0 && !site.Bare ? $"long* {prefix}at = {frame}.At; " : "");
-        string body = $"{before}{Run(site, kind, got, key => Call(site, text.Operands.Select(o => Array.IndexOf(first, o) is >= 0 and int i ? $"{prefix}value{i}" : Bits(o, Value(text, o, flow))), site.Held ? prefix + "at" : "(long*)&" + frame, key), !site.Bare ? "" : site.Held ? $"{Held(site, frame)} long* {prefix}at = {frame}.At; " : $"{Generated}.AsmFrame{longs} {frame}; ")}{Look}";
+        string before = string.Concat(first.Select((o, i) => $"{(o.Vector ? Keyword(o) : "long")} {prefix}value{i} = {Bits(o, Value(text, o, flow, spell))}; ")) + (site.Held && longs > 0 && !site.Bare ? $"long* {prefix}at = {frame}.At; " : "");
+        string body = $"{before}{Run(site, kind, got, key => Call(site, text.Operands.Select(o => Array.IndexOf(first, o) is >= 0 and int i ? $"{prefix}value{i}" : Bits(o, Value(text, o, flow, spell))), site.Held ? prefix + "at" : "(long*)&" + frame, key), !site.Bare ? "" : site.Held ? $"{Held(site, frame)} long* {prefix}at = {frame}.At; " : $"{Generated}.AsmFrame{longs} {frame}; ")}{Look}";
         string on = $"{frame}.S{count} != 0";
         // C# may take an address from its variables in a method like any other. Where it moves the code, only a type that cannot be moved has one that lasts.
         string start = longs == 0 || site.Bare ? "" : site.Held ? Held(site, frame) + " " : $"{Generated}.AsmFrame{longs} {frame}; {(either ? $"{frame}.S{count} = 0; " : "")}";
 
         string end = result is null ? " return;" : $" return {From(result, got)};";
-        if (!text.ThroughMemory) body += text.Flow != AsmFlow.GoesOn ? end : text.Back is [AsmOperand one] ? $" {Target(text, one)} = {From(one.Type!, got)};" : "";
+        if (!text.ThroughMemory) body += text.Flow != AsmFlow.GoesOn ? end : text.Back is [AsmOperand one] ? $" {Target(text, one, spell)} = {From(one.Type!, got)};" : "";
         else
         {
-            string back = string.Concat(text.Back.Select((o, i) => $" {Target(text, o)} = {From(o.Type!, Slot(o, frame, i, site.Held))};"));
+            string back = string.Concat(text.Back.Select((o, i) => $" {Target(text, o, spell)} = {From(o.Type!, Slot(o, frame, i, site.Held))};"));
             // After a ret the changes are there only when somebody outside waits for them; otherwise nobody may look at them.
             body += either ? text.Back.Any(text.Outlives) ? $"{back} if (!({on})){end}" : $" if (!({on})){end}{back}" : text.Flow == AsmFlow.Returns ? back + end : back;
         }
@@ -84,9 +86,8 @@ internal static class Blocks
 
     /// <summary>The expression that stands in the C# where <c>asm["..."]</c> stood.</summary>
     /// <remarks>
-    /// An expression has no room for "unsafe", and a pointer cannot be called without that. So it calls a method of the package,
-    /// which the user's function gets rid of again: with the key among the values that call is found like any other, and the
-    /// text itself takes its place.
+    /// An expression has no room for "unsafe", and a pointer cannot be called without that. So it calls a method of the package
+    /// that has the text's place in it. .NET optimizes that call away, and then the place is in the user's own function.
     /// </remarks>
     /// <param name="sites">The value's places, with their keys.</param>
     /// <param name="spell">Writes a hole's expression, which may hold another text.</param>
@@ -100,9 +101,7 @@ internal static class Blocks
         string Asked(Site site)
         {
             AsmText text = site.Text;
-            IEnumerable<string> values = text.Operands.Select(o => Bits(o, Typed(o, text.Plain ? "@" + o.Name : spell(Hole(text, o))))).Concat(Enumerable.Repeat("0", site.Rooms.Fill));
-            if (site.Passes) values = values.Append($"out {Generated}.AsmFrame{site.Rooms.Longs} asm{site.Index}_frame");
-            string got = $"{Generated}.AsmBlocks.Look({Generated}.AsmBlocks.B{site.Index}({string.Join(", ", values.Append(Key(site)))}))";
+            string got = $"{Generated}.AsmBlocks.Look({Generated}.AsmBlocks.B{site.Index}({string.Join(", ", text.Operands.Select(o => Bits(o, Typed(o, Target(text, o, spell)))))}))";
             // The register's bits, whichever register it is. The conversion behind it turns them back, and the JIT drops both.
             string bits = Result(text) switch { "double" => $"global::System.BitConverter.DoubleToInt64Bits({got})", "float" => $"global::System.BitConverter.SingleToInt32Bits({got})", _ => got };
             return $"{Generated}.AsmImage.F{site.Index} != 0 ? new {Answer}({bits}) : ";
@@ -118,21 +117,21 @@ internal static class Blocks
     /// <returns>One statement, with a space on both sides.</returns>
     public static string Steady(int number) => $" unsafe {{ byte* asm{number}_steady = stackalloc byte[{Generated}.AsmImage.None]; {Generated}.AsmBlocks.Keep(asm{number}_steady); }} ";
 
-    /// <summary>The generated method that calls a value's machine code, see <see cref="Value(IEnumerable{Site}, Func{ExpressionSyntax, string})"/>.</summary>
-    /// <remarks>Until the JIT has optimized the code around it, it is a method of its own, and the text stands in that. It takes the same values in the same registers as the machine code, so that the two can be called in each other's place.</remarks>
+    /// <summary>The generated method with the place of a value's text, see <see cref="Value(IEnumerable{Site}, Func{ExpressionSyntax, string})"/>.</summary>
+    /// <remarks>
+    /// Until the JIT has optimized the code around it, it is a method of its own, and the text stands in that. So a mistake in the text is an
+    /// exception there, too: .NET makes one only of what happens in the middle of its own code. No stack trace shows the method.
+    /// </remarks>
     /// <param name="site">A value's place.</param>
     /// <returns>Its source.</returns>
     /// <exception cref="AsmException">More values than registers.</exception>
     public static string Method(Site site)
     {
-        int longs = site.Rooms.Longs;
         string result = Result(site.Text);
-        IEnumerable<string> takes = site.Text.Operands.Select((o, i) => $"{(o.Vector ? Keyword(o) : "long")} p{i}").Concat(Enumerable.Range(0, site.Rooms.Fill).Select(i => $"long e{i}")).Concat(site.Passes ? [$"out AsmFrame{longs} frame"] : []).Append("ulong key");
-        // The key as a value and not as a number: nobody shall look for a place in this method itself, but where it is inlined.
-        string call = Run(site, result, "r", key => Call(site, site.Text.Operands.Select((_, i) => "p" + i), site.Passes ? "(long*)global::System.Runtime.CompilerServices.Unsafe.AsPointer(ref frame)" : "(long*)&frame", string.IsNullOrEmpty(key) ? key : "key"), "");
+        string call = Run(site, result, "r", key => Call(site, site.Text.Operands.Select((_, i) => "p" + i), "(long*)&frame", key), site.Bare ? $"AsmFrame{site.Rooms.Longs} frame; " : "");
         // Inlined by force: otherwise every value makes a detour through a second call.
-        return "        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining), global::System.Runtime.CompilerServices.SkipLocalsInit]\n"
-            + $"        internal static {result} B{site.Index}({string.Join(", ", takes)}) {{ {(site.Passes ? "global::System.Runtime.CompilerServices.Unsafe.SkipInit(out frame); " : longs > 0 ? $"AsmFrame{longs} frame; " : "")}{call} return r; }}\n";
+        return "        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining), global::System.Runtime.CompilerServices.SkipLocalsInit, global::System.Diagnostics.StackTraceHidden]\n"
+            + $"        internal static {result} B{site.Index}({string.Join(", ", site.Text.Operands.Select((o, i) => $"{(o.Vector ? Keyword(o) : "long")} p{i}"))}) {{ {call} return r; }}\n";
     }
 
     /// <summary>The generated method whose call is a place for the text.</summary>
@@ -150,7 +149,7 @@ internal static class Blocks
         // The same values in the same registers as the machine code's function, and the key behind them.
         IEnumerable<string> takes = text.Operands.Select((o, i) => $"{(o.Vector ? Keyword(o) : "long")} p{i}").Concat(site.Bare ? [] : [.. Enumerable.Range(0, site.Rooms.Fill).Select(i => $"long e{i}"), .. site.Rooms.Longs > 0 ? new[] { "long* frame" } : []]).Concat(text.X64 ? ["ulong key"] : []);
         string call = Call(site, text.Operands.Select((_, i) => "p" + i), site.Bare ? "(long*)&frame" : "frame", null);
-        return $"        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]\n        internal static {Result(text)} C{site.Index}({string.Join(", ", takes)}) {(site.Bare ? $"{{ AsmFrame{site.Rooms.Longs} frame; {(Result(text) == "void" ? "" : "return ")}{call}; }}" : $"=> {call};")}\n";
+        return $"        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]\n        internal static {Returned(text)} C{site.Index}({string.Join(", ", takes)}) {(site.Bare ? $"{{ AsmFrame{site.Rooms.Longs} frame; {(Returned(text) == "void" ? "" : "return ")}{call}; }}" : $"=> {call};")}\n";
     }
 
     /// <summary>The call with everything that turns it into a place for the text.</summary>
@@ -174,14 +173,16 @@ internal static class Blocks
     /// <param name="name">The variable for the answer.</param>
     /// <param name="call">Writes the call, see <see cref="Call"/> for what it is given.</param>
     /// <param name="local">Declares the local that only the function wants, in front of its call; empty when there is none, or when it is there already.</param>
-    /// <returns>Statements that declare the variable, unless the kind is void, and give it a value.</returns>
+    /// <returns>Statements that declare the variable, unless the kind is void, and give it a value. Behind a text that can stop they throw what it has asked for.</returns>
     private static string Run(Site site, string kind, string name, Func<string?, string> call, string local)
     {
-        string take = kind == "void" ? "" : name + " = ";
+        bool stops = site.Text.CanStop;
+        string type = Returned(site.Text), got = stops ? name + "_and" : name, take = type == "void" ? "" : got + " = ", why = kind == "void" ? got : got + ".Stop";
         bool x64 = site.X64;
         string spare = string.Concat(Enumerable.Repeat(x64 ? " global::System.Runtime.Intrinsics.X86.Sse.StoreFence();" : " global::System.Runtime.Intrinsics.Arm.ArmBase.Yield();", site.Spare));
         string marks = x64 ? "" : $"{Generated}.AsmMarks.Mark = 0x{site.Key & 0xFFFF:X4}; {Generated}.AsmMarks.Mark = 0x{site.Key >> 32 & 0xFFFF:X4}; ";
-        return $"{(kind == "void" ? "" : $"{kind} {name}; ")}if ({Generated}.AsmImage.I{site.Index} && global::System.Numerics.Vector<byte>.Count != 0) {{ {marks}{take}{call(x64 ? Key(site) : "")};{spare} }} else {(local.Length > 0 ? $"{{ {local}{take}{call(null)}; }}" : $"{take}{call(null)};")}";
+        return $"{(type == "void" ? "" : $"{type} {got}; ")}if ({Generated}.AsmImage.I{site.Index} && global::System.Numerics.Vector<byte>.Count != 0) {{ {marks}{take}{call(x64 ? Key(site) : "")};{spare} }} else {(local.Length > 0 ? $"{{ {local}{take}{call(null)}; }}" : $"{take}{call(null)};")}"
+            + (!stops ? "" : $" if ({why} != 0) {Generated}.AsmBlocks.Stopped((long){why});{(kind == "void" ? "" : $" {kind} {name} = {got}.Value;")}");
     }
 
     /// <summary>A place's key as C# writes it.</summary><param name="site">The place.</param><returns>The number; 0 for one that has none, so that nobody looks for it.</returns>
@@ -193,7 +194,7 @@ internal static class Blocks
     /// <param name="values">Its values, as <see cref="Bits"/> writes them.</param>
     /// <param name="address">The address of the local for changed values and for the way back; not used when the text needs none.</param>
     /// <param name="key">Null for the machine code itself. For a place its key, which comes behind everything that the text looks at, or nothing on ARM64, where marks in front of the call do the same.</param>
-    /// <returns>An expression of the type that <see cref="Result"/> names. It needs an unsafe context.</returns>
+    /// <returns>An expression of the type that <see cref="Returned"/> names. It needs an unsafe context.</returns>
     /// <exception cref="AsmException">More values than registers.</exception>
     private static string Call(Site site, IEnumerable<string> values, string address, string? key)
     {
@@ -201,16 +202,22 @@ internal static class Blocks
         Rooms rooms = site.Rooms;
         string all = string.Join(", ", values.Concat(key is not null && site.Bare ? [] : [.. Enumerable.Repeat("0", rooms.Fill), .. rooms.Longs > 0 ? new[] { address } : []]).Concat(string.IsNullOrEmpty(key) ? [] : [key]));
         if (key is not null) return $"{Generated}.AsmBlocks.C{site.Index}({all})";
-        IEnumerable<string> types = text.Operands.Select(o => o.Vector ? Keyword(o) : "long").Concat(Enumerable.Repeat("long", rooms.Fill)).Concat(rooms.Longs > 0 ? ["long*"] : []).Append(Result(text));
+        IEnumerable<string> types = text.Operands.Select(o => o.Vector ? Keyword(o) : "long").Concat(Enumerable.Repeat("long", rooms.Fill)).Concat(rooms.Longs > 0 ? ["long*"] : []).Append(Returned(text));
         return $"((delegate*<{string.Join(", ", types)}>){Generated}.AsmImage.F{site.Index})({all})";
     }
 
     /// <summary>What the machine code hands back in the result's register.</summary>
     /// <param name="text">The text.</param>
     /// <returns>float, double, long or void: the method's own result after ret, the value of an expression, otherwise the one changed variable that needs no memory.</returns>
-    private static string Result(AsmText text) => !text.Block ? Native(text.Answer.Type!)
+    internal static string Result(AsmText text) => !text.Block ? Native(text.Answer.Type!)
         : text.Flow == AsmFlow.GoesOn ? text.Back is [AsmOperand one] && !text.ThroughMemory ? Native(one.Type!) : "void"
         : text.Home!.ReturnsVoid ? "void" : Native(text.Home.ReturnType);
+
+    /// <summary>What a call of the machine code gives back: the result, and in the register beside it the exception that C# shall throw, when the text can ask for one.</summary>
+    /// <remarks>Two registers and no memory, because .NET returns a struct of two numbers like that on ARM64, which is the only CPU with such texts. So it works in every place, also in a query or an async method.</remarks>
+    /// <param name="text">The text.</param>
+    /// <returns>What <see cref="Result"/> gives, or one of the structs that <see cref="ImageWriter"/> writes; long alone for a text without a result.</returns>
+    private static string Returned(AsmText text) => !text.CanStop ? Result(text) : Result(text) switch { "void" => "long", "long" => $"{Generated}.AsmLong", "double" => $"{Generated}.AsmDouble", _ => $"{Generated}.AsmSingle" };
 
     /// <summary>A changed value where the machine code has left it.</summary>
     /// <param name="operand">The value.</param><param name="frame">The local's name.</param><param name="place">The value's number among the changed ones.</param>
@@ -223,11 +230,12 @@ internal static class Blocks
     /// <param name="text">The block.</param>
     /// <param name="operand">The value.</param>
     /// <param name="flow">What C# knows about variables at the block.</param>
+    /// <param name="spell">Writes a hole's expression.</param>
     /// <returns>An expression that fits a parameter of the type <see cref="Keyword"/> gives.</returns>
-    private static string Value(AsmText text, AsmOperand operand, DataFlowAnalysis flow) =>
+    private static string Value(AsmText text, AsmOperand operand, DataFlowAnalysis flow, Func<ExpressionSyntax, string> spell) =>
         // The text is what gives such a variable its first value. C# would refuse to read it before.
         operand.Symbol is ILocalSymbol { RefKind: RefKind.None, IsConst: false } or IParameterSymbol { RefKind: RefKind.Out } && !flow.DefinitelyAssignedOnEntry.Contains(operand.Symbol, SymbolEqualityComparer.Default) ? "default"
-            : Typed(operand, Target(text, operand));
+            : Typed(operand, Target(text, operand, spell));
 
     /// <summary>A value in a type that the generated code can name.</summary>
     /// <param name="operand">The value.</param><param name="value">An expression for it.</param>
@@ -242,9 +250,9 @@ internal static class Blocks
         : operand.Type!.SpecialType == SpecialType.System_Boolean ? $"({value}) ? 1 : 0" : $"unchecked((long)({value}))";
 
     /// <summary>An operand as C# spells it.</summary>
-    /// <param name="text">The block.</param><param name="operand">The value.</param>
+    /// <param name="text">The block.</param><param name="operand">The value.</param><param name="spell">Writes a hole's expression.</param>
     /// <returns>The hole's expression, or the variable's name; with @, because the variable may be called like a word of C#.</returns>
-    private static string Target(AsmText text, AsmOperand operand) => text.Plain ? "@" + operand.Name : Hole(text, operand).WithoutTrivia().NormalizeWhitespace("", " ").ToString();
+    private static string Target(AsmText text, AsmOperand operand, Func<ExpressionSyntax, string> spell) => text.Plain ? "@" + operand.Name : spell(Hole(text, operand));
 
     /// <summary>The expression of the first hole that names a value.</summary>
     /// <param name="text">A text with holes.</param><param name="operand">The value.</param><returns>The expression as it stands in the file.</returns>

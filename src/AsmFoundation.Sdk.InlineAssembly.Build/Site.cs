@@ -27,8 +27,6 @@ internal sealed class Site(int index, IReadOnlyList<AsmVersion> versions, string
 
     /// <summary>Whether a block stands in an async method or an iterator. Its memory for changed values needs a type then that C# cannot move away from the stack.</summary>
     public bool Held { get; set; }
-    /// <summary>Whether a value in an expression declares the local itself whose address its text wants when it is called. In a query C# allows no declaration, and where it moves the code to another method the address would not last.</summary>
-    public bool Passes { get; set; }
     /// <summary>Whether its text may have something on the stack in the middle of .NET's code, because the function around it can be given a stackalloc and is where that helps, see <see cref="Blocks.Steady"/>.</summary>
     public bool Steady { get; set; }
     /// <summary>The number by which its place is found again in .NET's machine code.</summary>
@@ -37,9 +35,9 @@ internal sealed class Site(int index, IReadOnlyList<AsmVersion> versions, string
     public int Spare { get; set; }
     /// <summary>The text's own machine code on each system: how long it is, and whether it is the same wherever it lies.</summary>
     public Dictionary<AsmSystem, (int Length, bool Same)> Bodies { get; } = [];
-    /// <summary>Whether the call that marks a block's place goes without the address of the C# local that the function wants.</summary>
+    /// <summary>Whether the call that marks the text's place goes without the address of the C# local that the function wants.</summary>
     /// <remarks>The function keeps its way back there. A text in the middle of .NET's code has none, and only changed values that go back through memory need the local in both cases.</remarks>
-    public bool Bare => Text is { Block: true, ThroughMemory: false } && Rooms.Longs > 0;
+    public bool Bare => !Text.ThroughMemory && Rooms.Longs > 0;
     /// <summary>Writes the C# that takes the text's place. It can be asked only when the machine code is there, because that says how much room C# has to leave.</summary>
     public Func<string>? Write { get; set; }
 
@@ -53,17 +51,12 @@ internal sealed class Site(int index, IReadOnlyList<AsmVersion> versions, string
     /// <exception cref="AsmException">More values than registers.</exception>
     public int Traits(AsmSystem system)
     {
-        if (!Versions.TryGetValue(system, out AsmVersion? version)) return 0;
-        // A value in a place where its method has to declare the local: the call with the key lacks the address then, so neither of the two can be put in the other's place.
-        if (!Text.Block && Rooms.Longs > 0 && !Passes) return 0;
-        bool direct = !Text.Block || Rooms.Longs == 0 || Text.ThroughMemory;
-        return 1 | (version.Text!.Stack.Moves ? 2 : 0) | (direct ? 4 : 0);
+        return !Versions.TryGetValue(system, out AsmVersion? version) ? 0 : 1 | (version.Text!.Stack.Moves ? 2 : 0) | (Bare ? 0 : 4);
     }
 
     /// <summary>Why the text cannot stand in the middle of .NET's code, where only the machine code shows it.</summary>
     /// <param name="system">The system.</param>
     /// <returns>The reason, to follow "because"; null when it can.</returns>
-    /// <exception cref="AsmException">More values than registers.</exception>
     public string? Obstacle(AsmSystem system)
     {
         (int length, bool same) = Bodies[system];
@@ -72,7 +65,6 @@ internal sealed class Site(int index, IReadOnlyList<AsmVersion> versions, string
         return length > AsmInlining.Longest ? $"it has {length} bytes, and there is room for {AsmInlining.Longest}. Put it into a function of its own, with AsmFoundation.Sdk for example, or part it in two"
             : !same ? "it comes out different in another place, as with align. Nobody knows yet where in C#'s machine code it will be"
             : text.Stack.Moves && !Steady ? "it moves the stack pointer where .NET cannot follow"
-            : (Traits(system) & 1) == 0 ? "it calls a function in the middle of an expression, in a query, an async method or an iterator. Write it as a statement: asm = \"...\";"
             : null;
     }
 

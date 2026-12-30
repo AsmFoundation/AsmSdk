@@ -136,17 +136,19 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(s_fixed, Place(text, word), operand.Name, "a text in an expression has only a copy of it and gives back one value"));
     }
 
-    /// <summary>Checks a block. It has to be a statement with its text in place: the build step reads the source and knows no values.</summary>
+    /// <summary>Checks a block. It has to be a statement, or all of a method, with its text in place: the build step reads the source and knows no values.</summary>
     /// <param name="context">An assignment and where to report.</param>
     /// <exception cref="OperationCanceledException">The editor no longer needs the answer.</exception>
     private static void CheckAssignment(SyntaxNodeAnalysisContext context)
     {
         var set = (AssignmentExpressionSyntax)context.Node;
         if (AsmSpelling.Target(set.Left) is null || !AsmSpelling.Ours(context.SemanticModel.GetSymbolInfo(set.Left, context.CancellationToken).Symbol)) return;
-        string? wrong = set.Parent is not ExpressionStatementSyntax ? "Here it is part of an expression, and the build step would not see it."
-            : !AsmText.IsText(set.Right) ? "The build step reads the source and does not know what a constant or a method holds." : null;
+        AsmText? text = AsmText.Read(set.Right, context.SemanticModel, context.CancellationToken);
+        string? wrong = !AsmText.IsText(set.Right) ? "The build step reads the source and does not know what a constant or a method holds."
+            : set.Ancestors().Any(n => n is InterpolatedStringExpressionSyntax other && AsmText.Read(other, context.SemanticModel, context.CancellationToken) is not null) ? "It stands in a hole of another text. Do this first, and name the result in the hole."
+            : text is not { Assignment: null } ? null : set.Parent is LambdaExpressionSyntax ? "Here C# wants the lambda to have a result. Put the text into braces: () => { asm = \"...\"; }." : "Here it is part of an expression. Give it a line of its own.";
         if (wrong is not null) context.ReportDiagnostic(Diagnostic.Create(s_place, set.GetLocation(), wrong));
-        if (AsmText.Read(set.Right, context.SemanticModel, context.CancellationToken) is { } text) Check(context, text);
+        if (text is not null) Check(context, text);
     }
 
     /// <summary>asm.skipped has a meaning only behind blocks.</summary>
@@ -319,27 +321,28 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
     /// <param name="context">Where to report.</param><param name="text">The block.</param>
     private static void Surroundings(SyntaxNodeAnalysisContext context, AsmText text)
     {
-        // Not a statement: that has its own message, and nothing below would make sense.
-        if (text.Statement is not { } statement) return;
+        // Part of an expression: that has its own message, and nothing below would make sense.
+        if (text.Assignment is not { } block) return;
 
-        AsmGroup group = AsmGroup.Of(statement);
+        AsmGroup group = AsmGroup.Of(block);
         if (text.Needed && !group.Asked)
         {
             AsmSystem[] without = [.. AsmSpelling.Systems.Where(s => !group.Works.Any(w => AsmGroup.Covers(w, s)))];
             // Where a neighbour can end the method, the C# below is the same work for those that do not get it from a text. Then nobody may arrive there from here.
-            bool mixed = group.Blocks.Any(b => b != statement && AsmText.Read(((AssignmentExpressionSyntax)b.Expression).Right, context.SemanticModel, context.CancellationToken) is { Needed: false, Flow: not AsmFlow.GoesOn });
+            bool mixed = group.Blocks.Any(b => b != block && AsmText.Read(b.Right, context.SemanticModel, context.CancellationToken) is { Needed: false, Flow: not AsmFlow.GoesOn });
             if (without.Length > 0 || mixed)
             {
-                bool can = Refusal(context, text, statement) is null;
-                context.ReportDiagnostic(Diagnostic.Create(s_others, ((AssignmentExpressionSyntax)statement.Expression).Left.GetLocation(), can ? ImmutableDictionary<string, string?>.Empty.Add(CanReturn, "") : null,
+                // Behind a text that is all of its method there is no C#.
+                bool can = block.Parent is StatementSyntax && Refusal(context, text, block) is null;
+                context.ReportDiagnostic(Diagnostic.Create(s_others, block.Left.GetLocation(), can ? ImmutableDictionary<string, string?>.Empty.Add(CanReturn, "") : null,
                     without.Length > 0 ? string.Join(" and ", without.Select(AsmSpelling.Place)) : "every other CPU",
                     can ? "End the text with ret if the C# below is the same work for the others; if it is not, write their work behind the texts: if (asm.skipped) ..." : "Write the others' work behind the texts: if (asm.skipped) ..."));
             }
         }
         // One of several pieces of work that stand together. The question behind them is one for all.
-        if (group.Works.Count > 1 && group.Works.First(w => w.Contains(statement)) is var work && work[0] == statement
+        if (group.Works.Count > 1 && group.Works.First(w => w.Contains(block)) is var work && work[0] == block
             && AsmSpelling.Systems.FirstOrDefault(s => !AsmGroup.Covers(work, s) && group.Works.Any(w => AsmGroup.Covers(w, s))) is var missed && !AsmGroup.Covers(work, missed) && group.Works.Any(w => AsmGroup.Covers(w, missed)))
-            context.ReportDiagnostic(Diagnostic.Create(s_part, ((AssignmentExpressionSyntax)statement.Expression).Left.GetLocation(), AsmSpelling.Place(missed)));
+            context.ReportDiagnostic(Diagnostic.Create(s_part, block.Left.GetLocation(), AsmSpelling.Place(missed)));
 
         if (text.Flow != AsmFlow.Returns)
             // A fixed pointer is left out: walking along pinned memory is what it is for, and nobody expects C#'s own to move.
@@ -352,16 +355,16 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
         // A text that leaves by a jump has no ret to mark.
         if (end.Text is null) end = text.Words[0];
         string who = home.MethodKind switch { MethodKind.AnonymousFunction => "this lambda", MethodKind.PropertyGet or MethodKind.PropertySet => $"'{home.AssociatedSymbol?.Name}'", _ when home.Name.StartsWith("<", StringComparison.Ordinal) => "the program", _ => $"'{home.Name}'" };
-        if (Refusal(context, text, statement) is { } why) context.ReportDiagnostic(Diagnostic.Create(s_return, Place(text, end), who, why));
+        if (Refusal(context, text, block) is { } why) context.ReportDiagnostic(Diagnostic.Create(s_return, Place(text, end), who, why));
         else if (!home.ReturnsVoid && new AsmOperand("", home.ReturnType, null) is { Size: > 0 } result && !text.Words.Any(w => w.Kind == AsmKind.UnknownInstruction) && !Sets(text, result))
             context.ReportDiagnostic(Diagnostic.Create(s_result, Place(text, end), char.ToUpperInvariant(who[0]) + who.Substring(1), Result(text, result)));
     }
 
     /// <summary>Why no ret can end the method around a block.</summary>
-    /// <param name="context">Gives the types' names.</param><param name="text">The block.</param><param name="statement">Its statement.</param>
+    /// <param name="context">Gives the types' names.</param><param name="text">The block's text.</param><param name="block">The block.</param>
     /// <returns>The reason, to follow the method's name; null when a ret can.</returns>
-    private static string? Refusal(SyntaxNodeAnalysisContext context, AsmText text, StatementSyntax statement) => text.Home is not { } home ? null
-        : home.IsAsync ? "which is async" : AsmGroup.IsIterator(statement) ? "which is an iterator" : home.ReturnsByRef || home.ReturnsByRefReadonly ? "which returns a reference"
+    private static string? Refusal(SyntaxNodeAnalysisContext context, AsmText text, AssignmentExpressionSyntax block) => text.Home is not { } home ? null
+        : home.IsAsync ? "which is async" : AsmGroup.IsIterator(block) ? "which is an iterator" : home.ReturnsByRef || home.ReturnsByRefReadonly ? "which returns a reference"
         : !home.ReturnsVoid && home.ReturnType is not IErrorTypeSymbol && new AsmOperand("", home.ReturnType, null).Size == 0 ? $"which returns {home.ReturnType.ToMinimalDisplayString(context.SemanticModel, text.Value.SpanStart)}" : null;
 
     /// <summary>The register that a result is expected in.</summary>

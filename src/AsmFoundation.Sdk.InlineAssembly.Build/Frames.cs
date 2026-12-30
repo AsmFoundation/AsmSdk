@@ -49,9 +49,9 @@ internal static class Frames
         code.Append(room.Way is not null ? $"pop {room.Way}\n" : room.Keep == Keep.Below ? "add rsp, 8\n" : $"pop qword [{at} + {room.WayAt}]\n");
         // The address is the function's own business, unless changed values go there. No value waits in the register that it gets.
         AsmPlace[] moved = [.. plan.Places.Where(p => p.Register != p.Source)];
-        code.AppendJoin("", moved.Where(p => p.Operand is null && !text.ThroughMemory).Select(Move));
+        code.AppendJoin("", AsmPlan.Order(moved.Where(p => p.Operand is null && !text.ThroughMemory)).Select(Move));
         code.Append($"{name}$in:\n");
-        code.AppendJoin("", moved.Where(p => p.Operand is not null || text.ThroughMemory).Select(Move));
+        code.AppendJoin("", AsmPlan.Order(moved.Where(p => p.Operand is not null || text.ThroughMemory)).Select(Move));
 
         // A ret that the reader could not see, because a macro gets it as an argument, must not take C#'s stack for a return address either.
         // In a text with subroutines their own ones are left, and get a form that .NET does not take for the end of the method, see Back.
@@ -80,8 +80,14 @@ internal static class Frames
         return code.Append("ret\n").ToString();
 
         // The stack pointer is C#'s own by now, 8 more than when the arguments were counted.
-        static string Move(AsmPlace place) => place.Source is null ? $"{(place.Operand?.Vector != true ? "mov" : place.Operand.Size == 8 ? "movsd" : "movss")} {place.Register}, [rsp + {place.Offset - 8}]\n"
-            : $"{(place.Operand?.Vector == true ? "movaps" : "mov")} {place.Register}, {place.Source}\n";
+        static string Move((AsmPlace Place, string? Source, bool Swap) step) => (step.Source, step.Place.Operand?.Vector == true) switch
+        {
+            (null, false) => $"mov {step.Place.Register}, [rsp + {step.Place.Offset - 8}]\n",
+            (null, true) => $"{(step.Place.Operand!.Size == 8 ? "movsd" : "movss")} {step.Place.Register}, [rsp + {step.Place.Offset - 8}]\n",
+            (_, false) => $"{(step.Swap ? "xchg" : "mov")} {step.Place.Register}, {step.Source}\n",
+            // Two vector registers change places without a third one: there may be none left.
+            (_, true) => step.Swap ? $"xorps {step.Place.Register}, {step.Source}\nxorps {step.Source}, {step.Place.Register}\nxorps {step.Place.Register}, {step.Source}\n" : $"movaps {step.Place.Register}, {step.Source}\n",
+        };
 
         void Results()
         {
@@ -100,7 +106,11 @@ internal static class Frames
         AsmText text = site.Text;
         Room room = site.Rooms[AsmSystem.Arm64];
         AsmPlan plan = room.Plan;
-        string name = "asm$" + site.Index, end = name + "$end";
+        string name = "asm$" + site.Index, end = name + "$end", kind = Blocks.Result(text);
+        // The second half of a result has a register of its own. Without a result the answer is the result.
+        string status = kind == "void" ? "x0" : kind == "long" ? "x1" : AsmPlan.Part("v1", kind == "double" ? 8 : 4);
+        // The local's address may be in there, and behind the text the way back is read from it.
+        bool crowded = text.CanStop && room.WayAt is not null && room.Address == status;
         var code = new StringBuilder($".p2align 4\n{name}:\n");
 
         // x17 is nobody's: no value ever comes or lives there.
@@ -110,13 +120,13 @@ internal static class Frames
         if (room.WayAt is int away) code.Append($"str x30, [{at}, #{away}]\n");
         // The address is the function's own business, unless changed values go there. No value waits in the register that it gets.
         AsmPlace[] moved = [.. plan.Places.Where(p => p.Register != p.Source)];
-        code.AppendJoin("", moved.Where(p => p.Operand is null && !text.ThroughMemory).Select(Move));
+        code.AppendJoin("", AsmPlan.Order(moved.Where(p => p.Operand is null && !text.ThroughMemory)).Select(Move));
         code.Append($"{name}$in:\n");
-        code.AppendJoin("", moved.Where(p => p.Operand is not null || text.ThroughMemory).Select(Move));
+        code.AppendJoin("", AsmPlan.Order(moved.Where(p => p.Operand is not null || text.ThroughMemory)).Select(Move));
 
         // A ret that the reader could not see, because a macro gets it as an argument, must not leave without the lines below.
         if (!text.Stack.Mixed) code.Append($".macro ret to\n.ifnb \\to\n.endif\nb {end}\n.endm\n");
-        Lines(code, text.Render(plan, "$_" + site.Index, end), line => $"# {line} \"{site.File.Replace('\\', '/')}\"\n");
+        Lines(code, text.Render(plan, "$_" + site.Index, end, why => [.. Status(why), $"b {name}$out"]), line => $"# {line} \"{site.File.Replace('\\', '/')}\"\n");
         code.Append("# 1 \"generated\"\n").AppendJoin("", text.Forget().Select(l => l + "\n"));
         if (!text.Stack.Mixed) code.Append(".purgem ret\n");
 
@@ -127,20 +137,33 @@ internal static class Frames
         code.Append($"{end}:\n");
         if (text.ThroughMemory && always) Results();
         else if (!text.ThroughMemory && text.Flow == AsmFlow.GoesOn && text.Back is [AsmOperand one]) code.Append(one.Vector ? $"fmov {AsmPlan.Part("v0", one.Size)}, {plan.Name(one, one.Size)}\n" : $"mov x0, {plan.Name(one, 8)}\n");
+        if (text.CanStop) code.AppendJoin("", Status(0).Select(l => l + "\n"));
         code.Append($"{name}$out:\n");
 
-        at = room.Address ?? "x17";
+        at = room.Address is null || crowded ? "x17" : room.Address;
         // The address has waited on the stack because the text left it no register.
         if (room.Keep == Keep.Local && room.Address is null) code.Append($"ldr x17, [sp, #{plan.Carrier.Offset}]\n");
         if (room.Way is not null) code.Append($"mov x30, {room.Way}\n");
         if (room.WayAt is int back) code.Append($"ldr x30, [{at}, #{back}]\n");
         return code.Append("ret\n").ToString();
 
-        static string Move(AsmPlace place)
+        // What a text that can stop says at each of its ends: 0, or the exception that C# shall throw.
+        IEnumerable<string> Status(int why)
         {
-            int bytes = place.Operand?.Vector == true ? place.Operand.Size : 8;
-            string home = AsmPlan.Part(place.Register!, bytes);
-            return place.Source is null ? $"ldr {home}, [sp, #{place.Offset}]\n" : $"{(place.Operand?.Vector == true ? "fmov" : "mov")} {home}, {AsmPlan.Part(place.Source, bytes)}\n";
+            if (crowded) yield return $"mov x17, {status}";
+            yield return status[0] == 'x' ? $"mov {status}, #{why}" : why == 0 ? "movi d1, #0" : $"fmov {status}, #{why}.0";
+        }
+
+        static string Move((AsmPlace Place, string? Source, bool Swap) step)
+        {
+            bool vector = step.Place.Operand?.Vector == true;
+            int bytes = vector ? step.Place.Operand!.Size : 8;
+            string home = AsmPlan.Part(step.Place.Register!, bytes);
+            if (step.Source is null) return $"ldr {home}, [sp, #{step.Place.Offset}]\n";
+            if (!step.Swap) return $"{(vector ? "fmov" : "mov")} {home}, {AsmPlan.Part(step.Source, bytes)}\n";
+            // Two vector registers change places without a third one: there may be none left. For the others there is x17, which no value ever has.
+            string a = step.Place.Register + ".16b", b = step.Source + ".16b";
+            return vector ? $"eor {a}, {a}, {b}\neor {b}, {b}, {a}\neor {a}, {a}, {b}\n" : $"mov x17, {home}\nmov {home}, {step.Source}\nmov {step.Source}, x17\n";
         }
 
         void Results()

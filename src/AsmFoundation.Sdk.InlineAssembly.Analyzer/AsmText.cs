@@ -26,6 +26,8 @@ public sealed class AsmText
 {
     /// <summary>x64 registers.</summary>
     private static readonly Regex s_x64Register = new(@"^([er]?(ax|bx|cx|dx|si|di|bp|sp)|[abcd][lh]|(si|di|bp|sp)l|r([89]|[12]\d|3[01])[dwb]?|[xyz]mm([12]?\d|3[01])|t?mm[0-7]|k[0-7]|[cdefgs]s|[cd]r\d|st\d?)$", RegexOptions.IgnoreCase);
+    /// <summary>x64: the names of the second byte of a register, which only the four oldest ones have.</summary>
+    private static readonly Regex s_second = new("^[abcd]h$", RegexOptions.IgnoreCase);
     /// <summary>x64's sizes and the words that shape an address or a jump.</summary>
     private static readonly Regex s_x64Word = new("^(byte|word|dword|qword|[toyz]word|ptr|rel|abs|short|near|far|strict|nosplit|\\$\\$?)$", RegexOptions.IgnoreCase);
     /// <summary>ARM64 registers, with their lanes, and the system registers.</summary>
@@ -66,10 +68,12 @@ public sealed class AsmText
     /// <summary>A name in an instruction's place.</summary>
     private static readonly Regex s_verb = new(@"[A-Za-z_.][\w.]*");
     /// <summary>One word, number, text in quotes, hole or sign behind the instruction.</summary>
-    private static readonly Regex s_part = new(Hole + @"+|'[^']*'|""[^""]*""|" + Pieced + @"|\d[\w.]*|[A-Za-z_.$][\w.$]*(/[mzMZ])?|\S");
+    private static readonly Regex s_part = new(Hole + @"|'[^']*'|""[^""]*""|`(?:\\.|[^`\\])*`|" + Pieced + @"|\d[\w.]*|[A-Za-z_.$][\w.$]*(/[mzMZ])?|\S");
+    /// <summary>A backslash in "..." or $"..." with everything that belongs to it.</summary>
+    private static readonly Regex s_escape = new(@"\G\\(?:u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|x[0-9A-Fa-f]{1,4}|.)", RegexOptions.Singleline);
     /// <summary>The instructions of both CPUs, as the bundled assemblers list them.</summary>
     private static readonly HashSet<string> s_x64 = Names("x64"), s_arm64 = Names("arm64");
-    /// <summary>The mask of a hole's characters, see <see cref="AsmLine.Hole"/>.</summary>
+    /// <summary>The mask of a hole, see <see cref="AsmLine.Hole"/>.</summary>
     private const string Hole = "\u0001";
 
     /// <summary>Answers what a name means in the C# around the text.</summary>
@@ -103,8 +107,13 @@ public sealed class AsmText
     public bool Plain => Value is LiteralExpressionSyntax;
     /// <summary>Whether a word may be a C# variable by its name alone. In a translation the translator marks the values like holes: a register that it has chosen may be called like a variable.</summary>
     private bool ByName => Plain && Original is null;
-    /// <summary>The statement that a block is; null for a value, and for a block in a place where no statement can be.</summary>
-    public ExpressionStatementSyntax? Statement => Block ? Value.Parent?.Parent as ExpressionStatementSyntax : null;
+    /// <summary>The assignment that a block is; null for a value, and for a block that is a part of an expression, where the build step has no place for it.</summary>
+    /// <remarks>
+    /// It is a statement, or all of a method, a setter or a lambda: <c>void Pause() => asm = "pause";</c>. A lambda whose value somebody wants
+    /// is no such place, and C# may want it without a word: Task.Run(() => asm = "...") takes the lambda for one with a result.
+    /// </remarks>
+    public AssignmentExpressionSyntax? Assignment => Block && Value.Parent is AssignmentExpressionSyntax set && (set.Parent is ExpressionStatementSyntax
+        || (set.Parent is ArrowExpressionClauseSyntax or LambdaExpressionSyntax && Home is { } home && (home.ReturnsVoid || (home.IsAsync && home.ReturnType is INamedTypeSymbol { IsGenericType: false })))) ? set : null;
     /// <summary>The method, property, lambda or program that the text stands in: ret returns from it.</summary>
     public IMethodSymbol? Home { get; }
     /// <summary>The C# values that the text uses, in the order in which they were declared; for a text with holes in the holes' order.</summary>
@@ -229,6 +238,22 @@ public sealed class AsmText
     internal bool Returns(AsmWord verb) => verb.Kind == AsmKind.Instruction && (AsmEffects.Returns(X64, verb.Instruction)
         || (!X64 && verb.Instruction == "br" && _words[verb.Line].Any(w => w.Kind == AsmKind.Register && w.Operand == 0 && Whole(w.Text) == "x30")));
 
+    /// <summary>Which exception an instruction stands for: ARM64's brk with one of two numbers.</summary>
+    /// <remarks>
+    /// A division without a result stops an x64 CPU, and C# throws. ARM64 divides on and answers 0, so there a text has to ask first, and says with one of
+    /// these that C# shall throw. The text ends with it, so the stack has to be where the text has found it. 0xF004 is what
+    /// Windows itself takes for a division by zero; the other one is this package's. Every other brk is a breakpoint and ends the process when no debugger is there.
+    /// </remarks>
+    /// <param name="verb">An instruction.</param>
+    /// <returns>1 for "brk #0xf004", a DivideByZeroException; 2 for "brk #0xf005", an OverflowException; 0 for all others.</returns>
+    public int Stops(AsmWord verb) => X64 || verb.Kind != AsmKind.Instruction || verb.Instruction != "brk" || _words[verb.Line].Find(w => w.Kind == AsmKind.Number) is not { Text: { } number } ? 0
+        : X64Line.Value(number) switch { 0xF004 => 1, 0xF005 => 2, _ => 0 };
+
+    /// <summary>Whether the text may end with an exception, see <see cref="Stops"/>. Then it says at each end which one, or that there is none, and the C# around it looks at that.</summary>
+    public bool CanStop => _canStop ??= Words.Any(w => Stops(w) != 0);
+    /// <summary>The answer to that, once it was asked for.</summary>
+    private bool? _canStop;
+
     /// <summary>Every instruction of the text's CPU, in lower case.</summary>
     public IReadOnlyCollection<string> Instructions => X64 ? s_x64 : s_arm64;
 
@@ -327,9 +352,9 @@ public sealed class AsmText
     /// <returns>True in front of the first word of a line's instruction and inside it, null for a place outside the lines or in a comment.</returns>
     public bool? IsInstruction(int position)
     {
-        int line = Enumerable.Range(0, _lines.Count).Where(i => position >= _lines[i].Start && position <= _lines[i].Start + _lines[i].Text.Length).DefaultIfEmpty(-1).First();
-        if (line < 0) return null;
-        string before = _lines[line].Text.Substring(0, position - _lines[line].Start);
+        (int line, int? at) = Enumerable.Range(0, _lines.Count).Select(i => (i, _lines[i].At(position))).FirstOrDefault(l => l.Item2 is not null);
+        if (at is null) return null;
+        string before = _lines[line].Text.Substring(0, at.Value);
         if (Comment(before) >= 0) return null;
         return Regex.IsMatch(before, @"^\s*([.\w$]+\s*:)?\s*((rep|repe|repz|repne|repnz|lock)\s+)?[\w.]*$", RegexOptions.IgnoreCase);
     }
@@ -350,6 +375,24 @@ public sealed class AsmText
         }
         touched.UnionWith(Unsaid);
         return touched;
+    }
+
+    /// <summary>x64: whether a line names the second byte of a register: ah, bh, ch or dh.</summary>
+    /// <remarks>No instruction can name one of them and one of the registers that came with 64 bits: r8 to r15, and the lowest bytes of rsi, rdi, rbp and rsp.</remarks>
+    /// <param name="line">The line, counted from 0.</param>
+    /// <returns>False for nearly every line.</returns>
+    internal bool HasSecondByte(int line) => X64 && _words[line].Exists(IsSecondByte);
+
+    /// <summary>x64: whether a word is ah, bh, ch or dh.</summary><param name="word">A word of a text for x64.</param><returns>False for the other parts of the same registers.</returns>
+    internal static bool IsSecondByte(AsmWord word) => word.Kind == AsmKind.Register && s_second.IsMatch(word.Text);
+
+    /// <summary>The registers that a C# value cannot have, because it stands in one instruction with ah, bh, ch or dh.</summary>
+    /// <param name="operand">One of the operands.</param>
+    /// <returns>64-bit names; none for nearly every value.</returns>
+    internal IReadOnlyCollection<string> Unfit(AsmOperand operand)
+    {
+        AsmWord[] beside = [.. Words.Where(w => w.Kind == AsmKind.Operand && w.Text == operand.Name && HasSecondByte(w.Line))];
+        return beside.Length == 0 ? [] : [.. AsmPlan.Family(true, "r"), .. beside.Any(w => !w.Address) ? new[] { "rsi", "rdi", "rbp" } : []];
     }
 
     /// <summary>At which lines each value needs its register. Asked only for texts that would not have enough of them otherwise.</summary>
@@ -415,8 +458,10 @@ public sealed class AsmText
     /// <param name="plan">The registers.</param>
     /// <param name="suffix">Makes the labels the text's own, so that another text can use the same names. NASM does that itself for names with a dot.</param>
     /// <param name="end">The label behind the text, where every ret goes that ends the C# method: the stack is C#'s own and holds no return address.</param>
-    /// <returns>Each line with its number in the C# file; two with the same number where one instruction became two.</returns>
-    public IEnumerable<(int Line, string Text)> Render(AsmPlan plan, string suffix, string end)
+    /// <param name="stopped">Gives the instructions for an exception, by the numbers of <see cref="Stops"/>. Needed only for a text that <see cref="CanStop"/>.</param>
+    /// <returns>Each line with its number in the C# file; several with the same number where one instruction became more.</returns>
+    /// <exception cref="InvalidOperationException">The text can stop, and nobody has said how.</exception>
+    public IEnumerable<(int Line, string Text)> Render(AsmPlan plan, string suffix, string end, Func<int, IReadOnlyList<string>>? stopped = null)
     {
         string jump = $"{(X64 ? "jmp" : "b")} {end}";
         for (int number = 0; number < _lines.Count; number++)
@@ -424,6 +469,8 @@ public sealed class AsmText
             int start = _lines[number].Start;
             var text = new StringBuilder(_lines[number].Text);
             bool last = Stack.Ends(number) && _words[number].Any(Returns), leaves = _words[number].Any(LeavesFor);
+            int why = _words[number].Select(Stops).DefaultIfEmpty(0).Max();
+            IReadOnlyList<string> stop = why == 0 ? [] : stopped?.Invoke(why) ?? throw new InvalidOperationException("this text can end with an exception");
             // From the end, so that the places in front stay right.
             foreach (AsmWord word in Enumerable.Reverse(_words[number]))
             {
@@ -437,25 +484,25 @@ public sealed class AsmText
                     AsmKind.Instruction when X64 && s_prefix.IsMatch(word.Text) && _words[number].Any(Returns) => "",
                     // "ret x30", "ret 8": where it returns to, and what it does to the stack, is no longer the text's to say.
                     _ when last && word.Operand >= 0 => "",
+                    AsmKind.Instruction when why != 0 => stop[0],
+                    _ when why != 0 && word.Operand >= 0 => "",
                     // jmp and call, br and blr, braa and blraa.
                     AsmKind.Instruction when leaves && LeavesFor(word) => X64 ? "call" : "bl" + word.Instruction.Substring(1),
                     _ => null,
                 };
                 if (other is not null) text.Remove(word.At, Length(word)).Insert(word.At, other);
             }
-            // In @"..." a quote is written twice.
-            if (Value.ToString().StartsWith("@", StringComparison.Ordinal)) text.Replace("\"\"", "\"");
             int place = Value.SyntaxTree.GetMappedLineSpan(new TextSpan(start, 0)).StartLinePosition.Line + 1;
             yield return (place, text.Replace(Hole, " ").ToString());
             if (leaves) yield return (place, jump);
+            foreach (string more in stop.Skip(1)) yield return (place, more);
         }
-
     }
 
     /// <summary>How many characters of its line a word covers.</summary>
     /// <param name="word">One of the text's words.</param>
-    /// <returns>Its length; for a hole that of the mask: the word's text is the C# in it, and the hole has braces around that.</returns>
-    internal int Length(AsmWord word) => _lines[word.Line].Holes.ContainsKey(word.At) ? _lines[word.Line].Text.Skip(word.At).TakeWhile(c => c == AsmLine.Hole).Count() : word.Text.Length;
+    /// <returns>Its length; 1 for a hole, whose mask is one character: the word's text is the C# in it.</returns>
+    internal int Length(AsmWord word) => _lines[word.Line].Holes.ContainsKey(word.At) ? 1 : word.Text.Length;
 
     /// <summary>The type of an address, for values that C# passes by reference.</summary>
     internal ITypeSymbol Pointer => _model.Compilation.CreatePointerTypeSymbol(_model.Compilation.GetSpecialType(SpecialType.System_Void));
@@ -493,20 +540,27 @@ public sealed class AsmText
     /// <summary>Whether a symbol is a variable that a text can name.</summary>
     /// <param name="symbol">Anything that is in scope.</param>
     /// <returns>
-    /// True for parameters, and for locals declared above the text in this method or in one around it. C# finds others, too,
-    /// only to refuse them: later ones, and in every class of the project the variables of a program without a Main.
+    /// True for parameters, for the variables of a query, and for locals declared above the text in this method or in one around it. C# finds
+    /// others, too, only to refuse them: later ones, and in every class of the project the variables of a program without a Main.
     /// </returns>
     private bool Usable(ISymbol symbol)
     {
-        if (symbol is IParameterSymbol) return symbol.Locations.Length > 0;
+        if (symbol is IParameterSymbol or IRangeVariableSymbol) return symbol.Locations.Length > 0;
         if (symbol is not ILocalSymbol || symbol.Locations.Length == 0 || symbol.Locations[0].SourceSpan.End > Value.SpanStart) return false;
         for (ISymbol? home = Home; home is IMethodSymbol; home = home.ContainingSymbol)
             if (SymbolEqualityComparer.Default.Equals(home, symbol.ContainingSymbol)) return true;
         return false;
     }
 
-    /// <summary>A variable's type.</summary><param name="symbol">A parameter, a local or a field.</param><returns>The type; null for anything else.</returns>
-    private static ITypeSymbol? TypeOf(ISymbol symbol) => symbol switch { IParameterSymbol p => p.Type, ILocalSymbol l => l.Type, IFieldSymbol f => f.Type, _ => null };
+    /// <summary>A variable's type.</summary><param name="symbol">A parameter, a local or a query's variable.</param><returns>The type; null for anything else.</returns>
+    private ITypeSymbol? TypeOf(ISymbol symbol) => symbol switch
+    {
+        IParameterSymbol p => p.Type,
+        ILocalSymbol l => l.Type,
+        // A query's variable does not say what it is. C# is asked what the name would be in the text's place.
+        IRangeVariableSymbol q => _model.GetSpeculativeTypeInfo(Value.SpanStart, SyntaxFactory.IdentifierName(q.Name), SpeculativeBindingOption.BindAsExpression).Type,
+        _ => null,
+    };
 
     /// <summary>The variable that a hole consists of.</summary>
     /// <param name="hole">The hole's expression.</param><param name="cancellation">Roslyn's wish to stop.</param>
@@ -558,7 +612,7 @@ public sealed class AsmText
 
     /// <summary>Whether the assembler puts a word together from pieces, so that nobody can look it up before.</summary>
     /// <param name="part">A word as the text spells it.</param><returns>True for %1, xmm%1, \n and their kind; false for a lone sign and for text in quotes.</returns>
-    private static bool IsPieced(string part) => part.Length > 1 && part[0] is not ('\'' or '"') && part.IndexOfAny(['%', '\\']) >= 0;
+    private static bool IsPieced(string part) => part.Length > 1 && part[0] is not ('\'' or '"' or '`') && part.IndexOfAny(['%', '\\']) >= 0;
 
     /// <summary>Tells the words of one line apart.</summary>
     /// <param name="number">The line, counted from 0.</param>
@@ -625,7 +679,7 @@ public sealed class AsmText
         for (Match part = s_part.Match(code, from); part.Success; part = part.NextMatch())
         {
             char first = part.Value[0];
-            bool text = part.Length > 1 && first is '\'' or '"', word = char.IsLetterOrDigit(first) || first is '_' or '.' or '$' || first == Hole[0];
+            bool text = part.Length > 1 && first is '\'' or '"' or '`', word = char.IsLetterOrDigit(first) || first is '_' or '.' or '$' || first == Hole[0];
             AsmKind kind = text ? AsmKind.Number : IsPieced(part.Value) ? AsmKind.Name : word ? Kind(part.Value, code.Substring(part.Index + part.Length), instruction, braces > 0, directive) : AsmKind.Punctuation;
             // Parameters of macros and what a macro is given ("until eax, nz"): whether they are right, only the assembler knows.
             if (kind == AsmKind.UnknownName && (own || _defined.Contains(instruction))) kind = AsmKind.Name;
@@ -725,7 +779,7 @@ public sealed class AsmText
             else
             {
                 // A label at the very end is there to be jumped to.
-                falls = !runs || !AsmEffects.Ends(X64, instruction);
+                falls = !runs || !(AsmEffects.Ends(X64, instruction) || line.Exists(w => Stops(w) != 0));
                 open = false;
             }
         }
@@ -735,19 +789,19 @@ public sealed class AsmText
     /// <summary>Where a line's comment begins.</summary>
     /// <param name="line">The line.</param>
     /// <returns>The place of ; or //, or -1. The same characters inside a text in quotes are data.</returns>
-    private int Comment(string line) => Comment(line, X64);
+    private int Comment(string line) => Find(line, 0, X64 ? ";" : "//");
 
-    /// <summary>Where a line's comment begins, in either language.</summary>
-    /// <param name="line">The line.</param><param name="x64">Whether ; begins a comment, and not //.</param>
+    /// <summary>Where a sign stands in a line for the first time outside of quotes.</summary>
+    /// <param name="line">The line.</param><param name="from">Where to begin, outside of quotes.</param><param name="sign">One character or two.</param>
     /// <returns>The place, or -1.</returns>
-    private static int Comment(string line, bool x64)
+    private static int Find(string line, int from, string sign)
     {
         char quote = '\0';
-        for (int i = 0; i < line.Length; i++)
+        for (int i = from; i < line.Length; i++)
         {
             if (quote != '\0') { if (line[i] == quote) quote = '\0'; }
-            else if (line[i] is '\'' or '"') quote = line[i];
-            else if (x64 ? line[i] == ';' : line[i] == '/' && i + 1 < line.Length && line[i + 1] == '/') return i;
+            else if (line[i] is '\'' or '"' or '`') quote = line[i];
+            else if (string.CompareOrdinal(line, i, sign, 0, sign.Length) == 0) return i;
         }
         return -1;
     }
@@ -759,6 +813,42 @@ public sealed class AsmText
     /// <returns>The lines; none for an expression that is no string.</returns>
     private static List<AsmLine> Split(ExpressionSyntax value, InterpolationSyntax[] holes, bool x64)
     {
+        (string whole, int[] places) = Characters(value, holes);
+        // An empty text, and a value that is no string, has no line at all.
+        if (whole.Length == 0) return [];
+        Dictionary<int, string> named = holes.ToDictionary(h => h.SpanStart, h => h.Expression.ToString());
+        // A text of one line has no room for comments, so its semicolons part instructions. ARM64's always do.
+        bool parted = !x64 || whole.IndexOf('\n') < 0;
+        var lines = new List<AsmLine>();
+        // What ends with a line break has no line behind it.
+        for (int start = 0, next; start < whole.Length; start = next + 1)
+        {
+            next = whole.IndexOf('\n', start);
+            if (next < 0) next = whole.Length;
+            string line = whole.Substring(start, next - start).TrimEnd('\r');
+            for (int from = 0; from <= line.Length;)
+            {
+                int comment = x64 ? -1 : Find(line, from, "//"), part = parted ? Find(line, from, ";") : -1;
+                if (part < 0 || (comment >= 0 && part > comment)) part = line.Length;
+                int first = start + from, length = part - from;
+                var masks = new Dictionary<int, string>();
+                for (int i = 0; i < length; i++) if (whole[first + i] == AsmLine.Hole) masks[i] = named[places[first + i]];
+                // Nearly every line stands in the file as it is, and then nobody has to look its places up.
+                bool same = places[first + length] - places[first] == length;
+                lines.Add(new AsmLine(line.Substring(from, length), places[first], null, masks, same ? null : new ArraySegment<int>(places, first, length + 1)));
+                from = part + 1;
+            }
+        }
+        return lines;
+    }
+
+    /// <summary>What C# makes of the characters between a string's quotes, with the place of each of them in the file.</summary>
+    /// <remarks>Who comes from GCC writes "mov eax, a\n\tret", and a quote is \" or "" or stands there alone, depending on the kind of string. The assembler gets what C# would give it.</remarks>
+    /// <param name="value">The string.</param>
+    /// <param name="holes">Its holes. Each becomes one <see cref="AsmLine.Hole"/>.</param>
+    /// <returns>The characters, and one place more than there are characters: the last one is the end. Nothing for an expression that is no string.</returns>
+    private static (string Text, int[] Places) Characters(ExpressionSyntax value, InterpolationSyntax[] holes)
+    {
         SyntaxToken opening = value switch
         {
             InterpolatedStringExpressionSyntax text => text.StringStartToken,
@@ -768,47 +858,48 @@ public sealed class AsmText
         string whole = value.ToString();
         int open = whole.IndexOf('"');
         // Something that is no string (a constant, a call) has no text here to look at.
-        if (opening.RawKind == 0 || open < 0) return [];
-
-        int quotes = whole.Skip(open).TakeWhile(c => c == '"').Count();
-        // @"..." has one quote at each end; more of them in a row are quotes inside the text.
-        if (whole[0] == '@') quotes = 1;
-        int start = open + quotes, end = whole.Length - quotes;
-        // An empty string, or one whose end is not typed yet.
-        if (end < start) return [];
-        var masked = new StringBuilder(whole);
-        foreach (InterpolationSyntax hole in holes)
-            for (int i = hole.SpanStart; i < hole.Span.End; i++) masked[i - value.SpanStart] = Hole[0];
-        whole = masked.ToString();
-        // Who comes from GCC writes "mov eax, a\n\tret". Each sign stays as wide as it is in the file, so that every place stays right.
-        if (opening.Kind() is SyntaxKind.InterpolatedStringStartToken || (opening.Kind() is SyntaxKind.StringLiteralToken && whole[0] == '"'))
-            whole = Regex.Replace(whole, @"\\(.)", sign => sign.Groups[1].Value switch { "n" => "\n ", "t" or "r" => "  ", "\"" or "'" or "\\" => " " + sign.Groups[1].Value, _ => sign.Value });
-
-        if (opening.Kind() is SyntaxKind.MultiLineRawStringLiteralToken or SyntaxKind.InterpolatedMultiLineRawStringStartToken)
+        if (opening.RawKind == 0 || open < 0) return ("", []);
+        SyntaxKind kind = opening.Kind();
+        bool raw = kind is SyntaxKind.SingleLineRawStringLiteralToken or SyntaxKind.MultiLineRawStringLiteralToken or SyntaxKind.InterpolatedSingleLineRawStringStartToken or SyntaxKind.InterpolatedMultiLineRawStringStartToken;
+        bool verbatim = !raw && whole.IndexOf('@', 0, open) >= 0, braces = !raw && value is InterpolatedStringExpressionSyntax;
+        // Only a raw string begins with more than one quote; behind the first one of @"..." they belong to the text.
+        int quotes = raw ? whole.Skip(open).TakeWhile(c => c == '"').Count() : 1, start = open + quotes, end = whole.Length - quotes;
+        if (kind is SyntaxKind.MultiLineRawStringLiteralToken or SyntaxKind.InterpolatedMultiLineRawStringStartToken)
         {
             // The lines with the quotes hold no assembly.
             start = whole.IndexOf('\n', start) + 1;
-            end = Math.Max(start, whole.LastIndexOf('\n', end - 1) + 1);
+            end = end <= start ? start : Math.Max(start, whole.LastIndexOf('\n', end - 1) + 1);
         }
-        // A text of one line has no room for comments, so its semicolons part instructions. ARM64's always do.
-        bool parted = !x64 || whole.IndexOf('\n', start, end - start) < 0;
-        var lines = new List<AsmLine>();
-        while (start < end)
+        // An empty string, or one whose end is not typed yet.
+        if (end <= start) return ("", []);
+
+        var result = new StringBuilder(end - start);
+        var places = new List<int>(end - start + 1);
+        for (int at = start, hole = 0; at < end;)
         {
-            int next = whole.IndexOf('\n', start, end - start);
-            if (next < 0) next = end;
-            string line = whole.Substring(start, next - start).TrimEnd('\r');
-            for (int from = 0; from <= line.Length;)
+            int length = 1;
+            string meaning = whole[at] == AsmLine.Hole ? "\uFFFD" : whole.Substring(at, 1);
+            if (hole < holes.Length && holes[hole].SpanStart == value.SpanStart + at)
             {
-                int comment = x64 ? -1 : Comment(line.Substring(from), false), part = parted ? line.IndexOf(';', from) : -1;
-                if (part < 0 || (comment >= 0 && part > from + comment)) part = line.Length;
-                int place = value.SpanStart + start + from;
-                lines.Add(new AsmLine(line.Substring(from, part - from), place, null, holes.Where(h => h.SpanStart >= place && h.SpanStart < place + part - from).ToDictionary(h => h.SpanStart - place, h => h.Expression.ToString())));
-                from = part + 1;
+                length = holes[hole++].Span.Length;
+                meaning = Hole;
             }
-            start = next + 1;
+            // In @"..." a quote is written twice, and in $"..." a brace.
+            else if (at + 1 < end && whole[at + 1] == whole[at] && ((verbatim && whole[at] == '"') || (braces && whole[at] is '{' or '}'))) length = 2;
+            else if (!raw && !verbatim && whole[at] == '\\' && s_escape.Match(whole, at) is { Success: true } escape && at + escape.Length <= end)
+            {
+                length = escape.Length;
+                // C# itself says what it means. One that it does not know stays as it is, and C# marks it.
+                string known = SyntaxFactory.ParseToken($"\"{escape.Value}\"").ValueText;
+                meaning = known.Length > 0 && known[0] != AsmLine.Hole ? known : escape.Value;
+            }
+            result.Append(meaning);
+            // An escape may stand for two characters; both are at its place.
+            places.AddRange(Enumerable.Repeat(value.SpanStart + at, meaning.Length));
+            at += length;
         }
-        return lines;
+        places.Add(value.SpanStart + end);
+        return (result.ToString(), [.. places]);
     }
 
     /// <summary>Reads a list of instruction names from this assembly.</summary>

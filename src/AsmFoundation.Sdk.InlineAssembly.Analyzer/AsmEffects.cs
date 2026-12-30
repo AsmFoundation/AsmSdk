@@ -13,10 +13,12 @@ namespace AsmFoundation.Sdk.InlineAssembly;
 /// </remarks>
 internal static class AsmEffects
 {
+    /// <summary>ARM64's conditions, for the older spelling of its jumps without a dot: beq, bne, blt.</summary>
+    private const string Conditions = "(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al|nv)";
     /// <summary>x64 instructions that only read their first operand.</summary>
     private static readonly Regex s_x64Reads = new(@"^(cmp|test|bt|call|j\w+|push2?p?|i?div|v?u?com[ix]s[sdh]|v?ptest|vtestp[sd]|prefetch\w*|nop|hint_nop\w*|inv\w+|lldt|lmsw|ltr|movdir(i|64b)|ptwrite|tpause|umwait|umonitor|ver[rw]|wr[fg]sbase|incssp[dq]|enqcmds?|senduipi|out)$");
     /// <summary>ARM64 instructions that only read their first operand: compares, jumps, stores, and the atomics whose old value comes back in the second.</summary>
-    private static readonly Regex s_arm64Reads = new(@"^(cmpp?|cmn|tst|f?ccmpe?|ccmn|fcmpe?|cb\w+|tbn?z|b|b\..+|bl\w*|br\w*|ret\w*|str\w*|sttr\w*|stur\w*|st(n|t|tn|g|l|il)?p|stll?r\w*|stlur\w*|stz?2?gm?|st64b|stt?(add|clr|eor|set|[su]max|[su]min)\w*|(ldt?(add|clr|eor|set|[su]max|[su]min)|swpt?|rcws?(clr|set|swp))(a|l|al)?[bh]?|msrr?|r?prfu?m|wf[ei]t|gcs(pushm|ss1|t?str)|trcit|apas)$");
+    private static readonly Regex s_arm64Reads = new(@"^(cmpp?|cmn|tst|f?ccmpe?|ccmn|fcmpe?|cb\w+|tbn?z|b|bc?\..+|b" + Conditions + @"|bl\w*|br\w*|ret\w*|str\w*|sttr\w*|stur\w*|st(n|t|tn|g|l|il)?p|stll?r\w*|stlur\w*|stz?2?gm?|st64b|stt?(add|clr|eor|set|[su]max|[su]min)\w*|(ldt?(add|clr|eor|set|[su]max|[su]min)|swpt?|rcws?(clr|set|swp))(a|l|al)?[bh]?|msrr?|r?prfu?m|wf[ei]t|gcs(pushm|ss1|t?str)|trcit|apas)$");
     /// <summary>x64 instructions that change their second operand, too.</summary>
     private static readonly Regex s_x64Second = new(@"^(xchg|xadd|mulx|pop2p?|cmp\w+xadd)$");
     /// <summary>ARM64 instructions that change their second operand: paired loads, and the atomics.</summary>
@@ -28,7 +30,7 @@ internal static class AsmEffects
     /// <summary>ARM64 instructions that set the flags; no others do.</summary>
     private static readonly Regex s_arm64SetsFlags = new(@"^(adds|subs|adcs|sbcs|negs|ngcs|ands|bics|cmpp?|cmn|tst|f?ccmpe?|ccmn|fcmpe?|msr|setf\d+|rmif|cfinv|subps|ldx?r\w*test)$");
     /// <summary>ARM64 instructions that read the flags.</summary>
-    private static readonly Regex s_arm64ReadsFlags = new(@"^(adcs?|sbcs?|ngcs?|b\..+|cs(el|inc|inv|neg|etm?)|c(inc|inv|neg)|f?ccmpe?|ccmn|fcsel)$");
+    private static readonly Regex s_arm64ReadsFlags = new(@"^(adcs?|sbcs?|ngcs?|bc?\..+|b" + Conditions + @"|cs(el|inc|inv|neg|etm?)|c(inc|inv|neg)|f?ccmpe?|ccmn|fcsel)$");
     /// <summary>ARM64 instructions whose last operand is a condition: there lo and hi are no C# names.</summary>
     private static readonly Regex s_arm64Condition = new(@"^(cs(el|inc|inv|neg|etm?)|c(inc|inv|neg)|f?ccmpe?|ccmn|fcsel)$");
 
@@ -101,7 +103,7 @@ internal static class AsmEffects
     /// <summary>Whether an instruction may go somewhere else than the line below.</summary>
     /// <param name="x64">Which CPU.</param><param name="instruction">Its name in lower case.</param>
     /// <returns>True for every jump, with or without a condition; false for calls, which come back.</returns>
-    public static bool Jumps(bool x64, string instruction) => Regex.IsMatch(instruction, x64 ? @"^(j\w+|loop\w*)$" : @"^(b|b\..+|br|bra[ab]z?|cb\w+|tbn?z)$");
+    public static bool Jumps(bool x64, string instruction) => Regex.IsMatch(instruction, x64 ? @"^(j\w+|loop\w*)$" : @"^(b|bc?\..+|b" + Conditions + @"|br|bra[ab]z?|cb\w+|tbn?z)$");
 
     /// <summary>Fills the table of registers that x64 instructions use without naming them.</summary>
     /// <returns>The table by instruction.</returns>

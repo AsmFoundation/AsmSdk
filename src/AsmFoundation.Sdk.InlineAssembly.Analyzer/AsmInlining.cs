@@ -36,11 +36,11 @@ public static class AsmInlining
         HashSet<string> kept = [.. version.Plan.Saved.Where(r => r != "x30")];
         if (kept.Count > 0) return Kept(version, kept, first);
 
-        if (text.Statement is not { } statement)
+        if (text.Assignment is not { } block)
             return text.Stack.Moves ? new AsmObstacle(first, "it moves the stack pointer in the middle of an expression, where .NET cannot follow. Write it as a statement: asm = \"...\";") : Handed(text, first);
-        if ((text.Home?.IsAsync == true || AsmGroup.IsIterator(statement)) && statement.SyntaxTree.Options is CSharpParseOptions { LanguageVersion: < CSharp13 })
+        if ((text.Home?.IsAsync == true || AsmGroup.IsIterator(block)) && block.SyntaxTree.Options is CSharpParseOptions { LanguageVersion: < CSharp13 })
             return new AsmObstacle(first, "C# allows it in an async method or an iterator since C# 13. Set LangVersion to 13 or later, or put the text into a method of its own");
-        if (text.Stack.Moves && statement.Ancestors().TakeWhile(n => !AsmGroup.IsHome(n)).Any(n => n is CatchClauseSyntax or FinallyClauseSyntax))
+        if (text.Stack.Moves && block.Ancestors().TakeWhile(n => !AsmGroup.IsHome(n)).Any(n => n is CatchClauseSyntax or FinallyClauseSyntax))
             return new AsmObstacle(first, "it moves the stack pointer in a catch or finally, where .NET cannot follow. Do that part of the work in the try, or in a method of its own");
         return Handed(text, first);
     }

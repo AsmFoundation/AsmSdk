@@ -40,7 +40,8 @@ public sealed class AsmPlace(AsmOperand? operand, string? source, int offset, st
 /// costs anything in a text that does not touch them.
 /// <para>
 /// Where that would take one of the caller's registers, the values are looked at more closely: a register that the text uses only
-/// while a value is not needed is good enough for that value, see <see cref="AsmLives"/>.
+/// while a value is not needed is good enough for that value, see <see cref="AsmLives"/>. And when that is not enough, a value may
+/// also go where another one has come in that moves out itself. Then the moves have an order, see <see cref="Order"/>.
 /// </para>
 /// </remarks>
 public sealed class AsmPlan
@@ -80,16 +81,29 @@ public sealed class AsmPlan
         // A register that another value still waits in is no new home for anybody. So no move can overwrite a value, in any order.
         var taken = new HashSet<string>(arriving.Where(a => a.Source is not null).Select(a => a.Source!));
         string[] free = system switch { AsmSystem.Windows => s_windowsFree, AsmSystem.SystemV => s_systemVFree, _ => s_arm64Free }, kept = Kept(system);
-        AsmPlace[] places = Choose(_ => touched);
-        if (Cost(places) > 0 && text.Lives.Known && Choose(operand => operand is null ? touched : text.Lives.Against(operand, system)) is var closer && Cost(closer) < Cost(places)) places = closer;
+        AsmPlace[] places = Choose(Against(_ => touched));
+        foreach (Func<AsmPlace[]?> other in new Func<AsmPlace[]?>[]
+        {
+            () => !text.Lives.Known ? null : Choose(Against(operand => operand is null ? touched : text.Lives.Against(operand, system))),
+            () => Match(Against(_ => touched)),
+            () => !text.Lives.Known ? null : Match(Against(operand => operand is null ? touched : text.Lives.Against(operand, system))),
+        })
+        {
+            // Nearly every text is done here. The others are asked in the order of what they take: time first, then moves in the machine code.
+            if (Cost(places) == 0) break;
+            if (other() is { } closer && Cost(closer) < Cost(places)) places = closer;
+        }
         Places = places;
 
+        // The registers that speak against each value.
+        ISet<string>[] Against(Func<AsmOperand?, ISet<string>> against) =>
+            [.. arriving.Select(a => a.Operand is { } value && text.Unfit(value) is { Count: > 0 } unfit ? new HashSet<string>(against(value).Concat(unfit)) : against(a.Operand))];
+
         // Gives each value a register that nothing speaks against: the one that it comes in, if possible.
-        AsmPlace[] Choose(Func<AsmOperand?, ISet<string>> against)
+        AsmPlace[] Choose(ISet<string>[] not)
         {
             var used = new HashSet<string>(taken);
             var chosen = new AsmPlace[arriving.Count];
-            ISet<string>[] not = [.. arriving.Select(a => against(a.Operand))];
             // Whoever has the least choice chooses first. Where all have the same, that is the order in which they come.
             foreach (int i in Enumerable.Range(0, arriving.Count).OrderBy(i => free.Count(r => IsVector(r) == arriving[i].Vector && !not[i].Contains(r))))
             {
@@ -101,10 +115,62 @@ public sealed class AsmPlan
             return chosen;
         }
 
+        // The same where a value may also go into a register that another one moves out of. One after the other gets the best register, and whoever has had
+        // it looks for a new one. So no register stays empty while somebody has none: when this fails, there are too few.
+        AsmPlace[] Match(ISet<string>[] not)
+        {
+            var owners = new Dictionary<string, int>();
+            foreach (IEnumerable<string> from in new[] { free, free.Concat(kept) })
+                foreach (int i in Enumerable.Range(0, arriving.Count))
+                    if (!owners.ContainsValue(i)) Seek(i, from, []);
+            return [.. arriving.Select((a, i) => new AsmPlace(a.Operand, a.Source, a.Offset, owners.Where(o => o.Value == i).Select(o => o.Key).FirstOrDefault()))];
+
+            bool Seek(int value, IEnumerable<string> from, HashSet<string> seen)
+            {
+                (AsmOperand? operand, bool vector, string? source, _) = arriving[value];
+                foreach (string register in (source is null ? from : from.Prepend(source)).Where(r => IsVector(r) == vector && !not[value].Contains(r)))
+                {
+                    // The address of a local that only the function around the text needs moves before all others do, so nobody may be there.
+                    if ((operand is null && !text.ThroughMemory && register != source && taken.Contains(register)) || !seen.Add(register)) continue;
+                    if (owners.TryGetValue(register, out int other) && !Seek(other, from, seen)) continue;
+                    owners[register] = value;
+                    return true;
+                }
+                return false;
+            }
+        }
+
         // How many values have no register, which is an error, or one of the caller's, which is a save and keeps the text out of .NET's code.
         int Cost(AsmPlace[] places) => places.Sum(p => p.Register is null ? 100 : kept.Contains(p.Register) ? 1 : 0);
         // x30 holds the way back to C#; the text loses it as soon as it calls something.
         Saved = [.. kept.Concat(system == AsmSystem.Arm64 ? ["x29", "x30"] : []).Where(r => touched.Contains(r) || places.Any(p => p.Register == r))];
+    }
+
+    /// <summary>Puts the moves of some values into an order in which none overwrites what another one still needs.</summary>
+    /// <remarks>All of them are meant to happen at once. Where the registers form a ring, nobody can go first, and two of them change places.</remarks>
+    /// <param name="places">The values that have to move, those from the stack included.</param>
+    /// <returns>For each step where it takes the value from, null for the value's place on the stack, and whether the two registers swap what is in them.</returns>
+    public static IEnumerable<(AsmPlace Place, string? Source, bool Swap)> Order(IEnumerable<AsmPlace> places)
+    {
+        List<(AsmPlace Place, string Source)> waiting = [];
+        List<AsmPlace> stack = [];
+        foreach (AsmPlace place in places)
+            if (place.Source is { } source) waiting.Add((place, source));
+            else stack.Add(place);
+        while (waiting.Count > 0)
+        {
+            int next = waiting.FindIndex(w => !waiting.Exists(o => o.Source == w.Place.Register));
+            (AsmPlace place, string from) = waiting[Math.Max(next, 0)];
+            waiting.RemoveAt(Math.Max(next, 0));
+            yield return (place, from, next < 0);
+            if (next >= 0) continue;
+            // Whoever has waited where this one is now is where this one was. The last one of a ring has come home with that.
+            int moved = waiting.FindIndex(w => w.Source == place.Register);
+            if (waiting[moved].Place.Register == from) waiting.RemoveAt(moved);
+            else waiting[moved] = (waiting[moved].Place, from);
+        }
+        // Nobody waits in a register any more.
+        foreach (AsmPlace place in stack) yield return (place, null, false);
     }
 
     /// <summary>The first value that found no register, or null when all have one.</summary>

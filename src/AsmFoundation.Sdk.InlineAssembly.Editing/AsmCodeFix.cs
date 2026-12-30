@@ -37,11 +37,11 @@ public sealed class AsmCodeFix : CodeFixProvider
             if (diagnostic.Id != "ASM0206") continue;
 
             SyntaxNode? root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-            if (root?.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<ExpressionStatementSyntax>() is not { Expression: AssignmentExpressionSyntax set } block) continue;
-            if (diagnostic.Properties.ContainsKey(AsmAnalyzer.CanReturn)) Offer("End the text with ret: the C# below is for the other CPUs", "ret", source => Return(source, set.Right), diagnostic);
-            // Behind an if without braces there is no place for a second statement.
-            if (block.Parent is BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax)
-                Offer("Add if (asm.skipped) for the other CPUs", "skipped", source => Ask(source, AsmGroup.Of(block).Blocks.Last()), diagnostic);
+            if (root?.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<AssignmentExpressionSyntax>() is not { } block) continue;
+            if (diagnostic.Properties.ContainsKey(AsmAnalyzer.CanReturn)) Offer("End the text with ret: the C# below is for the other CPUs", "ret", source => Return(source, block.Right), diagnostic);
+            // Behind an if without braces there is no place for a second statement, nor behind an arrow.
+            if (block.Parent is ExpressionStatementSyntax { Parent: BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax })
+                Offer("Add if (asm.skipped) for the other CPUs", "skipped", source => Ask(source, AsmGroup.Of(block).Blocks.Last().Parent!), diagnostic);
         }
 
         void Offer(string title, string key, Func<SourceText, TextChange> change, Diagnostic diagnostic) => context.RegisterCodeFix(CodeAction.Create(title, async cancellation =>
@@ -68,9 +68,9 @@ public sealed class AsmCodeFix : CodeFixProvider
 
     /// <summary>Adds the question whether the texts were skipped, with an answer that nobody can overlook.</summary>
     /// <param name="source">The file.</param>
-    /// <param name="last">The last block of the group.</param>
+    /// <param name="last">The statement of the group's last block.</param>
     /// <returns>A statement behind it. It throws, because doing nothing would be the mistake that the warning is about.</returns>
-    private static TextChange Ask(SourceText source, StatementSyntax last)
+    private static TextChange Ask(SourceText source, SyntaxNode last)
     {
         TextLine line = source.Lines.GetLineFromPosition(last.SpanStart);
         return new TextChange(new TextSpan(last.Span.End, 0), Break(source, line) + Indent(source, line) + "if (asm.skipped) throw new System.PlatformNotSupportedException();");

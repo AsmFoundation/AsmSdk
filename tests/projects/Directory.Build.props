@@ -16,5 +16,8 @@
          10.0.101's ILCompiler 10.0.1 has a high-severity advisory, and NU1903 failed both
          NativeAOT tests at restore). -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <!-- The version under test, for a package that a project references like any other
+         (AsmFoundation.Sdk.InlineAssembly). A project SDK has its version in global.json. -->
+    <AsmSdkVersion Condition="'$(AsmSdkVersion)' == ''">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../Directory.Build.props')), '&lt;Version&gt;([^&lt;]+)&lt;').Groups[1].Value)</AsmSdkVersion>
   </PropertyGroup>
 </Project>

@@ -62,11 +62,11 @@ internal sealed class SourceRewriter(IReadOnlyList<string> references, CSharpPar
             SyntaxNode root = trees[path].GetRoot();
             // Collected first and applied from the end, so that earlier positions stay right.
             var edits = new List<(int Start, int Length, string Text)>();
-            // A block is a statement and may stand wherever one may: in a lambda, in a property, in the program itself.
+            // A block may stand wherever a statement may: in a lambda, in a property, in the program itself. Or it is all of a method.
             var known = new Dictionary<SyntaxNode, List<Site>>();
-            foreach (ExpressionStatementSyntax block in root.DescendantNodes().OfType<ExpressionStatementSyntax>().Where(AsmSpelling.IsBlock)) Block(block, model, path, edits, known);
+            foreach (AssignmentExpressionSyntax block in root.DescendantNodes().OfType<AssignmentExpressionSyntax>().Where(AsmSpelling.IsBlock)) Block(block, model, path, edits, known);
             foreach (ExpressionSyntax skipped in root.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(AsmSpelling.IsSkipped)) Skipped(skipped, model, edits, known);
-            Values(root, model, path, edits);
+            Values(root, model, path, edits, known);
             // A file with braces is no C#, whether or not anything in it was understood: its copy gets the better error.
             if (edits.Count == 0 && texts[path] == written[path]) continue;
             string result = texts[path];
@@ -145,16 +145,16 @@ internal sealed class SourceRewriter(IReadOnlyList<string> references, CSharpPar
     }
 
     /// <summary>A block: <c>asm = """ ... """;</c>, a property being set.</summary>
-    /// <param name="block">A statement that is spelled like a block.</param>
+    /// <param name="block">An assignment that is spelled like a block.</param>
     /// <param name="model">The meaning of the names around it.</param>
     /// <param name="path">Its file.</param>
-    /// <param name="edits">Receives the statement's replacement.</param>
+    /// <param name="edits">Receives the replacement of the statement, or of the method's whole body behind its arrow.</param>
     /// <param name="known">Receives the block's places, for <c>asm.skipped</c>.</param>
     /// <exception cref="AsmException">There is no translation for a system.</exception>
-    private void Block(ExpressionStatementSyntax block, SemanticModel model, string path, List<(int, int, string)> edits, Dictionary<SyntaxNode, List<Site>> known)
+    private void Block(AssignmentExpressionSyntax block, SemanticModel model, string path, List<(int, int, string)> edits, Dictionary<SyntaxNode, List<Site>> known)
     {
         // Somebody else's asm, or a text that the analyzer has already refused.
-        if (AsmText.Read(((AssignmentExpressionSyntax)block.Expression).Right, model) is not { } text) return;
+        if (AsmText.Read(block.Right, model) is not { Assignment: not null } text) return;
         List<Site> places = known[block] = Places(text, path);
         // .NET compiles what stands in a catch or a finally as functions of their own, which find their way out by the stack pointer.
         SyntaxNode home = block.Ancestors().First(n => AsmGroup.IsHome(n) || n is CompilationUnitSyntax);
@@ -166,16 +166,32 @@ internal sealed class SourceRewriter(IReadOnlyList<string> references, CSharpPar
         }
         // The last block of a piece of work speaks for all of them, and by the time it is written they are all known.
         AsmGroup group = AsmGroup.Of(block);
-        IReadOnlyList<ExpressionStatementSyntax> work = group.Works.First(w => w.Contains(block));
+        IReadOnlyList<AssignmentExpressionSyntax> work = group.Works.First(w => w.Contains(block));
         bool asks = !group.Asked && work[^1] == block && AsmSpelling.Systems.All(s => AsmGroup.Covers(work, s));
-        _pieces.Add(() => Blocks.Statement(places, model, asks ? Nowhere() : ""));
-        edits.Add((block.SpanStart, block.Span.Length, Mark(_pieces.Count - 1)));
+        _pieces.Add(() => Blocks.Statement(places, model, Spelled, asks ? Nowhere() : ""));
+        string mark = Mark(_pieces.Count - 1);
+        bool begins = steady && places.Any(p => p.Versions.Values.Any(v => v.Text!.Stack.Moves)) && !_moved.Contains(home);
+        if (block.Parent is not ExpressionStatementSyntax statement)
+        {
+            // "=> asm = ..." gets braces, because what takes the text's place are statements. A method's arrow and semicolon go; a lambda keeps its arrow.
+            SyntaxNode whole = block.Parent is ArrowExpressionClauseSyntax { Parent: { } member } ? member : block;
+            int from = whole == block ? block.SpanStart : ((ArrowExpressionClauseSyntax)block.Parent!).ArrowToken.SpanStart;
+            edits.Add((from, whole.Span.End - from, $"{{ {(begins ? Begin() : "")}{mark} }}"));
+            return;
+        }
+        edits.Add((statement.SpanStart, statement.Span.Length, mark));
 
-        if (!steady || !places.Any(p => p.Versions.Values.Any(v => v.Text!.Stack.Moves)) || _moved.Contains(home)) return;
+        if (!begins) return;
         BlockSyntax? body = home switch { BaseMethodDeclarationSyntax m => m.Body, LocalFunctionStatementSyntax f => f.Body, AnonymousFunctionExpressionSyntax f => f.Block, AccessorDeclarationSyntax a => a.Body, _ => null };
         // The program itself has no braces: there the first statement is where it begins.
-        edits.Add((body?.OpenBraceToken.Span.End ?? ((CompilationUnitSyntax)home).Members.OfType<GlobalStatementSyntax>().First().SpanStart, 0, $"\uE002{_moved.Count}\uE003"));
-        _moved.Add(home);
+        edits.Add((body?.OpenBraceToken.Span.End ?? ((CompilationUnitSyntax)home).Members.OfType<GlobalStatementSyntax>().First().SpanStart, 0, Begin()));
+
+        // The mark for the statement at the beginning of a function in which a text moves the stack pointer.
+        string Begin()
+        {
+            _moved.Add(home);
+            return $"\uE002{_moved.Count - 1}\uE003";
+        }
 
         // For a process that no text is made for: a program that goes on as if the work had been done is the one thing that must not happen.
         string Nowhere()
@@ -205,19 +221,18 @@ internal sealed class SourceRewriter(IReadOnlyList<string> references, CSharpPar
     /// <param name="model">Its meaning.</param>
     /// <param name="path">Its name.</param>
     /// <param name="edits">Receives the replacements.</param>
+    /// <param name="known">The blocks: a value in one of their holes gets no replacement of its own.</param>
     /// <exception cref="AsmException">There is no translation for a system.</exception>
-    private void Values(SyntaxNode root, SemanticModel model, string path, List<(int, int, string)> edits)
+    private void Values(SyntaxNode root, SemanticModel model, string path, List<(int, int, string)> edits, Dictionary<SyntaxNode, List<Site>> known)
     {
         foreach (ElementAccessExpressionSyntax value in root.DescendantNodes().OfType<ElementAccessExpressionSyntax>().Where(e => e.ArgumentList.Arguments.Count == 1 && AsmSpelling.Target(e.Expression) is not null))
         {
             if (AsmText.Read(value.ArgumentList.Arguments[0].Expression, model) is not { } text) continue;
             List<Site> places = Places(text, path);
-            bool elsewhere = text.Home?.IsAsync == true || (value.FirstAncestorOrSelf<StatementSyntax>() is { } statement && AsmGroup.IsIterator(statement)) || value.Ancestors().Any(n => n is QueryExpressionSyntax);
-            foreach (Site site in places) site.Passes = site.Rooms.Longs > 0 && !elsewhere;
             _pieces.Add(() => Blocks.Value(places, Spelled));
             _values[value] = _pieces.Count - 1;
-            // One in a hole of another one is written with that.
-            if (!value.Ancestors().OfType<ElementAccessExpressionSyntax>().Any(_values.ContainsKey)) edits.Add((value.SpanStart, value.Span.Length, Mark(_pieces.Count - 1)));
+            // One in a hole of another text is written with that.
+            if (!value.Ancestors().Any(n => (n is ElementAccessExpressionSyntax other && _values.ContainsKey(other)) || known.ContainsKey(n))) edits.Add((value.SpanStart, value.Span.Length, Mark(_pieces.Count - 1)));
         }
     }
 

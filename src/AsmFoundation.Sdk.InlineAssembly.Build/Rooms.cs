@@ -47,7 +47,7 @@ internal sealed class Room
         AsmText text = site.Versions[system].Text!;
         Plan = new AsmPlan(text, system, text.ThroughMemory, fill);
         if (Plan.Missing is not null) throw new AsmException($"{site.File}({site.Line}): error ASM0291: No register is left for '{Plan.Missing.Operand?.Name ?? "the results"}' on {AsmSpelling.Place(system)}");
-        Way = Free(Plan, text.ThroughMemory);
+        Way = Free(Plan, text.ThroughMemory, text.CanStop);
         bool away = Way is null && Returns(Plan);
         if (!text.ThroughMemory)
         {
@@ -63,7 +63,7 @@ internal sealed class Room
                 // registers is none for anything. Then the address waits on the stack, as in every text that calls a function.
                 Homeless = with.Missing is not null || with.Address is "rax" or "x0" || with.Saved.Any(r => r != "x30");
                 if (!Homeless) Plan = with;
-                Way = Free(Plan, true);
+                Way = Free(Plan, true, text.CanStop);
                 away = Way is null && Returns(Plan);
             }
         }
@@ -89,12 +89,13 @@ internal sealed class Room
     /// <summary>A register for the way back: one that a called function may change, that the text does not touch, and that no value comes or stays in.</summary>
     /// <param name="plan">The registers of the text's values.</param>
     /// <param name="address">Whether the address of a local comes, too, and is still needed when the way back is put away.</param>
+    /// <param name="stops">Whether the text says in x1 which exception C# shall throw, before the way back is needed.</param>
     /// <returns>Its name, or null when all are taken, as they are when the text calls a function, and when nothing has to be kept.</returns>
-    private static string? Free(AsmPlan plan, bool address)
+    private static string? Free(AsmPlan plan, bool address, bool stops)
     {
         if (!Returns(plan)) return null;
         // The result's register is set before the way back is needed; x17 is what the machine code around a text works with.
-        return AsmPlan.Volatile(plan.System).FirstOrDefault(r => !AsmPlan.IsVector(r) && r is not ("rax" or "x0" or "x17" or "x30") && !plan.Touched.Contains(r)
+        return AsmPlan.Volatile(plan.System).FirstOrDefault(r => !AsmPlan.IsVector(r) && r is not ("rax" or "x0" or "x17" or "x30") && !(stops && r == "x1") && !plan.Touched.Contains(r)
             && !plan.Places.Any(p => p.Register == r || p.Source == r) && !(address && r == plan.Carrier.Source));
     }
 }

@@ -17,30 +17,26 @@ namespace AsmFoundation.Sdk.InlineAssembly;
 public sealed class AsmGroup
 {
     /// <summary>The blocks, in the file's order. Never empty.</summary>
-    public IReadOnlyList<ExpressionStatementSyntax> Blocks { get; }
+    public IReadOnlyList<AssignmentExpressionSyntax> Blocks { get; }
 
     /// <summary>The same blocks, parted into the pieces of work: in each of them no word stands twice, and a system runs one block of it at most.</summary>
-    public IReadOnlyList<IReadOnlyList<ExpressionStatementSyntax>> Works { get; }
+    public IReadOnlyList<IReadOnlyList<AssignmentExpressionSyntax>> Works { get; }
 
-    /// <summary>The statement behind the last block, or null at the end of the braces.</summary>
+    /// <summary>The statement behind the last block, or null at the end of the braces and behind a block that is all of its method.</summary>
     public StatementSyntax? Next { get; }
 
     /// <summary>Whether the statement behind the blocks asks <c>asm.skipped</c>, so that its author has thought of the systems without a text.</summary>
     public bool Asked => Next is not null && Next.DescendantNodesAndSelf().Any(n => n is ExpressionSyntax e && AsmSpelling.IsSkipped(e));
 
-    /// <summary>Collects the run of blocks around one of them.</summary>
-    /// <param name="around">All statements of the same braces.</param>
-    /// <param name="index">A block among them.</param>
-    private AsmGroup(IReadOnlyList<StatementSyntax> around, int index)
+    /// <summary>Parts blocks that stand together into pieces of work.</summary>
+    /// <param name="blocks">The blocks, in the file's order.</param>
+    /// <param name="next">What stands behind them.</param>
+    private AsmGroup(IReadOnlyList<AssignmentExpressionSyntax> blocks, StatementSyntax? next)
     {
-        int first = index, last = index;
-        while (first > 0 && AsmSpelling.IsBlock(around[first - 1])) first--;
-        while (last + 1 < around.Count && AsmSpelling.IsBlock(around[last + 1])) last++;
-        Blocks = [.. around.Skip(first).Take(last - first + 1).Cast<ExpressionStatementSyntax>()];
-        Next = last + 1 < around.Count ? around[last + 1] : null;
-
-        var works = new List<List<ExpressionStatementSyntax>>();
-        foreach (ExpressionStatementSyntax block in Blocks)
+        Blocks = blocks;
+        Next = next;
+        var works = new List<List<AssignmentExpressionSyntax>>();
+        foreach (AssignmentExpressionSyntax block in Blocks)
         {
             if (works.Count == 0 || works[works.Count - 1].Any(other => AsmSpelling.Of(other) == AsmSpelling.Of(block))) works.Add([]);
             works[works.Count - 1].Add(block);
@@ -48,13 +44,26 @@ public sealed class AsmGroup
         Works = works;
     }
 
-    /// <summary>The group that a block belongs to.</summary>
-    /// <param name="block">The block's statement.</param>
-    /// <returns>The group; at least the block itself.</returns>
-    public static AsmGroup Of(StatementSyntax block)
+    /// <summary>Collects the run of blocks around one of them.</summary>
+    /// <param name="around">All statements of the same braces.</param>
+    /// <param name="index">A block among them.</param>
+    /// <returns>The group.</returns>
+    private static AsmGroup Run(IReadOnlyList<StatementSyntax> around, int index)
     {
-        IReadOnlyList<StatementSyntax> around = Around(block);
-        return new AsmGroup(around, Index(around, block));
+        int first = index, last = index;
+        while (first > 0 && AsmSpelling.Block(around[first - 1]) is not null) first--;
+        while (last + 1 < around.Count && AsmSpelling.Block(around[last + 1]) is not null) last++;
+        return new AsmGroup([.. around.Skip(first).Take(last - first + 1).Select(s => AsmSpelling.Block(s)!)], last + 1 < around.Count ? around[last + 1] : null);
+    }
+
+    /// <summary>The group that a block belongs to.</summary>
+    /// <param name="block">The block.</param>
+    /// <returns>The group; at least the block itself, and nothing else where the block is all of its method: <c>=> asm = "..."</c>.</returns>
+    public static AsmGroup Of(AssignmentExpressionSyntax block)
+    {
+        if (block.Parent is not ExpressionStatementSyntax statement) return new AsmGroup([block], null);
+        IReadOnlyList<StatementSyntax> around = Around(statement);
+        return Run(around, Index(around, statement));
     }
 
     /// <summary>The group that an <c>asm.skipped</c> asks about.</summary>
@@ -66,7 +75,7 @@ public sealed class AsmGroup
         {
             IReadOnlyList<StatementSyntax> around = Around(statement);
             int index = Index(around, statement);
-            if (index > 0 && AsmSpelling.IsBlock(around[index - 1])) return new AsmGroup(around, index - 1);
+            if (index > 0 && AsmSpelling.Block(around[index - 1]) is not null) return Run(around, index - 1);
         }
         return null;
     }
@@ -74,9 +83,9 @@ public sealed class AsmGroup
     /// <summary>The systems on which a block runs: those that no closer block of the same work is there for.</summary>
     /// <param name="block">One of <see cref="Blocks"/>.</param>
     /// <returns>The systems, none when all of them have a closer one.</returns>
-    public IReadOnlyList<AsmSystem> Systems(ExpressionStatementSyntax block)
+    public IReadOnlyList<AsmSystem> Systems(AssignmentExpressionSyntax block)
     {
-        IReadOnlyList<ExpressionStatementSyntax> work = Works.First(w => w.Contains(block));
+        IReadOnlyList<AssignmentExpressionSyntax> work = Works.First(w => w.Contains(block));
         AsmTarget target = AsmSpelling.Of(block);
         return [.. AsmSpelling.Systems.Where(system => AsmSpelling.Closeness(target, system) is > 0 and int own && work.All(other => AsmSpelling.Closeness(AsmSpelling.Of(other), system) <= own))];
     }
@@ -84,13 +93,13 @@ public sealed class AsmGroup
     /// <summary>Whether a system has a text in one piece of work.</summary>
     /// <param name="work">One of <see cref="Works"/>.</param><param name="system">The system.</param>
     /// <returns>False where nothing of it runs there.</returns>
-    public static bool Covers(IReadOnlyList<ExpressionStatementSyntax> work, AsmSystem system) => work.Any(block => AsmSpelling.Closeness(AsmSpelling.Of(block), system) > 0);
+    public static bool Covers(IReadOnlyList<AssignmentExpressionSyntax> work, AsmSystem system) => work.Any(block => AsmSpelling.Closeness(AsmSpelling.Of(block), system) > 0);
 
-    /// <summary>Whether the method around a statement yields.</summary>
-    /// <param name="statement">The statement.</param><returns>True for an iterator: no ret can end it, and C# takes no address of its variables.</returns>
-    public static bool IsIterator(StatementSyntax statement)
+    /// <summary>Whether the method around a part of it yields.</summary>
+    /// <param name="part">A statement or an expression.</param><returns>True for an iterator: no ret can end it, and C# takes no address of its variables.</returns>
+    public static bool IsIterator(SyntaxNode part)
     {
-        SyntaxNode? home = statement.Ancestors().FirstOrDefault(IsHome);
+        SyntaxNode? home = part.Ancestors().FirstOrDefault(IsHome);
         return home?.DescendantNodes(n => n == home || !IsHome(n)).Any(n => n is YieldStatementSyntax) == true;
     }
 

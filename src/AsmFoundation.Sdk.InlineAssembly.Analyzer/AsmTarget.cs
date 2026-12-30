@@ -85,15 +85,20 @@ public static class AsmSpelling
     /// <summary>All systems, in the order in which the machine code is stored.</summary>
     public static IReadOnlyList<AsmSystem> Systems { get; } = [AsmSystem.Windows, AsmSystem.SystemV, AsmSystem.Arm64];
 
-    /// <summary>Whether a statement is spelled like a block of assembly.</summary>
+    /// <summary>The block of assembly that a statement is, going by its spelling.</summary>
     /// <param name="statement">Any statement.</param>
-    /// <returns>True for <c>asm = ...;</c>, <c>asm.x64 = ...;</c> and their kind.</returns>
-    public static bool IsBlock(StatementSyntax statement) => statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { RawKind: (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.SimpleAssignmentExpression } set } && Target(set.Left) is not null;
+    /// <returns>The assignment in <c>asm = ...;</c>, <c>asm.x64 = ...;</c> and their kind; null for all others.</returns>
+    public static AssignmentExpressionSyntax? Block(StatementSyntax statement) => statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax set } && IsBlock(set) ? set : null;
+
+    /// <summary>Whether an expression is spelled like a block of assembly.</summary>
+    /// <param name="expression">Any expression.</param>
+    /// <returns>True for <c>asm = ...</c>, <c>asm.x64 = ...</c> and their kind, whatever stands around it.</returns>
+    public static bool IsBlock(ExpressionSyntax expression) => expression is AssignmentExpressionSyntax { RawKind: (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.SimpleAssignmentExpression } set && Target(set.Left) is not null;
 
     /// <summary>The word that a block is given to.</summary>
-    /// <param name="block">A statement for which <see cref="IsBlock"/> is true.</param>
+    /// <param name="block">An assignment for which <see cref="IsBlock"/> is true.</param>
     /// <returns>The word.</returns>
-    public static AsmTarget Of(ExpressionStatementSyntax block) => Target(((AssignmentExpressionSyntax)block.Expression).Left)!.Value;
+    public static AsmTarget Of(AssignmentExpressionSyntax block) => Target(block.Left)!.Value;
 
     /// <summary>Whether an expression is spelled like the question for the other CPUs.</summary>
     /// <param name="expression">Any expression.</param>

@@ -45,7 +45,7 @@ public sealed class AsmVersion
     /// <returns>The system that it was written for comes first. A block that a closer one replaces everywhere has none.</returns>
     public static IReadOnlyList<AsmVersion> Of(AsmText text)
     {
-        IEnumerable<AsmSystem> systems = text.Statement is { } statement ? AsmGroup.Of(statement).Systems(statement) : AsmSpelling.Systems.Where(s => AsmSpelling.Closeness(text.Target, s) > 0);
+        IEnumerable<AsmSystem> systems = text.Assignment is { } block ? AsmGroup.Of(block).Systems(block) : AsmSpelling.Systems.Where(s => AsmSpelling.Closeness(text.Target, s) > 0);
         return [.. systems.OrderBy(s => s == text.System ? 0 : 1).Select(s => For(text, s))];
     }
 

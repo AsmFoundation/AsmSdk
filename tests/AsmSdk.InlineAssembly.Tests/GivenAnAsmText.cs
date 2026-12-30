@@ -1,3 +1,6 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
 namespace AsmSdk.InlineAssembly.Tests;
 
 /// <summary>What the reader knows about a text although no mark shows it: a mistake here would be a wrong program in a few cases.</summary>
@@ -7,6 +10,31 @@ public sealed class GivenAnAsmText
     public static TheoryData<int, string> Stacks => [.. ReaderCases.Stack.Select((c, i) => new TheoryDataRow<int, string>(i, $"{c.Cpu}: {c.Text}"))];
     /// <summary>The numbers of the cases about registers.</summary>
     public static TheoryData<int, string> Values => [.. ReaderCases.Lives.Select((c, i) => new TheoryDataRow<int, string>(i, $"{c.System}: '{c.Value}' in {c.Text}"))];
+
+    /// <summary>The numbers of the cases about strings.</summary>
+    public static TheoryData<int, string> Strings => [.. StringCases.All.Select((c, i) => new TheoryDataRow<int, string>(i, c.Literal.Trim().ReplaceLineEndings("¶")))];
+
+    /// <summary>The assembler gets what C# would make of a string, and each word knows its place in the file.</summary>
+    /// <param name="index">The case.</param><param name="text">What it is, for the list of tests.</param>
+    [Theory]
+    [MemberData(nameof(Strings))]
+    public void It_reads_every_kind_of_string_as_CSharp_does(int index, string text)
+    {
+        (string cpu, string literal, string lines, string words) = StringCases.All[index];
+        CSharpCompilation compilation = Harness.Valid(AnalyzerCases.Method("void M(int a, int b, int* p)", $"asm.{cpu} = {literal.Trim()}; if (asm.skipped) a = 0;"));
+        AsmText read = Harness.Text(compilation);
+        string source = compilation.SyntaxTrees[0].ToString();
+        AsmLine[] found = [.. Enumerable.Range(0, read.Lines).Select(read.Raw)];
+        Assert.True(lines == string.Join('¶', found.Select(l => string.Concat(l.Text.Select((c, i) => l.Holes.TryGetValue(i, out string? hole) ? $"⟨{hole}⟩" : c == '\t' ? "⇥" : c.ToString())))), text);
+        Assert.Equal(words, string.Join('|', read.Words.Select(w => source.Substring(w.Span.Start, w.Span.Length))));
+        // C# says itself what a string without holes means. Parted lines have lost their semicolons, and raw ones have kept their indentation.
+        if (compilation.GetSemanticModel(compilation.SyntaxTrees[0]).GetConstantValue(read.Value, TestContext.Current.CancellationToken) is { Value: string value })
+            Assert.Equal(Bare(value), Bare(string.Concat(found.Select(l => l.Text))));
+        // Every place in the file leads back to the character that stands there.
+        Assert.All(found, line => Assert.All(Enumerable.Range(0, line.Text.Length), i => Assert.Equal(i, line.At(line.Place(i, 1).Start))));
+
+        static string Bare(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c) && c != ';'));
+    }
 
     /// <summary>Whether a text moves the stack pointer, and whether it gives away the address of its code.</summary>
     /// <param name="index">The case.</param><param name="text">What it is, for the list of tests.</param>

@@ -26,6 +26,8 @@ internal static class ImageWriter
         foreach (int longs in sites.Where(s => s.Held).Select(s => s.Rooms.Longs).Where(n => n > 0).Distinct().Order())
             text.Append($"    /// <summary>The same for async methods and iterators. C# may make fields of their variables, but never of one of a ref struct, so its address stays right.</summary>\n    internal unsafe ref struct AsmHeld{longs}\n    {{\n        public long {string.Join(", ", Enumerable.Range(0, longs).Select(i => $"S{i}"))};\n"
                 + "        /// <summary>The address, which C# itself takes of no variable in there.</summary>\n        public long* At { [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] get => (long*)global::System.Runtime.CompilerServices.Unsafe.AsPointer(ref S0); }\n    }\n");
+        foreach (string type in sites.Where(s => s.Text.CanStop).Select(s => Blocks.Result(s.Text)).Where(r => r != "void").Distinct().Order())
+            text.Append($"    /// <summary>A text's result, and what C# shall throw instead of using it: nothing, or one of the two numbers of AsmBlocks.Stopped.</summary>\n    internal struct Asm{type switch { "long" => "Long", "double" => "Double", _ => "Single" }} {{ public {type} Value, Stop; }}\n");
         text.Append("    /// <summary>The methods that stand for the texts in C#.</summary>\n    internal static unsafe class AsmBlocks\n    {\n");
         foreach (Site site in sites.Where(s => !s.Text.Block)) text.Append(Blocks.Method(site));
         foreach (Site site in sites) text.Append(Blocks.Place(site));
@@ -56,9 +58,17 @@ internal static class ImageWriter
                 [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
                 internal static void Keep(byte* room) { }
 
+                /// <summary>Throws what x64 makes C# throw by itself, for a text on ARM64, whose divisions never stop.</summary>
+                /// <param name="why">1 for a division by zero, 2 for a quotient that is too large.</param>
+                /// <exception cref="global::System.DivideByZeroException">A division by zero.</exception>
+                /// <exception cref="global::System.OverflowException">A quotient that is too large.</exception>
+                [global::System.Diagnostics.StackTraceHidden]
+                internal static void Stopped(long why) => throw (why == 1 ? new global::System.DivideByZeroException() : new global::System.OverflowException());
+
                 /// <summary>Stops a program that would go on without the work of a text, on a CPU that no text is made for.</summary>
                 /// <param name="where">The text's file and line.</param>
                 /// <exception cref="global::System.PlatformNotSupportedException">Always.</exception>
+                [global::System.Diagnostics.StackTraceHidden]
                 internal static void Nowhere(string where) => throw new global::System.PlatformNotSupportedException(
                     $"The assembly in {where} cannot run in this process ({(global::System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier)}): there is x64 and ARM64 machine code, and the system has to allow it. Write the same work in C# behind the text: if (asm.skipped) ...");
 

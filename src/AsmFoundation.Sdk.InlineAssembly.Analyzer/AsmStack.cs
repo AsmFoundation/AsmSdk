@@ -253,7 +253,7 @@ public sealed class AsmStack
             _lost |= unknown || (AsmEffects.Leaves(_text.X64, verb.Instruction) && !returns && !_text.LeavesFor(verb) && !Targets(line).Any());
             if (unknown || AsmEffects.Jumps(_text.X64, verb.Instruction)) next.AddRange(Targets(line));
             if (returns) (subroutine ? _backs : _ends).Add(line);
-            else if (unknown || !AsmEffects.Ends(_text.X64, verb.Instruction)) next.Add(line + 1);
+            else if (unknown || !(AsmEffects.Ends(_text.X64, verb.Instruction) || _text.Stops(verb) != 0)) next.Add(line + 1);
 
             // Below its beginning lies a subroutine's return address. Without that it can no longer return, and what follows belongs to the text's own ways.
             if (subroutine && after < 0) _left.UnionWith(next);
@@ -278,7 +278,7 @@ public sealed class AsmStack
             AsmWord verb = Verb(line);
             if (verb.Text is null || Unknown(verb) || _text.Definition(line)) continue;
             if (After(line, verb, bytes) > Page) Deep ??= verb;
-            if (bytes != 0 && (_text.Returns(verb) || _text.LeavesFor(verb))) _shifted.Add(new AsmShift(verb, bytes, subroutine ? AsmShiftKind.Subroutine : AsmShiftKind.Return));
+            if (bytes != 0 && (_text.Returns(verb) || _text.LeavesFor(verb) || _text.Stops(verb) != 0)) _shifted.Add(new AsmShift(verb, bytes, subroutine && _text.Stops(verb) == 0 ? AsmShiftKind.Subroutine : AsmShiftKind.Return));
             else if (!subroutine && After(line, verb, bytes) is int now and < 0) _shifted.Add(new AsmShift(verb, now, AsmShiftKind.Taken));
             // How a subroutine was reached decides what it finds, so only the text's own beginning is certain.
             else if (!subroutine && Calls(verb) && !Targets(line).Any() && bytes % 16 != 0) _crooked.Add((verb, bytes));

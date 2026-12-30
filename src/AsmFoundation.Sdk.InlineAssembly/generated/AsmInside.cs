@@ -15,13 +15,13 @@ namespace AsmFoundation.Generated
     [Flags]
     internal enum AsmTraits
     {
-        /// <summary>It stays a function that is called: it changes registers that .NET keeps its own values in, it is long, it depends on where it lies, or somebody else gets the address of its code.</summary>
+        /// <summary>The image has none for this place: it is for the other CPU.</summary>
         None = 0,
         /// <summary>It may stand in the middle of .NET's code.</summary>
         Inside = 1,
         /// <summary>It moves the stack pointer meanwhile. .NET has to find its way out of the function by another register then, see <see cref="AsmInside.HasFrameX64"/>.</summary>
         Moves = 2,
-        /// <summary>The call that has its key goes to a method of the package with the same values in the same registers as its function. Where the piece cannot stand, the hook makes a direct call of that at least.</summary>
+        /// <summary>The method whose call has its key takes the same values in the same registers as its function. Where the piece cannot stand, the hook makes a direct call of that at least.</summary>
         Direct = 4,
     }
 
@@ -133,8 +133,8 @@ namespace AsmFoundation.Generated
 
         /// <summary>The number of the last piece that has kept its call although it may stand inside; -1 when there was none.</summary>
         /// <remarks>
-        /// That is no mistake: the JIT has written something around the call that is not known here. A value in an expression counts too, as long
-        /// as .NET has not optimized the C# around it. Always -1 in a program of NativeAOT: there the build step has said how many there are.
+        /// Its results are right all the same: the JIT has written something around the call that is not known here. Always -1 in a program of
+        /// NativeAOT: there the build step has said how many there are.
         /// </remarks>
         public static int Missed => s_missed - 1;
 
@@ -267,19 +267,12 @@ namespace AsmFoundation.Generated
             {
                 for (uint* at = (uint*)code, last = (uint*)end; last - at >= 4; at++)
                 {
-                    // Both begin with the lowest 16 bits: a key that goes to a method of the package, and the marks in front of a call.
-                    if (IsHalf(*at, half) && (piece = Find(KeyAt(at))) != null)
-                    {
-                        DirectArm64(last, at, piece);
-                        Kept(piece);
-                    }
-                    else if (IsMark(*at) && NumberAt(at) == (int)(half & 0xFFFF))
-                    {
-                        uint* first = StoreAt(at, last), second = first == null ? null : NextMark(first + 1, last);
-                        if (second == null || (piece = FindMark(NumberAt(second))) == null) continue;
-                        if (PlaceArm64(last, at, first, second, StoreAt(second, last), piece)) s_placed++;
-                        else Kept(piece);
-                    }
+                    // The first mark is the lowest 16 bits of every key, the second one tells the pieces apart.
+                    if (!IsMark(*at) || NumberAt(at) != (int)(half & 0xFFFF)) continue;
+                    uint* first = StoreAt(at, last), second = first == null ? null : NextMark(first + 1, last);
+                    if (second == null || (piece = FindMark(NumberAt(second))) == null) continue;
+                    if (PlaceArm64(last, at, first, second, StoreAt(second, last), piece)) s_placed++;
+                    else Kept(piece);
                 }
                 return;
             }
@@ -385,8 +378,13 @@ namespace AsmFoundation.Generated
 
             /// <summary>Whether it only brings a call's result to where the JIT wants it, so that it may do that a little later.</summary>
             /// <remarks>Anything else may give a register a reference, and the garbage collector would believe that from the old place on.</remarks>
-            public bool IsResult => !Relative && Also < 0 && (Kind == Kind.Vector || Kind == Kind.Plain && (IsDistance || (Writes < 0 ? Stores == 0 : Writes == 0 || From == 0)));
+            public bool IsResult => !Relative && Also < 0 && (Kind == Kind.Vector || Kind == Kind.Plain && (IsDistance || (Writes < 0 ? IsAnswer(Stores) : Writes == 0 || IsAnswer(From))));
         }
+
+        /// <summary>Whether a call can have left something in a register that C# wants: on ARM64 a result of two halves has two registers.</summary>
+        /// <param name="register">The register's number; none is -1.</param>
+        /// <returns>True for rax, and for x0 and x1. In x1 there is rubbish when the result has only one half, and then nobody moves it.</returns>
+        private static bool IsAnswer(int register) => register == 0 || register == 1 && s_arm64;
 
         // ---------------------------------------------------------------- x64
 
@@ -632,7 +630,7 @@ namespace AsmFoundation.Generated
 
             // It stays a call. What was to make room would only cost time.
             if (left == 0 && spare != null) Blank(spare, back);
-            // The call may go to a method of the package, and that calls the piece. Without the method in between the piece runs on the
+            // The call goes to a method of the package, and that calls the piece. Without the method in between the piece runs on the
             // stack of the C# around it. The key's register is there anyway, so it brings the address. The new call ends where the
             // old one ended: .NET knows that place as one to stop at.
             int brings = wanted >= 0 ? wanted : kept ? register : -1, length = brings < 8 ? 2 : 3;
@@ -780,6 +778,8 @@ namespace AsmFoundation.Generated
                 bool memory = (word >> 25 & 5) == 4, pair = (word & 0x3A000000) == 0x28000000;
                 // A pair of registers, stored or loaded.
                 if (pair && (word & 1 << 22) != 0) { step.Writes = (int)(word & 31); step.Also = (int)(word >> 10 & 31); }
+                // stp x0, x1, [...]: both halves of a result, at an address that stays as it is.
+                else if (pair && (word >> 23 & 3) == 2 && (word & 31) == 0 && (word >> 10 & 31) == 1) step.Stores = 0;
                 // A load from a place near by has a part of the distance where the others say what they do.
                 else if (memory && step.Relative) step.Writes = (int)(word & 31);
                 else if (memory && !pair && ((word & 0x3F000000) == 0x08000000 ? (word & 1 << 22) == 0 : (word >> 22 & 3) == 0)) step.Stores = (int)(word & 31);
@@ -896,36 +896,6 @@ namespace AsmFoundation.Generated
             Blank(gap, called);
             Blank((uint*)Copy(Copy((byte*)called, s_image + piece->Start, piece->Length), (byte*)results, 4 * moved), back);
             return true;
-        }
-
-        /// <summary>Makes a direct call of the machine code from a call of the method that would call it.</summary>
-        /// <remarks>The last part of <see cref="PlaceX64"/>, for ARM64. There a method that stands in the place of its call has marks of its own.</remarks>
-        /// <param name="end">The end of the code.</param>
-        /// <param name="key">The first of the four instructions with the piece's key.</param>
-        /// <param name="piece">The piece.</param>
-        private static void DirectArm64(uint* end, uint* key, AsmPiece* piece)
-        {
-            if ((piece->Traits & AsmTraits.Direct) == 0 || s_file) return;
-            int register = (int)(*key & 31), wanted = piece->At;
-            uint* at = key + 4;
-            Step step = at < end ? ReadArm64(*at) : default;
-            bool stored = step.Kind == Kind.Plain && step.Stores == register, kept = true, given = wanted < 0 ? stored : register == wanted;
-            for (int i = 0; ; i++, at++)
-            {
-                if (at >= end || i == 60) return;
-                step = ReadArm64(*at);
-                if (step.Kind == Kind.Call) break;
-                if (step.Kind == Kind.Other || step.Kind == Kind.Spare) return;
-                if (step.Changes(wanted)) given = kept && step.From == register;
-                kept &= !step.Changes(register);
-            }
-            int brings = wanted >= 0 ? wanted : kept ? register : -1;
-            // Loaded into a register that lives longer, the key may be another call's as well.
-            if (!given || brings < 0 || register >= 18) return;
-            // The key's four instructions bring the address instead: movz and three times movk, each with 16 bits of it. Then blr.
-            ulong address = (ulong)(s_image + piece->Function);
-            for (int i = 0; i < 4; i++) key[i] = key[i] & ~(0xFFFFu << 5) | (uint)(address >> 16 * i & 0xFFFF) << 5;
-            *at = 0xD63F0000 | (uint)brings << 5;
         }
 
         /// <summary>Fills a gap with ARM64 instructions that do nothing.</summary>

@@ -39,6 +39,9 @@ internal sealed class AsmLives
     /// <summary>ARM64: names without a rest of the old content. A vector register may be written in parts, so there is always a doubt about those.</summary>
     private static readonly Regex s_arm64Full = new(@"^([wx]\d+|lr|fp)$", RegexOptions.IgnoreCase);
 
+    /// <summary>The registers in which functions give back their results, of both CPUs: one or two numbers, and on ARM64 up to four floating-point ones.</summary>
+    private static readonly HashSet<string> s_results = ["rax", "rdx", "xmm0", "xmm1", "x0", "x1", "v0", "v1", "v2", "v3"];
+
     /// <summary>What one line does with registers, under one calling convention. All names are 64-bit and vector names.</summary>
     /// <param name="reads">See <see cref="Reads"/>.</param><param name="writes">See <see cref="Writes"/>.</param><param name="ruins">See <see cref="Ruins"/>.</param>
     /// <param name="result">See <see cref="Result"/>.</param><param name="fresh">See <see cref="Fresh"/>.</param>
@@ -155,7 +158,7 @@ internal sealed class AsmLives
         int[] goals = [.. _text.Stack.Targets(line)];
         // The way through a subroutine and back is not followed.
         if (AsmEffects.Calls(_text.X64, verb.Instruction)) return goals.Length == 0 ? [line + 1] : null;
-        if (_text.Returns(verb) || _text.LeavesFor(verb)) return [_text.Lines];
+        if (_text.Returns(verb) || _text.LeavesFor(verb) || _text.Stops(verb) != 0) return [_text.Lines];
         if (AsmEffects.Jumps(_text.X64, verb.Instruction)) return goals.Length == 0 ? null : AsmEffects.Ends(_text.X64, verb.Instruction) ? goals : [.. goals, line + 1];
         // ARM64 takes addresses of labels like this (adr). On x64 it is xbegin, which goes there when something fails.
         return goals.Length > 0 && _text.X64 ? null : [line + 1];
@@ -185,7 +188,7 @@ internal sealed class AsmLives
 
     /// <summary>What the text itself does with one register.</summary>
     /// <param name="system">The calling convention.</param><param name="register">Its 64-bit or vector name.</param>
-    /// <returns>For each line whether the text needs what is in the register in front of it, and whether an earlier line on some way may have written it.</returns>
+    /// <returns>For each line whether the text needs what is in the register in front of it, and whether an earlier line on some way may have put something there. What a called function leaves in a register is nothing, unless it is where functions put their results.</returns>
     private (bool[] Needed, bool[] Reached) Register(AsmSystem system, string register)
     {
         if (_registers.TryGetValue((system, register), out (bool[], bool[]) known)) return known;
@@ -196,7 +199,7 @@ internal sealed class AsmLives
             more = false;
             for (int line = 0; line < _text.Lines; line++)
             {
-                if (!reached[line] && !steps[line].Writes.Contains(register) && !steps[line].Ruins.Contains(register)) continue;
+                if (steps[line].Ruins.Contains(register) ? !s_results.Contains(register) : !reached[line] && !steps[line].Writes.Contains(register)) continue;
                 foreach (int next in _next[line].Where(next => !reached[next])) reached[next] = more = true;
             }
         }

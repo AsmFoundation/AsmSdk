@@ -29,8 +29,6 @@ internal sealed class AsmWindows
     private static readonly string[] s_linuxIn = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"], s_windowsIn = ["rcx", "rdx", "r8", "r9"];
     /// <summary>The instructions that take a count of bits from cl and from no other register.</summary>
     private static readonly Regex s_shift = new("^(sh[lr]d?|sa[lr]|ro[lr]|rc[lr])$");
-    /// <summary>The names of the second byte of a register, which only the four oldest ones have.</summary>
-    private static readonly Regex s_high = new("^[abcd]h$", RegexOptions.IgnoreCase);
 
     /// <summary>The text for Linux.</summary>
     private readonly AsmText _text;
@@ -102,7 +100,11 @@ internal sealed class AsmWindows
         HashSet<string> fixedNames = ["rax", "rsp", .. named.Where(r => !s_linuxIn.Contains(r) && r is not ("r10" or "r11") && !AsmPlan.IsVector(r)), .. _text.Unsaid];
         foreach (AsmWord verb in _text.Words.Where(w => w.Kind == AsmKind.Instruction && !Out(w)))
             fixedNames.UnionWith(AsmEffects.Silent(true, verb.Instruction, _text.Count(verb.Line)) is var (reads, writes) ? reads.Concat(writes).Where(r => r != "*") : []);
-        foreach (AsmWord word in _text.Words.Where(w => w.Kind == AsmKind.Register && (s_high.IsMatch(w.Text) || (s_shift.IsMatch(w.Instruction) && w.Text.Equals("cl", StringComparison.OrdinalIgnoreCase))))) fixedNames.Add(_text.Whole(word.Text));
+        foreach (AsmWord word in _text.Words.Where(w => w.Kind == AsmKind.Register && (AsmText.IsSecondByte(w) || (s_shift.IsMatch(w.Instruction) && w.Text.Equals("cl", StringComparison.OrdinalIgnoreCase))))) fixedNames.Add(_text.Whole(word.Text));
+
+        // Beside ah and its kind an instruction can name none of the numbered registers.
+        HashSet<string> beside = [.. _text.Words.Where(w => w.Kind == AsmKind.Register && _text.HasSecondByte(w.Line)).Select(w => _text.Whole(w.Text))];
+        bool Fits(string register, string name) => !(beside.Contains(register) && char.IsDigit(name[1]));
 
         // Every value of every call votes for the register in which the function will look for it.
         var votes = new Dictionary<(string From, string To), int>();
@@ -111,17 +113,18 @@ internal sealed class AsmWindows
                 votes[(from, to)] = votes.TryGetValue((from, to), out int count) ? count + 1 : 1;
         var taken = new HashSet<string>(fixedNames);
         foreach (((string from, string to), _) in votes.OrderByDescending(v => v.Value).ThenBy(v => Array.IndexOf(s_linuxIn, v.Key.From)).Select(v => (v.Key, v.Value)))
-            if (named.Contains(from) && !fixedNames.Contains(from) && !_names.ContainsKey(from) && !taken.Contains(to)) Give(from, to);
+            if (named.Contains(from) && !fixedNames.Contains(from) && !_names.ContainsKey(from) && !taken.Contains(to) && Fits(from, to)) Give(from, to);
         // Then everybody who can keep a name keeps it, and the others take what is left. A value behind a call is no result: xmm0 stays xmm0.
         foreach (string register in named.Where(r => !_names.ContainsKey(r) && !fixedNames.Contains(r)).OrderBy(r => Allowed(r) ? 0 : 1))
         {
-            string[] pool = AsmPlan.IsVector(register) ? s_vectorPool : s_pool;
+            string[] pool = AsmPlan.IsVector(register) ? s_vectorPool : [.. s_pool.Where(r => Fits(register, r))];
             if (Allowed(register) && !taken.Contains(register)) Give(register, register);
             else if (pool.FirstOrDefault(r => !taken.Contains(r) && !named.Contains(r)) is { } free) Give(register, free);
             else if (pool.FirstOrDefault(r => !taken.Contains(r)) is { } late) Give(register, late);
             else
             {
-                Refuse(_text.Words.First(w => w.Kind == AsmKind.Register && _text.Whole(w.Text) == register), $"C# may have a value of its own in {register} there, and the text uses all {pool.Length + 1} registers of this kind that Windows leaves to it");
+                Refuse(_text.Words.First(w => w.Kind == AsmKind.Register && _text.Whole(w.Text) == register), pool.Length == s_pool.Length || AsmPlan.IsVector(register) ? $"C# may have a value of its own in {register} there, and the text uses all {pool.Length + 1} registers of this kind that Windows leaves to it"
+                    : $"C# may have a value of its own in {register} there, and the registers that could stand beside ah, bh, ch or dh in its place are taken");
                 return;
             }
         }

@@ -37,6 +37,8 @@ public sealed class GivenATextForAnotherSystem
         AsmText read = Harness.Text(Harness.Valid(AnalyzerCases.Method(signature, $"asm.x64 = \"\"\"\n{string.Join('\n', text.Split("; "))}\n\"\"\"; if (asm.skipped) return;")));
         AsmVersion version = AsmVersion.For(read, system);
         string found = version.Refusal is { } refusal ? $"{TranslationCases.Refused}{refusal.Word.Text}: {refusal.Why}" : ReferenceEquals(version.Text, read) ? TranslationCases.Same : string.Join("; ", Lines(version.Text!).Select(l => l.Trim()));
+        // The translators know only words that the package itself knows. One that it does not would count as a macro, which may do anything.
+        if (version.Text is { } other) Assert.DoesNotContain(other.Words, w => w.Kind is AsmKind.UnknownInstruction or AsmKind.UnknownName);
         // A reason may go on with advice that is no part of the case.
         Assert.Equal(expected, expected.StartsWith(TranslationCases.Refused, StringComparison.Ordinal) && found.Length > expected.Length ? found[..expected.Length] : found);
     }

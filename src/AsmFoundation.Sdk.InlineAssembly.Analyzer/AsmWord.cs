@@ -118,6 +118,7 @@ public sealed class AsmOperand(string name, ITypeSymbol? type, ISymbol? symbol)
         IFieldSymbol { IsConst: true } => "a constant",
         IFieldSymbol { IsReadOnly: true } => "a readonly field",
         ILocalSymbol or IParameterSymbol or IFieldSymbol => null,
+        IRangeVariableSymbol => "a variable of a query",
         _ => "not a variable",
     };
 }
