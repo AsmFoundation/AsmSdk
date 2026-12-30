@@ -284,6 +284,11 @@ that belongs to nobody ends the process, as in all C# with pointers.
 
 ## In the editor
 
+<figure class="ex-shot">
+<video src="../images/guide/editor.mp4" poster="../images/guide/editor.jpg" width="1200" height="676" autoplay muted loop playsinline controls aria-label="Somebody types a text into VS Code. A list offers the instructions and then C#'s variables. The mistyped variable lwo gets a red line and the message: did you mean low? The light bulb corrects it, and then writes the ARM64 text below it."></video>
+<figcaption>VS Code with the C# extension. The list, the mark, its correction and the ARM64 text come from the package.</figcaption>
+</figure>
+
 A text is checked while you write it, in Visual Studio, VS Code and Rider:
 
 - **Mistakes are marked at the word**: an instruction that does not exist, a name that is no variable, two sizes in
