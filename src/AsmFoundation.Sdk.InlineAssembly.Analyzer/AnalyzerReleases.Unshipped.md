@@ -29,6 +29,7 @@ ASM0222 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: No translation for
 ASM0223 | AsmFoundation.InlineAssembly | Warning | AsmAnalyzer: Some systems run only a part
 ASM0224 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: Below the stack pointer
 ASM0227 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: The build step comes too early for the text
+ASM0228 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: The variable may have no value
 ASM0290 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: No register holds it
 ASM0291 | AsmFoundation.InlineAssembly | Error | AsmAnalyzer: Too many values
 ASM0299 | AsmFoundation.InlineAssembly | Warning | AsmAnalyzer: A check has failed

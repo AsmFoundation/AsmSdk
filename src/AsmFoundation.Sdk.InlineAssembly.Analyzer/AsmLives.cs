@@ -28,6 +28,10 @@ internal sealed class AsmLives
 {
     /// <summary>x64: instructions that write their first operand when they have read all others, and do not look at what was in it. Only the common ones.</summary>
     private static readonly Regex s_x64Sets = new("^(mov|movabs|movzx|movsxd?|lea|pop|popcnt|lzcnt|tzcnt|mov[dq]|movs[sd]|mov[au]p[sd])$");
+    /// <summary>x64: more of them, which nobody needs who looks for a register. Only <see cref="Needs"/> asks: "int r; asm = "pext r, a, mask"" is right without a value in r.</summary>
+    private static readonly Regex s_x64SetsToo = new("^(set\\w+|andn|bextr|bls(i|r|msk)|bzhi|p(dep|ext)|rorx|s(ar|hl|hr)x|v?cvtt?s[ds]2u?si|v?movmskp[ds]|v?pmovmskb|rd(rand|seed)|v(add|sub|mul|div|min|max|sqrt|mov)s[ds]|vmov[dq]|vcvt\\w+2s[ds]|rounds[ds])$");
+    /// <summary>x64: a mask, with which an instruction may leave its first operand as it was.</summary>
+    private static readonly Regex s_x64Mask = new("^k[1-7]$", RegexOptions.IgnoreCase);
     /// <summary>x64: instructions that leave only the upper half of a vector as it was, which is no part of a float or a double.</summary>
     private static readonly Regex s_x64Lower = new("^(cvt\\w+2s[ds]|sqrts[ds])$");
     /// <summary>x64: what makes a register zero when both operands are the same one.</summary>
@@ -36,6 +40,10 @@ internal sealed class AsmLives
     private static readonly Regex s_x64Full = new(@"^(e[a-ds][a-z]|r[a-ds][a-z]|r\d+d?)$", RegexOptions.IgnoreCase);
     /// <summary>ARM64: instructions like the first ones for x64.</summary>
     private static readonly Regex s_arm64Sets = new("^(mov[zn]?|mvn|adrp?|ldu?rs?[bhw]?|adds?|subs?|negs?|mul|madd|msub|mneg|[su]mul[lh]|[su]div|ands?|or[rn]|eo[rn]|bics?|ls[lr]|asr|ror|[su]xt[bhw]|cl[zs]|rbit|rev(16|32)?|cs(el|inc|inv|neg|etm?)|c(inc|inv|neg)|[su]bfx|fmov|[su]cvtf|fcvtz[su]|f(add|sub|mul|div|sqrt|abs|neg|min|max|csel))$");
+    /// <summary>ARM64: more of them, as for x64.</summary>
+    private static readonly Regex s_arm64SetsToo = new("^(fcvt([anmpz][su])?|frint[anpmzix]|f(n?m(add|sub)|nmul|maxnm|minnm|abd)|extr|[su]bfiz|adcs?|sbcs?|ngcs?|crc32c?[bhwx]|ld(a|x|ax|ap)r[bh]?|mrs)$");
+    /// <summary>Instructions of both CPUs that write their second operand like the first, without a look at what was in it.</summary>
+    private static readonly Regex s_pairs = new("^(mulx|ldn?p|ldpsw|lda?xp)$");
     /// <summary>ARM64: names without a rest of the old content. A vector register may be written in parts, so there is always a doubt about those.</summary>
     private static readonly Regex s_arm64Full = new(@"^([wx]\d+|lr|fp)$", RegexOptions.IgnoreCase);
 
@@ -127,10 +135,16 @@ internal sealed class AsmLives
         return Enumerable.Range(0, _text.Lines).Any(line => steps[line].Ruins.Count > 0 && _next[line].Any(next => live[next]));
     }
 
+    /// <summary>Whether the text may look at what was in a variable before it. If not, it gives the variable a new value whichever way it takes, and C# need not have given it one.</summary>
+    /// <param name="operand">One of the text's values.</param>
+    /// <returns>True in every case of doubt: a wrong "no" would take a value away from the text, and nobody would notice.</returns>
+    public bool Needs(AsmOperand operand) => !Known || Follow(operand, value: true).Live[0];
+
     /// <summary>What the text does with a value, line by line.</summary>
     /// <param name="operand">One of the text's values.</param>
+    /// <param name="value">True when only the value counts, false for the whole register, whose upper bits may be needed, too.</param>
     /// <returns>Which lines need its old content, which ones may change it, which ones give it a new one, and for each line whether the value is needed in front of it; there is one more of those, for the end.</returns>
-    private (bool[] Reads, bool[] Writes, bool[] Fresh, bool[] Live) Follow(AsmOperand operand)
+    private (bool[] Reads, bool[] Writes, bool[] Fresh, bool[] Live) Follow(AsmOperand operand, bool value = false)
     {
         int end = _text.Lines;
         bool[] reads = new bool[end], writes = new bool[end], fresh = new bool[end];
@@ -138,7 +152,7 @@ internal sealed class AsmLives
         {
             AsmWord[] named = [.. _text.Line(line).Where(w => w.Kind == AsmKind.Operand && w.Text == operand.Name)];
             writes[line] = named.Any(w => w.Written);
-            fresh[line] = Renews(operand, named);
+            fresh[line] = Renews(operand, named) || (value && Fills(line, named));
             reads[line] = named.Length > 0 && !fresh[line];
         }
         // C# waits for a changed variable behind the text, whichever way led there.
@@ -252,6 +266,21 @@ internal sealed class AsmLives
         // Half a register or less: the upper bits are still those that C# has filled, and an address may use them.
         if (_text.X64 && !operand.Vector && operand.Size < 4) return false;
         return Zeroes(named) || (named.Length == 1 && ((_text.X64 ? s_x64Sets : s_arm64Sets).IsMatch(first.Instruction) || (_text.X64 && operand.Vector && s_x64Lower.IsMatch(first.Instruction))));
+    }
+
+    /// <summary>Whether a line gives a value a new content when only the value counts: also half a register, also by a rarer instruction, and also as its second result.</summary>
+    /// <param name="line">The line, counted from 0.</param><param name="named">The words of the line that name the value.</param>
+    /// <returns>False in every case of doubt.</returns>
+    private bool Fills(int line, AsmWord[] named)
+    {
+        // A name in an address, or a second one, is read.
+        if (named.Length != 1 || named[0] is not { Address: false } word) return Zeroes(named);
+        if (word.Operand == 1) return s_pairs.IsMatch(word.Instruction);
+        if (word.Operand != 0) return false;
+        if (!_text.X64) return s_arm64Sets.IsMatch(word.Instruction) || s_arm64SetsToo.IsMatch(word.Instruction) || s_pairs.IsMatch(word.Instruction);
+        // "imul r, a, 3" writes r, and "imul r, 3" multiplies it.
+        if (word.Instruction == "imul") return _text.Count(line) == 3;
+        return (s_x64Sets.IsMatch(word.Instruction) || s_x64SetsToo.IsMatch(word.Instruction) || s_pairs.IsMatch(word.Instruction)) && !_text.Line(line).Any(w => s_x64Mask.IsMatch(w.Text));
     }
 
     /// <summary>Whether a line makes something zero by an instruction with itself, like "xor eax, eax".</summary>

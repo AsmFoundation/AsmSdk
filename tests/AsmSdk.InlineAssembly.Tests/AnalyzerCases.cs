@@ -226,6 +226,19 @@ internal static class AnalyzerCases
         ("a value without a closer one", Method(number, "return asm.win_x64[\"lea eax, [a + b]\"] ?? asm[\"[|pdep|]{ASM0222} eax, a, b\"] ?? a;")),
         ("a closer value somewhere else in the expression", Method(number, "return a > b ? asm.arm64[\"add w0, a, b\"] ?? a : asm[\"[|pdep|]{ASM0222} eax, a, b\"] ?? b;")),
 
+        // Variables without a value.
+        ("a variable that nobody has given a value", Method("int M(int a)", "int sum; asm = \"add a, [|sum|]{ASM0228}\"; return a;")),
+        ("one that has a value on one way only", Method("int M(int a)", "int sum; if (a > 1) sum = 2; asm = \"add a, [|sum|]{ASM0228}\"; return a;")),
+        ("one that keeps its value on one way", Method("int M(int a)", "int sum; asm = \"test a, a; cmovz [|sum|]{ASM0228}, a; add a, sum\"; return a;")),
+        ("one in the text of a value", Method("int M(int a)", "int sum; return asm[\"lea eax, [a + [|sum|]{ASM0228}]\"] ?? a;")),
+        ("one that the text gives a value", Method("int M(int a)", "int sum; asm = \"mov sum, a; add a, sum\"; return a;")),
+        ("one that only another text gives a value, which some CPU may skip", Method("int M(int a)", "int sum; asm = \"mov sum, a\"; asm = \"add a, [|sum|]{ASM0228}\"; return a;")),
+        ("one that gets its value later than it is declared", Method("int M(int a)", "int sum; sum = 2; asm = \"add a, sum\"; return a;")),
+        ("an out parameter that is read before anybody has set it", Method("void M(int a, out int sum)", "asm = \"add [|sum|]{ASM0228}, a\"; sum = 1;")),
+        ("a lambda that begins before the variable has a value", Method("int M(int a)", "int sum; Func<int, int> f = x => { asm = \"add x, [|sum|]{ASM0228}\"; return x; }; sum = 2; return f(a);")),
+        ("a local function, whose calls decide about it", Method("int M(int a)", "int sum; sum = 2; return F(a); int F(int x) { asm = \"add x, sum\"; return x; } /* no ASM0228 */")),
+        ("a variable of the local function itself", Method("int M(int a)", "return F(a); int F(int x) { int sum; asm = \"add x, [|sum|]{ASM0228}\"; return x; }")),
+
         // What only one system has a say in.
         ("two pieces of work side by side, and one system has only the second", Method("void M(int a)", "[|asm.x64|]{ASM0223} = \"add a, 1\"; asm.x64 = \"add a, 2\"; asm.arm64 = \"add a, a, #2\"; if (asm.skipped) a += 3;")),
         ("the same with a text for every system in both", Method("void M(int a)", "asm = \"add a, 1\"; asm.x64 = \"add a, 2\"; asm.x64 = \"add a, 3\"; asm.arm64 = \"add a, a, #3\"; if (asm.skipped) a += 6;")),

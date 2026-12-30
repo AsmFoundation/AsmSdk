@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -48,11 +49,59 @@ public sealed class GivenOtherAnalyzers
     [Theory]
     [InlineData("S1172", "class C { int M(<<int a>>) => asm[\"mov eax, a\"] ?? 0; }", false)]
     [InlineData("RCS1163", "class C { int M(int <<a>>, int b) => asm[\"mov eax, b\"] ?? 0; }", true)]
+    [InlineData("RCS1163", "class C { int this[int <<index>>, int other] { get { int sum = 0; asm = \"add sum, index\"; return sum; } } }", false)]
+    [InlineData("RCS1163", "class C { int this[int index, int <<other>>] { get { int sum = 0; asm = \"add sum, index\"; return sum; } } }", true)]
     [InlineData("S2933", "class C { int <<_n>>; void M() => asm = $\"inc {_n}\"; }", false)]
     [InlineData("RCS1169", "class C { <<private int _n;>> void M() => asm = $\"inc {_n}\"; }", false)]
     [InlineData("IDE0044", "class C { int <<_n>>; int M() => asm[$\"mov eax, {_n}\"] ?? _n; }", true)]
     [InlineData("IDE0044", "partial class C { int <<_n>>; } partial class C { void M() => asm = $\"inc {_n}\"; }", false)]
     public async Task They_know_neither_parameters_nor_fields(string rule, string source, bool heard) => Assert.Equal(heard, await IsHeard(rule, source));
+
+    /// <summary>The editor's own rules, the real ones: Visual Studio and VS Code show them in every project. A rule also has to say something when the package is not asked, or the case would prove nothing.</summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="body">What stands in a method, where sum is the result.</param>
+    /// <param name="heard">Whether the rule is right all the same.</param>
+    /// <returns>A task that fails when the package leaves a wrong message, or takes a right one away.</returns>
+    [Theory]
+    // Variables that only a text reads, by every way to declare one.
+    [InlineData("IDE0059", "foreach (int one in all) asm = \"add sum, one\";", false)]
+    [InlineData("IDE0059", "foreach (var one in all) { asm = \"add sum, one\"; }", false)]
+    [InlineData("IDE0059", "foreach (int one in all) asm = \"add sum, 1\";", true)]
+    [InlineData("IDE0059", "if (some is string { Length: var got }) asm = \"add sum, got\";", false)]
+    [InlineData("IDE0059", "if (some is string { Length: var got }) asm = \"add sum, 1\";", true)]
+    [InlineData("IDE0059", "if (int.TryParse(\"1\", out int got)) asm = \"add sum, got\";", false)]
+    [InlineData("IDE0059", "if (int.TryParse(\"1\", out var got)) asm = \"add sum, got\";", false)]
+    [InlineData("IDE0059", "if (int.TryParse(\"1\", out int got)) asm = \"add sum, 1\";", true)]
+    [InlineData("IDE0059", "if (some is int got) asm = \"add sum, got\";", false)]
+    [InlineData("IDE0059", "(int left, int right) = pair; asm = \"add sum, left; add sum, right\";", false)]
+    [InlineData("IDE0059", "int copy = a; asm = \"add sum, copy\"; copy = a + 1; asm = \"add sum, copy\";", false)]
+    [InlineData("IDE0059", "int copy = a; copy = a + 1; asm = \"add sum, 1\";", true)]
+    [InlineData("IDE0060", "sum = Two(a, 2); static int Two(int x, int y) { asm = \"add x, y\"; return x; }", false)]
+    [InlineData("IDE0060", "sum = Two(a, 2); static int Two(int x, int y) { asm = \"add x, 1\"; return x; }", true)]
+    // Functions that need what is around them, though C# does not see it.
+    [InlineData("IDE0062", "int two = 2; sum = Two(a); int Two(int x) { asm = \"add x, two\"; return x; }", false)]
+    [InlineData("IDE0062", "sum = Two(a); int Two(int x) { int two = 2; asm = \"add x, two\"; return x; }", true)]
+    [InlineData("IDE0320", "int two = 2; Func<int, int> f = x => { asm = \"add x, two\"; return x; }; sum = f(a);", false)]
+    [InlineData("IDE0320", "Func<int, int> f = x => { int two = 2; asm = \"add x, two\"; return x; }; sum = f(a);", true)]
+    public async Task The_editors_own_rules_know_no_better(string rule, string body, bool heard)
+    {
+        string source = $"class C {{ int M(int[] all, int a, object some, (int, int) pair) {{ int sum = 0; {body} return sum; }} }}";
+        CSharpCompilation compilation = Harness.Valid(source);
+        ImmutableArray<DiagnosticAnalyzer> own = [.. s_style.Value.Where(a => a.SupportedDiagnostics.Any(d => d.Id == rule))];
+        Assert.NotEmpty(await Said([]));
+        Assert.Equal(heard, (await Said([new AsmSuppressor()])).Any());
+
+        async Task<IEnumerable<Diagnostic>> Said(ImmutableArray<DiagnosticAnalyzer> package) =>
+            (await compilation.WithAnalyzers([.. own, .. package]).GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken))
+                // The method around it has parameters that some cases do not need.
+                .Where(d => d.Id == rule && d.Location.SourceTree == compilation.SyntaxTrees[0] && d.Location.SourceSpan.Start >= source.IndexOf(body, StringComparison.Ordinal));
+    }
+
+    /// <summary>The rules of Microsoft.CodeAnalysis.CSharp.CodeStyle, which lie beside the tests as files. They are the editor's, for a build.</summary>
+    private static readonly Lazy<ImmutableArray<DiagnosticAnalyzer>> s_style = new(() =>
+        [.. Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "style", "Microsoft.CodeAnalysis.CSharp.CodeStyle.dll")).GetTypes()
+            .Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(DiagnosticAnalyzer)) && t.GetCustomAttribute<DiagnosticAnalyzerAttribute>() is not null)
+            .Select(t => (DiagnosticAnalyzer)Activator.CreateInstance(t, nonPublic: true)!)]);
 
     /// <summary>The compiler warns by itself, too.</summary>
     /// <returns>A task that fails when a wrong warning is left, or when a right one is not.</returns>

@@ -27,6 +27,9 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <!-- The editor's half of the same version: the light bulb and the completion list run in it (Editor.cs). -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.0.0" />
+    <!-- The editor's own rules, as files beside the tests: GivenOtherAnalyzers asks them what they say about a text. This project's own C# has nothing to do with them. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.CodeStyle" Version="5.0.0" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+    <None Include="$(PkgMicrosoft_CodeAnalysis_CSharp_CodeStyle)/analyzers/dotnet/cs/Microsoft.CodeAnalysis.*CodeStyle.dll" Link="style/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

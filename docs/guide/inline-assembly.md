@@ -297,9 +297,9 @@ A text is checked while you write it, in Visual Studio, VS Code and Rider:
 - **A light bulb corrects** a mistyped word, and writes the question for the other CPUs behind a text for one.
 - **It also writes a translation down**: "Write the ARM64 translation down as asm.arm64" puts the text for ARM64 below
   the other one, to read it or to make it better by hand.
-- **Names and instructions are completed** as you type. In VS Code the list opens behind the quotation mark, and behind
-  a blank where a word has to follow; for the first word of a line in a longer text press Ctrl+Space. Rider takes the
-  list from packages since its version 2025.2.
+- **Names and instructions are completed** as you type. In Visual Studio and VS Code the list opens behind the quotation
+  mark, and behind a blank where a word has to follow; for the first word of a line in a longer text press Ctrl+Space.
+  Rider takes the list from packages since its version 2025.2.
 - **The parts of a text have colors** in Visual Studio and VS Code: instructions, registers, C#'s variables, numbers.
 
 The checks of the build are the same, and what only an assembler knows, such as operands that an instruction does not
@@ -307,7 +307,8 @@ take, comes from NASM and llvm-mc with its place in the C# file.
 
 **Other analyzers get along with it.** To them a text is a string like any other. Where the compiler, the code style of
 .NET, StyleCop, Roslynator, Sonar or Meziantou would call a variable unused that only a text uses, or constant although a
-text changes it, the package keeps them silent. Everything else that they have to say about the file stays, in the
+text changes it, or a local function fit to be `static` although its text uses a variable from outside, the package keeps them
+silent. Everything else that they have to say about the file stays, in the
 editor and in the build, at the same line and column. Of a file with assembly only the editor says that its header is
 missing, that its namespace does not fit its folder, and that a method is too long or too complicated. And on a line that
 a text shares with other C#, the build passes on what the compiler itself says, and nothing else.

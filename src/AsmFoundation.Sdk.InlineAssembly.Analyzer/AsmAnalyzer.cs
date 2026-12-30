@@ -54,13 +54,14 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor s_part = Rule("ASM0223", "Some systems run only a part", "On {0} this text has nothing to run, but its neighbours have: asm.skipped is false there, and only a part of the work is done. Give it a text for {0}, too, or put C# between the two.", DiagnosticSeverity.Warning);
     private static readonly DiagnosticDescriptor s_below = Rule("ASM0224", "Below the stack pointer", "Windows may write below the stack pointer at any moment. Take the room first: sub rsp, 16, and add rsp, 16 at the end.", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_late = Rule("ASM0227", "The build step comes too early for the text", "The build step for assembly runs before the compiler, and {0}", DiagnosticSeverity.Error);
+    private static readonly DiagnosticDescriptor s_empty = Rule("ASM0228", "The variable may have no value", "C#'s variable '{0}' may have no value here, and the text reads it. Give it one in C#, where it is declared. A text above does not count, because some CPUs skip it.", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_type = Rule("ASM0290", "No register holds it", "Assembly gets numbers and pointers, and '{0}' is {1}{2}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_many = Rule("ASM0291", "Too many values", "No register is left {0}: {1}", DiagnosticSeverity.Error);
 
     private static readonly DiagnosticDescriptor s_broken = Rule("ASM0299", "A check has failed", "The check of this text has failed, which is a mistake of the package and not of the text: {0}", DiagnosticSeverity.Warning);
 
     /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(s_instruction, s_name, s_register, s_sizes, s_place, s_others, s_skipped, s_fixed, s_unset, s_result, s_return, s_doubt, s_index, s_moved, s_crooked, s_whose, s_cut, s_outside, s_managed, s_windows, s_arm64, s_part, s_below, s_late, s_type, s_many, s_broken);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(s_instruction, s_name, s_register, s_sizes, s_place, s_others, s_skipped, s_fixed, s_unset, s_result, s_return, s_doubt, s_index, s_moved, s_crooked, s_whose, s_cut, s_outside, s_managed, s_windows, s_arm64, s_part, s_below, s_late, s_empty, s_type, s_many, s_broken);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException">Never from Roslyn; the check is what analyzers owe their callers.</exception>
@@ -127,6 +128,7 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
     {
         Words(context, text);
         Registers(context, text);
+        Unassigned(context, text);
         Stack(context, text);
         if (text.Block) Surroundings(context, text);
         else Value(context, text);
@@ -137,6 +139,25 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
             string hint = operand.Type is IArrayTypeSymbol or { Name: "Span" or "ReadOnlySpan" or "String" } ? ". Pin it with fixed, and use the pointer" : operand.Type!.IsUnmanagedType ? ". Use its address" : "";
             context.ReportDiagnostic(Diagnostic.Create(s_type, Place(text, First(text, operand)), operand.Name, operand.Type!.ToMinimalDisplayString(context.SemanticModel, text.Value.SpanStart), hint));
         }
+    }
+
+    /// <summary>Marks a variable without a value that the text reads. To C# nobody reads it, so the compiler could only say it in a build, and there about C# that nobody has written.</summary>
+    /// <param name="context">Where to report.</param><param name="text">The assembly.</param>
+    /// <exception cref="OperationCanceledException">The editor no longer needs the answer.</exception>
+    private static void Unassigned(SyntaxNodeAnalysisContext context, AsmText text)
+    {
+        // A variable in a hole is read by C# itself, which says so itself.
+        if (!text.Plain) return;
+        AsmOperand[] open = [.. text.Operands.Where(o => Open(o.Symbol) && text.Needs(o))];
+        // Asked only now, because this goes through the whole method, and nearly every variable gets a value where it is declared.
+        if (open.Length == 0 || context.SemanticModel.AnalyzeDataFlow((ExpressionSyntax?)text.Assignment ?? text.Value) is not { Succeeded: true } flow) return;
+        foreach (AsmOperand operand in open.Where(o => !flow.DefinitelyAssignedOnEntry.Contains(o.Symbol!, SymbolEqualityComparer.Default)))
+            context.ReportDiagnostic(Diagnostic.Create(s_empty, Place(text, First(text, operand)), operand.Name));
+
+        // Whether it is declared without a value, and in the function that the text stands in. What a variable from outside holds in a local function is decided where that is called, and there C# looks at it.
+        bool Open(ISymbol? symbol) => symbol is IParameterSymbol { RefKind: RefKind.Out } || (symbol is ILocalSymbol { IsConst: false }
+            && symbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(context.CancellationToken) is VariableDeclaratorSyntax { Initializer: null, Parent.Parent: LocalDeclarationStatementSyntax } declared
+            && !text.Value.Ancestors().TakeWhile(n => !n.Span.Contains(declared.Span)).Any(n => n is LocalFunctionStatementSyntax));
     }
 
     /// <summary>x64: instructions whose first two operands have the same size.</summary>

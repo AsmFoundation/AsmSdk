@@ -27,6 +27,9 @@ register of its own, whose name depends on the value's size:
 - **`ref`, `out` and `in` parameters** are used like others. A new value is stored when the text has ended.
 - **What a text may change:** locals, parameters, and fields in a hole. A constant, a `readonly` field, an `in`
   parameter and the variable of a `foreach` can be read only (`ASM0208`).
+- **Give a variable its value in C#**, also one that a text sets: `int r = 0;`. C# does not see what a text does, and a
+  CPU without the text skips it. A variable without a value that a text reads is marked (`ASM0228`). One that the same
+  text writes first needs none, and is a way to get a register without choosing it: `int t; asm = "imul t, a, 3; add sum, t";`.
 - **A variable that has a register's name** (`int al`) is the variable, and the check says so (`ASM0212`).
 
 What the text leaves behind:
@@ -197,6 +200,7 @@ any other rule: `dotnet_diagnostic.ASM0206.severity = none`.
 | `ASM0225` | The assembler has refused an instruction | Its own words, and what it got: registers in the places of the variables |
 | `ASM0226` (warning) | The assembler warns, and has no name for it. NASM's warnings mostly have one, which is the code then | |
 | `ASM0227` | A source generator has written the C# around the text while the project was compiled, as from a `.razor` or `.cshtml` file, or the type of a value in the text. The build step runs before that | Put the method into a `.cs` file, for a component into `Name.razor.cs`; or declare the variable with a type of C# itself |
+| `ASM0228` | The text reads a variable that has no value yet, at least not on every way or on every CPU | `int r = 0;` where it is declared |
 | `ASM0290` | The value's type fits into no register | Its address, or a type that does |
 | `ASM0291` | The text and its values need more registers than there are | Several values in one array or struct, by its address |
 | `ASM0292` | Native AOT has made a program that is neither for Windows nor for Linux, or its file ends too early | |

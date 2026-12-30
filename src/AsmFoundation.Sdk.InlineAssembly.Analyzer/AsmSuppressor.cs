@@ -27,10 +27,13 @@ public sealed class AsmSuppressor : DiagnosticSuppressor
     private static readonly string[] s_unused = ["CS0168", "CS0219", "IDE0059", "IDE0060", "CA1801", "RCS1163", "S1172", "S1481", "S1854"];
     /// <summary>Rules that say "this never changes": a variable that could be constant, a condition that is always true, and fields that nobody assigns.</summary>
     private static readonly string[] s_constant = ["CA1508", "RCS1118", "CS0649", "IDE0044", "RCS1169", "S2933"];
+    /// <summary>Rules that say "this function uses nothing from outside and could be static": the editor's, for local functions and for lambdas.</summary>
+    private static readonly string[] s_static = ["IDE0062", "IDE0320"];
 
     /// <inheritdoc/>
     public override ImmutableArray<SuppressionDescriptor> SupportedSuppressions { get; } = ImmutableArray.CreateRange(s_strings.Select(id => (Id: id, Why: "The string is assembly"))
         .Concat(s_unused.Select(id => (Id: id, Why: "Assembly uses the variable by its name"))).Concat(s_constant.Select(id => (Id: id, Why: "Assembly changes the variable")))
+        .Concat(s_static.Select(id => (Id: id, Why: "Assembly uses a variable from outside by its name")))
         .Select((rule, i) => new SuppressionDescriptor($"ASMS{i + 1:000}", rule.Id, rule.Why)));
 
     /// <summary>Looks at each warning and hides the ones that are about assembly.</summary>
@@ -40,42 +43,78 @@ public sealed class AsmSuppressor : DiagnosticSuppressor
     {
         foreach (Diagnostic diagnostic in context.ReportedDiagnostics)
         {
-            if (diagnostic.Location.SourceTree is not { } tree || tree.GetRoot(context.CancellationToken).FindToken(diagnostic.Location.SourceSpan.Start).Parent is not { } place) continue;
-            bool wrong = !s_strings.Contains(diagnostic.Id) ? Named(place, s_constant.Contains(diagnostic.Id), context.GetSemanticModel, context.CancellationToken)
-                : place.AncestorsAndSelf().OfType<ExpressionSyntax>().FirstOrDefault() is { } text && AsmText.Read(text, context.GetSemanticModel(tree), context.CancellationToken) is not null;
+            if (diagnostic.Location.SourceTree is not { } tree) continue;
+            SyntaxToken word = tree.GetRoot(context.CancellationToken).FindToken(diagnostic.Location.SourceSpan.Start);
+            if (word.Parent is not { } place) continue;
+            bool wrong = s_strings.Contains(diagnostic.Id) ? place.AncestorsAndSelf().OfType<ExpressionSyntax>().FirstOrDefault() is { } text && AsmText.Read(text, context.GetSemanticModel(tree), context.CancellationToken) is not null
+                : s_static.Contains(diagnostic.Id) ? Reaches(place, context.GetSemanticModel, context.CancellationToken)
+                : Named(word, s_constant.Contains(diagnostic.Id), context.GetSemanticModel, context.CancellationToken);
             if (wrong) context.ReportSuppression(Suppression.Create(SupportedSuppressions.First(s => s.SuppressedDiagnosticId == diagnostic.Id), diagnostic));
         }
     }
 
+    /// <summary>Whether a text in a function names a variable from outside of that function.</summary>
+    /// <param name="place">The marked word: a local function's name, or the beginning of a lambda.</param>
+    /// <param name="meaning">Gives a file's meaning.</param>
+    /// <param name="cancellation">Roslyn's wish to stop.</param>
+    /// <returns>True when the function cannot be static, because C# would then keep that variable from the text.</returns>
+    /// <exception cref="OperationCanceledException">The editor no longer needs the answer.</exception>
+    private static bool Reaches(SyntaxNode place, Func<SyntaxTree, SemanticModel> meaning, CancellationToken cancellation)
+    {
+        if (place.AncestorsAndSelf().FirstOrDefault(n => n is LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax) is not { } function) return false;
+        SemanticModel model = meaning(function.SyntaxTree);
+        ISymbol? own = function is LocalFunctionStatementSyntax ? model.GetDeclaredSymbol(function, cancellation) : model.GetSymbolInfo(function, cancellation).Symbol;
+        return Strings(function).Any(text => AsmText.Read(text, model, cancellation) is { } assembly && assembly.Operands.Any(o => o.Symbol is ILocalSymbol or IParameterSymbol && !Inside(o.Symbol)));
+
+        // A function in the function has variables of its own, too, and those are no reason.
+        bool Inside(ISymbol variable)
+        {
+            for (ISymbol? around = variable.ContainingSymbol; around is not null; around = around.ContainingSymbol)
+                if (SymbolEqualityComparer.Default.Equals(around, own)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>The strings in a piece of C# that stand where a text can stand.</summary>
+    /// <param name="home">The piece.</param><returns>They may be ordinary strings: only their place is looked at, which costs nothing.</returns>
+    private static IEnumerable<ExpressionSyntax> Strings(SyntaxNode home) => home.DescendantNodes().OfType<ExpressionSyntax>().Where(s => s is LiteralExpressionSyntax or InterpolatedStringExpressionSyntax
+        && s.Parent is ArgumentSyntax or AssignmentExpressionSyntax);
+
     /// <summary>Whether a text names a variable, so that a warning about it goes by half of the truth.</summary>
-    /// <param name="place">The marked word: a variable's declaration, an assignment, or a condition.</param>
+    /// <param name="word">The marked word: a variable's declaration, an assignment, or a condition.</param>
     /// <param name="changes">True when only a text counts that changes the variable, false when any use of it does.</param>
     /// <param name="meaning">Gives a file's meaning.</param>
     /// <param name="cancellation">Roslyn's wish to stop.</param>
     /// <returns>True when there is such a text where the variable is known.</returns>
     /// <exception cref="OperationCanceledException">The editor no longer needs the answer.</exception>
-    private static bool Named(SyntaxNode place, bool changes, Func<SyntaxTree, SemanticModel> meaning, CancellationToken cancellation)
+    private static bool Named(SyntaxToken word, bool changes, Func<SyntaxTree, SemanticModel> meaning, CancellationToken cancellation)
     {
+        SyntaxNode place = word.Parent!;
         SemanticModel model = meaning(place.SyntaxTree);
         // Up to the statement: the variable's own name, or a name in a condition. Some rules mark a declaration as a whole, from its first word on.
-        List<ISymbol> variables = [.. place.AncestorsAndSelf().TakeWhile(n => n is not (StatementSyntax or MemberDeclarationSyntax)).Select(Symbol).OfType<ISymbol>().Where(Variable).Take(1)];
+        // The variable of a foreach has no declaration of its own: its name is a word of the statement.
+        List<ISymbol> variables = place is ForEachStatementSyntax each && each.Identifier == word && model.GetDeclaredSymbol(each, cancellation) is { } item ? [item] : [.. place.AncestorsAndSelf().TakeWhile(n => n is not (StatementSyntax or MemberDeclarationSyntax)).Select(Symbol).OfType<ISymbol>().Where(Variable).Take(1)];
         if (variables.Count == 0)
             variables = [.. place.AncestorsAndSelf().TakeWhile(n => n.SpanStart == place.SpanStart).Select(n => n switch { LocalDeclarationStatementSyntax local => local.Declaration, FieldDeclarationSyntax field => field.Declaration, _ => n as VariableDeclarationSyntax })
                 .FirstOrDefault(d => d is not null)?.Variables.Select(Symbol).OfType<ISymbol>() ?? []];
-        return variables.Any(variable => Homes(variable).SelectMany(home => Strings(home, variable)).Any(text => AsmText.Read(text, meaning(text.SyntaxTree), cancellation) is { } assembly
-            && assembly.Operands.Any(o => SymbolEqualityComparer.Default.Equals(o.Symbol, variable) && (!changes || assembly.Changes(o)))));
+        // The spelling is asked before the meaning, because that costs nothing.
+        return variables.Any(variable => Homes(variable).SelectMany(home => Strings(home).Where(s => s.ToString().Contains(variable.Name))).Any(text => AsmText.Read(text, meaning(text.SyntaxTree), cancellation) is { } assembly
+            && assembly.Operands.Any(o => Same(o.Symbol, variable) && (!changes || assembly.Changes(o)))));
 
-        ISymbol? Symbol(SyntaxNode node) => node is VariableDeclaratorSyntax or ParameterSyntax or SingleVariableDesignationSyntax ? model.GetDeclaredSymbol(node, cancellation)
+        ISymbol? Symbol(SyntaxNode node) => Declaration(node) is VariableDeclaratorSyntax or ParameterSyntax or SingleVariableDesignationSyntax ? model.GetDeclaredSymbol(Declaration(node), cancellation)
             : node is IdentifierNameSyntax ? model.GetSymbolInfo(node, cancellation).Symbol : null;
 
+        // "var got" in a pattern and "out int got" are marked as a whole, from the type on.
+        static SyntaxNode Declaration(SyntaxNode node) => node switch { VarPatternSyntax some => some.Designation, DeclarationPatternSyntax some => some.Designation, DeclarationExpressionSyntax some => some.Designation, _ => node };
+
         static bool Variable(ISymbol symbol) => symbol is ILocalSymbol or IParameterSymbol or IFieldSymbol;
+
+        // An indexer declares its parameters once, and each of its accessors has others with their names. Only the place in the file is the same.
+        static bool Same(ISymbol? used, ISymbol declared) => SymbolEqualityComparer.Default.Equals(used, declared)
+            || (used is IParameterSymbol && declared is IParameterSymbol && used.Locations.FirstOrDefault() is { IsInSource: true } there && there.Equals(declared.Locations.FirstOrDefault()));
 
         // Where a text can name it. For a field that is all of its type; otherwise the outermost function, because a local one may use the variables around it.
         IEnumerable<SyntaxNode> Homes(ISymbol variable) => variable is IFieldSymbol ? variable.ContainingType.DeclaringSyntaxReferences.Select(r => r.GetSyntax(cancellation))
             : [place.Ancestors().LastOrDefault(n => n is BaseMethodDeclarationSyntax or AccessorDeclarationSyntax or BasePropertyDeclarationSyntax) ?? place.SyntaxTree.GetRoot(cancellation)];
-
-        // The spelling is asked before the meaning, because that costs nothing.
-        static IEnumerable<ExpressionSyntax> Strings(SyntaxNode home, ISymbol variable) => home.DescendantNodes().OfType<ExpressionSyntax>().Where(s => s is LiteralExpressionSyntax or InterpolatedStringExpressionSyntax
-            && s.Parent is ArgumentSyntax or AssignmentExpressionSyntax && s.ToString().Contains(variable.Name));
     }
 }

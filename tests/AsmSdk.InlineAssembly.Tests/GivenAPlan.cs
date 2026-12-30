@@ -48,6 +48,47 @@ public sealed class GivenAPlan
         Assert.Equal(moves, string.Join("; ", lines));
     }
 
+    /// <summary>
+    /// Whether a text looks at what was in a variable before it. If it does not, the variable need not have a value, and the text gets a zero for it. So a wrong "no" would be a wrong
+    /// result without a word, and a wrong "yes" asks for a value that nobody needs.
+    /// </summary>
+    /// <param name="word">x64 or arm64.</param>
+    /// <param name="text">A text about r, an int, or another one of r2 (an int), b (a byte), d (a double) and l (a long). The others, a, p and x, have values.</param>
+    /// <param name="needed">The variables whose old values it may look at.</param>
+    [Theory]
+    // It writes all of it.
+    [InlineData("x64", "mov r, a; add r, 1", "")]
+    [InlineData("x64", "xor r, r; add r, a", "")]
+    [InlineData("x64", "mov eax, a; push rax; pop l; popcnt r, a", "")]
+    [InlineData("x64", "imul r, a, 3; test a, a; setnz b", "")]
+    [InlineData("x64", "andn r, a, a; pext r2, a, a; cvttsd2si l, x; sqrtsd d, x", "")]
+    [InlineData("x64", "mov edx, a; mulx r, r2, a; vaddsd d, x, x; xor b, b", "")]
+    [InlineData("arm64", "mov r, a; add l, x9, #1; fsqrt d, x; cset b, eq", "")]
+    [InlineData("arm64", "ldp r, r2, [p]; crc32cb r, r, a; fmadd d, x, x, x", "")]
+    // It reads it first.
+    [InlineData("x64", "add r, a", "r")]
+    [InlineData("x64", "mov eax, r; mov r, a", "r")]
+    [InlineData("x64", "imul r, 3; mov [p], r2", "r r2")]
+    [InlineData("x64", "sub r, r2; crc32 r, b", "b r r2")]
+    [InlineData("x64", "mov eax, [p + l*4]; addsd d, x", "d l")]
+    [InlineData("arm64", "add r, r, a; movk r2, #1, lsl #16; bfi l, l, #0, #1", "l r r2")]
+    // It writes it now and then.
+    [InlineData("x64", "test a, a; cmovz r, a; bsr r2, a", "r r2")]
+    [InlineData("x64", "test a, a; jz .end; mov r, 1; .end:", "r")]
+    [InlineData("x64", "test a, a; jz .no; mov r, 1; jmp .end; .no: mov r, 2; .end:", "")]
+    [InlineData("x64", "vaddsd d{k1}, x, x", "d")]
+    // Nobody can tell.
+    [InlineData("x64", "%rep 1; mov r, a; %endrep", "r")]
+    public void It_knows_which_variables_need_a_value(string word, string text, string needed)
+    {
+        // Its last word is what the C# behind the text waits for: a variable that is changed on one way only keeps its old value on the other.
+        AsmText read = Harness.Text(Harness.Valid(AnalyzerCases.Method("void M(int a, int* p, double x)", $"int r = 0, r2 = 0; byte b = 0; double d = 0; long l = 0; asm.{word} = \"\"\"\n{string.Join('\n', text.Split("; "))}\n\"\"\"; if (asm.skipped) return;")));
+        Assert.Equal(needed, string.Join(' ', read.Operands.Where(o => o.Name is not ("a" or "p" or "x") && read.Needs(o)).Select(o => o.Name).Order(StringComparer.Ordinal)));
+        // A translation has other instructions. It does the same, so it gives the same answer.
+        foreach (AsmText other in new[] { AsmSystem.Windows, AsmSystem.Arm64 }.Where(_ => word == "x64").Select(system => AsmVersion.For(read, system).Text).OfType<AsmText>())
+            Assert.All(other.Operands, o => Assert.Equal(read.Needs(read.Operands.Single(i => i.Name == o.Name)), other.Needs(o)));
+    }
+
     /// <summary>Whatever has to move where: when all steps are done, each value is where it belongs. Tried with every kind of chain and ring that a few thousand random ones have.</summary>
     [Fact]
     public void Its_moves_destroy_nothing()

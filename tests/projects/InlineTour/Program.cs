@@ -18,6 +18,7 @@ for (int round = args is ["often"] ? 100 : 1; round > 0; round--)
 {
     Words.Run(Check);
     await Places.Run(Check);
+    await Closures.Run(Check);
     await Values.Run(Check);
     // Where the texts are only called, .NET makes no exception of what the CPU stops in them, and the process ends.
     if (asm.running.Contains("inside")) await Faults.Run(Check);

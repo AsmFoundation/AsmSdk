@@ -358,6 +358,14 @@ public sealed class AsmText
     public bool Outlives(AsmOperand operand) => operand.Symbol is IFieldSymbol or IParameterSymbol { RefKind: not RefKind.None } or ILocalSymbol { RefKind: not RefKind.None }
         || !SymbolEqualityComparer.Default.Equals(operand.Symbol?.ContainingSymbol, Home);
 
+    /// <summary>Whether the text may look at what was in a C# variable before it. If not, C# need not have given the variable a value.</summary>
+    /// <remarks>
+    /// A translation does what its original does, so the original is asked. Then the answer is the same for every system.
+    /// </remarks>
+    /// <param name="operand">One of the operands.</param>
+    /// <returns>True in every case of doubt.</returns>
+    public bool Needs(AsmOperand operand) => Original is null ? Lives.Needs(operand) : Original.Operands.FirstOrDefault(o => o.Name == operand.Name) is not { } said || Original.Needs(said);
+
     /// <summary>Whether a place in the file is where an instruction would begin.</summary>
     /// <param name="position">A place inside the text.</param>
     /// <returns>True in front of the first word of a line's instruction and inside it, null for a place outside the lines or in a comment.</returns>

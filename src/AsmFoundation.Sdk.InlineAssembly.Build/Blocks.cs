@@ -292,14 +292,19 @@ internal static class Blocks
     private static string Real(AsmOperand operand, string bits) => operand.Size == 8 ? $"global::System.BitConverter.Int64BitsToDouble({bits})" : $"global::System.BitConverter.Int32BitsToSingle(unchecked((int){bits}))";
 
     /// <summary>A value as C# has it at the block.</summary>
+    /// <remarks>
+    /// C# refuses to read a variable that has no value yet, and a text may be what gives it one: "int r; asm = "mov r, 5"". Then the text gets a zero that it does
+    /// not look at. Where it may look, the variable itself is written, and C# judges as it does about its own code. It has to: in a local function it takes no
+    /// variable from outside for assigned, whatever is in it, because it checks that at the function's calls. A zero there would be a wrong result without a word.
+    /// </remarks>
     /// <param name="text">The block.</param>
     /// <param name="operand">The value.</param>
     /// <param name="flow">What C# knows about variables at the block.</param>
     /// <param name="spell">Writes a hole's expression.</param>
     /// <returns>An expression that fits a parameter of the type <see cref="Keyword"/> gives.</returns>
     private static string Value(AsmText text, AsmOperand operand, DataFlowAnalysis flow, Func<ExpressionSyntax, string> spell) =>
-        // The text is what gives such a variable its first value. C# would refuse to read it before.
-        operand.Symbol is ILocalSymbol { RefKind: RefKind.None, IsConst: false } or IParameterSymbol { RefKind: RefKind.Out } && !flow.DefinitelyAssignedOnEntry.Contains(operand.Symbol, SymbolEqualityComparer.Default) ? "default"
+        operand.Symbol is ILocalSymbol { RefKind: RefKind.None, IsConst: false } or IParameterSymbol { RefKind: RefKind.Out }
+            && !flow.DefinitelyAssignedOnEntry.Contains(operand.Symbol, SymbolEqualityComparer.Default) && !text.Needs(operand) ? "default"
             : Typed(operand, Target(text, operand, spell));
 
     /// <summary>A value in a type that the generated code can name.</summary>
