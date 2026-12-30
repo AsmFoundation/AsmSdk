@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis.Completion;
+
 namespace AsmSdk.InlineAssembly.Tests;
 
 /// <summary>What an editor shows beside the marks: the light bulb's repairs, and the completion list inside a text.</summary>
@@ -46,10 +48,58 @@ public sealed class GivenAnEditor
         Assert.Equal(["count", "real", ".next"], operands.Take(3));
         Assert.Contains("rcx", operands);
         Assert.DoesNotContain("rbx", operands);
-        Assert.Equal("text", operands[^1]);
+        // What no register can hold comes last, with the reason.
+        Assert.Equal(["qword", "word", "yword", "text"], operands.TakeLast(4));
 
-        Assert.Contains("x9", await Editor.Completions(AnalyzerCases.Method(Signature, "asm.arm64 = \"mov w0, $$\"; return count;")));
+        string[] others = await Editor.Completions(AnalyzerCases.Method(Signature, "asm.arm64 = \"mov w0, $$\"; return count;"));
+        Assert.Contains("x9", others);
+        Assert.DoesNotContain("dword", others);
         // Outside of assembly C# has its list for itself.
         Assert.DoesNotContain("vfmadd231sd", await Editor.Completions(AnalyzerCases.Method(Signature, "asm = \"mov eax, count; ret\"; $$return count;")));
+    }
+
+    /// <summary>
+    /// The list never changes what somebody has typed: neither a comma nor a blank takes a word out of it. With C#'s own rules VS Code made "alpha," of "al,"
+    /// here, because the list has only the whole registers, and "alpha" is its only word that begins like that.
+    /// </summary>
+    /// <returns>A task that fails with the first item that breaks the rule.</returns>
+    [Fact]
+    public async Task Its_list_leaves_alone_what_is_typed()
+    {
+        CompletionItem[] list = await Editor.List(AnalyzerCases.Method("void M(int alpha)", "asm = \"mov al$$\";"));
+        Assert.Equal("alpha", Assert.Single(list, i => i.DisplayText.StartsWith("al", StringComparison.Ordinal)).DisplayText);
+        Assert.Contains("dword", list.Select(i => i.DisplayText));
+        // An empty set of characters in place of C#'s own. Enter behind a word that is already there goes on to the editor.
+        Assert.All(list, i => Assert.Equal((CharacterSetModificationKind.Replace, 0, EnterKeyRule.AfterFullyTypedWord),
+            (Assert.Single(i.Rules.CommitCharacterRules).Kind, i.Rules.CommitCharacterRules[0].Characters.Length, i.Rules.EnterKeyRule)));
+    }
+
+    /// <summary>The list opens by itself where a word has to come, and nowhere else: also behind a blank and a quotation mark, which is all that VS Code asks about inside a string.</summary>
+    /// <param name="body">The method's body up to the caret and behind it.</param><param name="first">The first word of the list, or nothing when there may be none.</param>
+    /// <returns>A task that fails with the list.</returns>
+    [Theory]
+    [InlineData("asm = \"$$\";", "adc")]
+    [InlineData("asm.arm64 = $\"$$\";", "abs")]
+    [InlineData("asm = \"add a, b; $$\";", "adc")]
+    [InlineData("asm = \"add $$\";", "a")]
+    [InlineData("asm = \"add a, $$\";", "a")]
+    [InlineData("asm = \"add a, [$$\";", "a")]
+    [InlineData("asm = \"add a, dword $$\";", "a")]
+    [InlineData("asm = \"lock $$\";", "adc")]
+    [InlineData("asm = \"\"\"\n    .next: $$\n    dec a\n    \"\"\";", "adc")]
+    [InlineData("asm.arm64 = \"add a, a, $$\";", "a")]
+    [InlineData("asm = \"add a, b $$\";", null)]
+    [InlineData("asm = \"add a, 1 $$\";", null)]
+    [InlineData("asm = \"add a, b\"$$;", null)]
+    [InlineData("asm = \"\"$$;", null)]
+    [InlineData("asm = \"\"\"\n    add a, b ; a $$\n    \"\"\";", null)]
+    [InlineData("string words = \"$$\";", null)]
+    [InlineData("string words = \"add $$\";", null)]
+    public async Task Its_list_opens_where_a_word_has_to_come(string body, string? first)
+    {
+        // The body is C# without the word that is to come, too: a text may be wrong while it is written.
+        string file = AnalyzerCases.Method("void M(int a, int b)", body);
+        string[] list = await Editor.Completions(file, file[file.IndexOf("$$", StringComparison.Ordinal) - 1]);
+        Assert.Equal(first, list.FirstOrDefault());
     }
 }

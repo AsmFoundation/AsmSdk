@@ -19,6 +19,7 @@ internal static class AnalyzerCases
         // Names.
         ("x64: typo", In(add, "x64", "[|movv|]{ASM0201} rax, [x]")),
         ("x64: swapped letters", In(add, "x64", "mov rax, [x]\n[|acd|]{ASM0201} rax, [y]")),
+        ("x64: what only 32-bit code has", In(add, "x64", "[|pusha|]{ASM0201}\nmov rax, [x]\n[|popa|]{ASM0201}")),
         ("arm64: typo", In(add, "arm64", "[|adsc|]{ASM0201} x9, x9, x10")),
         ("arm64: an x64 instruction", In(add, "arm64", "1: [|jnz|]{ASM0201} 1b")),
         ("x64: unknown name", In(add, "x64", "xor r10d, r10d\nmov rax, [[|z|]{ASM0202} + r10*8]")),

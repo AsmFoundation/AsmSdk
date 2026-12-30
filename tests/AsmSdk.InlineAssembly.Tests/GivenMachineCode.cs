@@ -37,6 +37,9 @@ public sealed partial class GivenMachineCode
             words ? -1 : int.Parse(m.Groups["register"].ValueSpan, CultureInfo.InvariantCulture), m.Groups["kind"].Value, before.Split('\n').Count(l => l.EndsWith(words ? "yield" : "sfence", StringComparison.Ordinal)));
     });
 
+    /// <summary>Where a method and the table with its text are while the package works on them. It gets addresses, so it could reach anything.</summary>
+    private static readonly Guarded s_method = new(1 << 16), s_table = new(1 << 16);
+
     /// <summary>The cases' names.</summary>
     public static TheoryData<string> Names => [.. s_cases.Keys];
 
@@ -53,7 +56,10 @@ public sealed partial class GivenMachineCode
         Assert.Equal(one.Kind.Length == 0 ? (1, 0) : (0, 1), count);
     }
 
-    /// <summary>A method may end anywhere, and behind its end is somebody else's memory. Cut off in the middle it keeps its length, and nothing behind it changes.</summary>
+    /// <summary>
+    /// A method may begin and end anywhere, and around it is somebody else's memory. Cut off in the middle, or with bytes in it that no compiler has written, it is worked on like any other,
+    /// and nothing outside is read or written: <see cref="Guarded"/> would end the process.
+    /// </summary>
     /// <param name="name">A case.</param>
     [Theory]
     [MemberData(nameof(Names))]
@@ -61,20 +67,35 @@ public sealed partial class GivenMachineCode
     {
         Case one = s_cases[name];
         // An ARM64 method always has whole instructions.
-        for (int length = 0; length < one.Before.Length; length += one.System == "arm64" ? 4 : 1) Put(one, one.Before[..length]);
+        int unit = one.System == "arm64" ? 4 : 1;
+        for (int at = 0; at < one.Before.Length; at += unit)
+        {
+            Put(one, one.Before[..at]);
+            Put(one, one.Before[at..]);
+        }
+
+        // The same numbers in every run, so that a failure comes back.
+        var random = new Random(one.Before.Length);
+        for (int round = 0; round < 1000; round++)
+        {
+            byte[] odd = [.. one.Before];
+            for (int changes = random.Next(1, 6); changes > 0; changes--) odd[random.Next(odd.Length)] = (byte)random.Next(256);
+            Put(one, odd[..(unit * random.Next(odd.Length / unit / 2, odd.Length / unit + 1))]);
+        }
     }
 
-    /// <summary>Goes over a method.</summary>
+    /// <summary>Goes over a method, once right behind a forbidden page and once right in front of one.</summary>
     /// <param name="one">The case, for its text.</param><param name="method">The method's code.</param>
     /// <returns>The method afterwards, and how many texts stand inside and how many are called.</returns>
     private static unsafe (byte[] Code, (int Placed, int Called) Count) Put(Case one, byte[] method)
     {
-        // The table has one text and the function that does nothing, and the text's code stands behind it.
+        // The table has one text and the function that does nothing. The text's code stands behind it, up to a multiple of 8: also at the end of the memory the table's numbers lie as they do in a program.
         const int Entry = 32;
-        byte[] image = [.. new byte[2 * Entry], .. one.Text];
+        int start = 2 * Entry + (-one.Text.Length & 7);
+        byte[] image = [.. new byte[start], .. one.Text];
         bool arm64 = one.System == "arm64";
-        Number(0, 2 * Entry);
-        Number(4, 2 * Entry);
+        Number(0, start);
+        Number(4, start);
         Number(8, one.Text.Length);
         Number(12, (int)(one.Kind == "called" ? AsmTraits.None : AsmTraits.Inside));
         Number(16, one.Room);
@@ -82,13 +103,18 @@ public sealed partial class GivenMachineCode
         BinaryPrimitives.WriteUInt64LittleEndian(image.AsSpan(24), arm64 ? Arm64Key : X64Key);
         BinaryPrimitives.WriteUInt64LittleEndian(image.AsSpan(Entry + 24), Nothing);
 
-        // Bytes that nobody may touch on both sides.
-        byte[] fence = [.. Enumerable.Repeat((byte)0xCC, 64)], all = [.. fence, .. method, .. fence];
-        (int, int) count;
-        fixed (byte* code = all, table = image) count = AsmInside.Patch(code + fence.Length, code + fence.Length + method.Length, table, 1, arm64, one.System == "windows");
-        Assert.Equal(fence, all[..fence.Length]);
-        Assert.Equal(fence, all[^fence.Length..]);
-        return (all[fence.Length..^fence.Length], count);
+        (byte[] Code, (int, int) Count) first = Once(false), second = Once(true);
+        Assert.Equal(first.Code, second.Code);
+        Assert.Equal(first.Count, second.Count);
+        return first;
+
+        (byte[], (int, int)) Once(bool atEnd)
+        {
+            byte* code = s_method.Put(method, atEnd), table = s_table.Put(image, atEnd);
+            (int, int) count = AsmInside.Patch(code, code + method.Length, table, 1, arm64, one.System == "windows");
+            Assert.Equal(image, new ReadOnlySpan<byte>(table, image.Length));
+            return (new ReadOnlySpan<byte>(code, method.Length).ToArray(), count);
+        }
 
         void Number(int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(at), value);
     }

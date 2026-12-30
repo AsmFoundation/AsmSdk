@@ -682,8 +682,10 @@ namespace AsmFoundation.Generated
                 if (step.Kind == Kind.Spare) left--;
                 else if (step.Kind != Kind.Empty)
                 {
+                    // Asked first, because it says no to an instruction that reaches behind the end: its distance would be somebody else's memory.
+                    if (!step.CanWait(ref unsure)) break;
                     long distance = step.Relative ? *(int*)(back + step.Distance) + (back - called) - piece->Length - moved : 0;
-                    if (!step.CanWait(ref unsure) || distance != (int)distance || i > Longest(piece) || (moved += step.Length) > MostMoved) break;
+                    if (distance != (int)distance || i > Longest(piece) || (moved += step.Length) > MostMoved) break;
                 }
                 back += step.Length;
             }

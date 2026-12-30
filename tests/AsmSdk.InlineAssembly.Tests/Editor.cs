@@ -64,13 +64,19 @@ internal static class Editor
     }
 
     /// <summary>The completion list at the caret.</summary>
-    /// <param name="source">The file, with <c>$$</c> at the caret.</param>
+    /// <param name="source">The file, with <c>$$</c> at the caret.</param><param name="typed">The character in front of the caret, when it was typed just now. Without one somebody has asked for the list.</param>
     /// <returns>The words, in the list's order.</returns>
-    public static async Task<string[]> Completions(string source)
+    public static async Task<string[]> Completions(string source, char? typed = null) => [.. (await List(source, typed)).Select(i => i.DisplayText)];
+
+    /// <summary>The same list with all that the editor knows about each word.</summary>
+    /// <param name="source">The file, with <c>$$</c> at the caret.</param><param name="typed">The character in front of the caret, when it was typed just now.</param>
+    /// <returns>The items, in the list's order.</returns>
+    public static async Task<CompletionItem[]> List(string source, char? typed = null)
     {
         (Document document, int position) = Open(source, null);
-        CompletionList list = await CompletionService.GetService(document)!.GetCompletionsAsync(document, position, cancellationToken: TestContext.Current.CancellationToken);
-        return [.. list.ItemsList.OrderBy(i => i.SortText, StringComparer.Ordinal).Select(i => i.DisplayText)];
+        CompletionTrigger trigger = typed is { } character ? CompletionTrigger.CreateInsertionTrigger(character) : CompletionTrigger.Invoke;
+        CompletionList list = await CompletionService.GetService(document)!.GetCompletionsAsync(document, position, trigger, cancellationToken: TestContext.Current.CancellationToken);
+        return [.. list.ItemsList.OrderBy(i => i.SortText, StringComparer.Ordinal)];
     }
 
     /// <summary>The package's one part of a kind, found by its export.</summary>

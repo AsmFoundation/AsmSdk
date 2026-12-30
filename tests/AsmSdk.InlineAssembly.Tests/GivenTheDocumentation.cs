@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -120,12 +121,19 @@ public sealed partial class GivenTheDocumentation
         }
 
         HashSet<string> translated = Translated();
+        // The editor's list has the same knowledge as plus signs in x64.txt.
+        AsmText any = Harness.Text(Harness.Valid("class C { void M(int a) => asm = \"inc a\"; }"));
+        if (Environment.GetEnvironmentVariable("ASMSDK_TEST_ACCEPT") == "1") File.WriteAllText(Path.Combine(Path.GetDirectoryName(Here())!, "../../src/AsmFoundation.Sdk.InlineAssembly.Analyzer/x64.txt"), string.Join('\n', any.Instructions.Order(StringComparer.Ordinal).Select(n => translated.Contains(n) ? "+" + n : n)) + "\n");
+        else Assert.True(translated.SetEquals(any.Instructions.Where(any.IsTranslated)), $"x64.txt has other plus signs than the translator has instructions. With ASMSDK_TEST_ACCEPT=1 this test writes them: {string.Join(' ', translated.Except(any.Instructions.Where(any.IsTranslated)).Concat(any.Instructions.Where(any.IsTranslated).Except(translated)))}");
         // The AVX spelling of the others is one sentence above the table, and nothing in it.
         string[] known = [.. translated.Where(n => n[0] != 'v' || !translated.Contains(n[1..])).Order(StringComparer.Ordinal)];
         Assert.True(known.SequenceEqual(said), $"missing in the page: {string.Join(' ', known.Except(said))}\nnot translated: {string.Join(' ', said.Except(known))}");
         // "about 360", see the guide.
         Assert.InRange(known.Count(n => !n.StartsWith("cmov", StringComparison.Ordinal) && !n.StartsWith("set", StringComparison.Ordinal) && !Regex.IsMatch(n, "^(v?cmpn?(eq|lt|le|ord|unord)..|j[a-z]{1,3})$")), 355, 365);
     }
+
+    /// <summary>The place of this file.</summary><param name="here">The compiler fills it in.</param><returns>The full path.</returns>
+    private static string Here([CallerFilePath] string here = "") => here;
 
     /// <summary>Tries every instruction of x64 with all forms of operands, and with some that make no sense: the translators have to answer, whatever is written.</summary>
     /// <returns>Those that the translator for ARM64 takes with at least one real form.</returns>

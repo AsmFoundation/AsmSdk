@@ -71,8 +71,10 @@ public sealed class AsmText
     private static readonly Regex s_part = new(Hole + @"|'[^']*'|""[^""]*""|`(?:\\.|[^`\\])*`|" + Pieced + @"|\d[\w.]*|[A-Za-z_.$][\w.$]*(/[mzMZ])?|\S");
     /// <summary>A backslash in "..." or $"..." with everything that belongs to it.</summary>
     private static readonly Regex s_escape = new(@"\G\\(?:u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|x[0-9A-Fa-f]{1,4}|.)", RegexOptions.Singleline);
-    /// <summary>The instructions of both CPUs, as the bundled assemblers list them.</summary>
+    /// <summary>The instructions of both CPUs, as the bundled assemblers list them, without those that only 32-bit code can have.</summary>
     private static readonly HashSet<string> s_x64 = Names("x64"), s_arm64 = Names("arm64");
+    /// <summary>The instructions of x64 that have a translation for ARM64, all of them or with some operands: a plus in x64.txt, which a test compares with the translator.</summary>
+    private static readonly HashSet<string> s_translated = Names("x64", "+");
     /// <summary>The mask of a hole, see <see cref="AsmLine.Hole"/>.</summary>
     private const string Hole = "\u0001";
 
@@ -257,6 +259,11 @@ public sealed class AsmText
     /// <summary>Every instruction of the text's CPU, in lower case.</summary>
     public IReadOnlyCollection<string> Instructions => X64 ? s_x64 : s_arm64;
 
+    /// <summary>Whether an instruction of x64 has a translation for ARM64, at least with some operands. These are the common ones: the others are for the kernel, for large vectors and for the past.</summary>
+    /// <param name="instruction">Its name in lower case.</param>
+    /// <returns>False for every instruction of ARM64 itself.</returns>
+    public bool IsTranslated(string instruction) => X64 && s_translated.Contains(instruction);
+
     /// <summary>Whether a word means something to ARM64's assembler, so that no label can have it as its name.</summary>
     /// <param name="word">The word.</param><returns>True for registers, instructions, conditions and shifts.</returns>
     internal static bool Means(string word) => s_arm64Register.IsMatch(word) || s_arm64Condition.IsMatch(word) || s_arm64Word.IsMatch(word) || s_arm64.Contains(word.ToLowerInvariant());
@@ -354,14 +361,35 @@ public sealed class AsmText
     /// <summary>Whether a place in the file is where an instruction would begin.</summary>
     /// <param name="position">A place inside the text.</param>
     /// <returns>True in front of the first word of a line's instruction and inside it, null for a place outside the lines or in a comment.</returns>
-    public bool? IsInstruction(int position)
+    public bool? IsInstruction(int position) => Before(position) is { } before ? s_first.IsMatch(before) : null;
+
+    /// <summary>Whether a word has to come at a place: an instruction, or an operand that the line has not got yet.</summary>
+    /// <remarks>An editor asks this before it opens its list by itself behind a blank. Behind <c>add a, b</c> nothing has to come, and a list would be in the way.</remarks>
+    /// <param name="position">A place inside the text.</param>
+    /// <returns>False behind a finished operand, in a comment and outside of the lines.</returns>
+    public bool WantsWord(int position)
     {
+        if (Before(position)?.TrimEnd() is not { } before) return false;
+        if (before.Length == 0 || before[before.Length - 1] is ',' or ':' or '[' or '(' or '{' or '+' or '-' or '*' or '/') return true;
+        // Behind the instruction alone come its operands, and behind a size that what has it.
+        return s_first.IsMatch(before) || X64 && s_x64Word.IsMatch(Regex.Match(before, @"\w+$").Value);
+    }
+
+    /// <summary>What stands in front of a place in its line.</summary>
+    /// <param name="position">A place inside the text.</param>
+    /// <returns>Null for a place outside the lines or in a comment.</returns>
+    private string? Before(int position)
+    {
+        // An empty text has no line yet. Between its quotes the first one begins.
+        if (_lines.Count == 0) return Characters(Value, []).Places is { Length: 1 } places && places[0] == position ? "" : null;
         (int line, int? at) = Enumerable.Range(0, _lines.Count).Select(i => (i, _lines[i].At(position))).FirstOrDefault(l => l.Item2 is not null);
         if (at is null) return null;
         string before = _lines[line].Text.Substring(0, at.Value);
-        if (Comment(before) >= 0) return null;
-        return Regex.IsMatch(before, @"^\s*([.\w$]+\s*:)?\s*((rep|repe|repz|repne|repnz|lock)\s+)?[\w.]*$", RegexOptions.IgnoreCase);
+        return Comment(before) >= 0 ? null : before;
     }
+
+    /// <summary>The beginning of a line up to the end of its instruction, or to any place in front of that: a label, a prefix, the instruction.</summary>
+    private static readonly Regex s_first = new(@"^\s*([.\w$]+\s*:)?\s*((rep|repe|repz|repne|repnz|lock)\s+)?[\w.]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>The registers that the text uses in any way: names in it, those that instructions use silently, and what called functions may change.</summary>
     /// <param name="system">Decides what a called function may change.</param>
@@ -900,8 +928,8 @@ public sealed class AsmText
             start = whole.IndexOf('\n', start) + 1;
             end = end <= start ? start : Math.Max(start, whole.LastIndexOf('\n', end - 1) + 1);
         }
-        // An empty string, or one whose end is not typed yet.
-        if (end <= start) return ("", []);
+        // An empty string, or one whose end is not typed yet. Its first character would stand here.
+        if (end <= start) return ("", [value.SpanStart + start]);
 
         var result = new StringBuilder(end - start);
         var places = new List<int>(end - start + 1);
@@ -933,11 +961,11 @@ public sealed class AsmText
     }
 
     /// <summary>Reads a list of instruction names from this assembly.</summary>
-    /// <param name="cpu">x64 or arm64.</param>
-    /// <returns>The names.</returns>
-    private static HashSet<string> Names(string cpu)
+    /// <param name="cpu">x64 or arm64.</param><param name="mark">The sign in front of the wanted names; all of them when it is empty.</param>
+    /// <returns>The names, without a sign.</returns>
+    private static HashSet<string> Names(string cpu, string mark = "")
     {
         using var reader = new StreamReader(typeof(AsmText).Assembly.GetManifestResourceStream(cpu)!);
-        return [.. reader.ReadToEnd().Split('\n').Select(name => name.Trim()).Where(name => name.Length > 0)];
+        return [.. reader.ReadToEnd().Split('\n').Select(name => name.Trim()).Where(name => name.Length > 0 && name.StartsWith(mark, StringComparison.Ordinal)).Select(name => name.TrimStart('+'))];
     }
 }
