@@ -113,7 +113,8 @@ class Bits
 }
 ```
 
-A variable or a field in a hole can be changed. Any other expression is a value that the text can only read.
+In such a text the variables stand in braces, too: a name without them is marked (`ASM0202`). A variable or a field in
+braces can be changed. Any other expression is a value that the text can only read.
 
 **The text may use other registers for itself:** `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8` to `r11`, and all of `xmm0` to
 `xmm15`. .NET keeps C#'s values out of them. On Windows a function has fewer, so `rsi`, `rdi` and `xmm6` to `xmm15`

@@ -8,8 +8,9 @@ cannot be done, and every code that the build can answer with.
 
 ## Values
 
-A text gets local variables and parameters by name, and anything else in the holes of a text with `$`. Each value has a
-register of its own, whose name depends on the value's size:
+A text gets local variables and parameters by name. In a text with `$` in front every value stands in braces, the
+variables too, and there it may be any expression: `$"add {sum}, {words[i]}"`. Each value has a register of its own,
+whose name depends on the value's size:
 
 | C# | x64 | ARM64 (`asm.arm64`) |
 |---|---|---|

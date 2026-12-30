@@ -8,8 +8,8 @@ namespace AsmSdk.Tests;
 
 /// <summary>
 /// AsmFoundation.Sdk.InlineAssembly, assembly inside C#, end to end: the package is packed from this checkout, projects are built with it, and
-/// their programs run on this machine. Two of them do most of the work: tests/projects/InlineTour puts a text into every place that C# has, and
-/// tests/projects/InlineCorpus runs 650 texts whose results have to be the same on every machine.
+/// their programs run on this machine. Three do most of the work: tests/projects/InlineTour puts a text into every place that C# has,
+/// tests/projects/InlineCorpus runs 650 texts whose results have to be the same on every machine, and <see cref="RandomPrograms"/> writes C# around texts.
 /// </summary>
 /// <remarks>
 /// What the reader, the checks and the translators do with a single text is the matter of tests/AsmSdk.InlineAssembly.Tests, which needs seconds. Here is what only
@@ -242,6 +242,29 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
     {
         Make("build", Project("InlineCorpus"), "-c", "Release");
         AssertCorpus(Run(Built("InlineCorpus"), settings.Split(' ', StringSplitOptions.RemoveEmptyEntries)), running);
+    }
+
+    /// <summary>
+    /// 150 random programs, each written once with texts and once with the same thing in C#, compute the same (<see cref="RandomPrograms"/>). Their texts are simple. What is tried is the C# around them:
+    /// functions in functions, closures, loops, try, iterators, async methods, and variables without a value. With the package before 75a72b7 every tenth of them was wrong.
+    /// </summary>
+    /// <param name="configuration">Release or Debug.</param>
+    /// <param name="seed">Which programs. To look for more, set the environment variable ASM_RANDOM_SEED to another number: it is added.</param>
+    [Theory]
+    [InlineData("Release", 1)]
+    [InlineData("Debug", 2)]
+    public void Random_programs_compute_the_same_with_texts_and_in_csharp(string configuration, int seed)
+    {
+        Pack();
+        seed += int.TryParse(Environment.GetEnvironmentVariable("ASM_RANDOM_SEED"), out int more) ? more : 0;
+        string folder = Own("random-" + configuration, [("App.csproj", OwnProject.Replace("<Nullable>", "<AllowUnsafeBlocks>true</AllowUnsafeBlocks><Nullable>", StringComparison.Ordinal)), .. RandomPrograms.Write(seed, 150)]);
+        CommandResult build = sdk.DotnetIn(folder, ["build", "-c", configuration]);
+        Assert.True(build.ExitCode == 0, $"seed {seed}: {build.Tail()}");
+        foreach ((string setting, string running) in new[] { ("DOTNET_TieredPGO=1", Inside), ("DOTNET_TieredCompilation=0", Inside), ("ASM_INSIDE=0", Called) })
+        {
+            CommandResult run = Run(Path.Combine(folder, "bin", configuration, "net10.0", "App.dll"), [setting]);
+            Assert.True(run.ExitCode == 0 && run.StdOut.Contains($"900 runs, 0 wrong; {running}", StringComparison.Ordinal), $"seed {seed}, {setting}: {run.Output}");
+        }
     }
 
     /// <summary>
