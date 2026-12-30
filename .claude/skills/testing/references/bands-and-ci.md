@@ -92,9 +92,9 @@ From `.github/workflows/ci.yml`; its header comment says why each machine runs w
   `release.yml` (a release is tested exactly like a push). A push to `main` therefore spends CI
   time by itself.
 - **Each job:** stage the toolchain (cached by the hash of `toolchain/versions.json` and
-  `toolchain/fetch.cs`), then the two in-process projects (`tests/AsmSdk.Tasks.Tests`,
-  `tests/AsmSdk.Bindings.Tests`: seconds, so a broken task or generator fails the job before the
-  long run starts), then `dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj -c Release`
+  `toolchain/fetch.cs`), then the three in-process projects (`tests/AsmSdk.Tasks.Tests`,
+  `tests/AsmSdk.Bindings.Tests`, `tests/AsmSdk.InlineAssembly.Tests`: one to three minutes, so a broken task,
+  generator or translator fails the job before the long run starts), then `dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj -c Release`
   at normal verbosity, then keep the staged toolchain as an artifact for `release.yml`. The
   unit-test step came with the mirrored tests (branch `tests/mirror`, 2026-11-26) and has not run
   on CI yet: the first push after the hold proves it on all five machines.

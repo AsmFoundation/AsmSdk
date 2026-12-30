@@ -38,6 +38,8 @@
     href: fibers.md
   - name: "Silk: give a C# script an engine"
     href: silk.md
+  - name: "Carry: assembly between lines of C#"
+    href: carry.md
 - name: In depth
   items:
   - name: "Crc32C: an assembly library for .NET"

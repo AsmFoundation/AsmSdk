@@ -182,6 +182,14 @@ public sealed partial class ExampleGalleryTests
             const numbers = figure.querySelector(".ex-numbers"), find = (what) => figure.querySelector(what);
             const all = (what) => [...figure.querySelectorAll(what)];
             told[name] = await {
+              carry: () => ["x64", "arm64"].map((cpu) => {
+                find(`button[data-cpu="${cpu}"]`).click();          // begins again, with two new numbers
+                const number = (row) => BigInt("0x" + [...find("table").rows[row].cells].slice(1).map((cell) => cell.textContent).join(""));
+                const sum = (number(1) + number(2)).toString(16).padStart(24, "0"), step = find('button[data-do="step"]');
+                let steps = 0;
+                while (numbers.textContent.startsWith("part") && steps < 100) { step.click(); steps++; }
+                return `${steps} steps, ${numbers.textContent.replaceAll(" ", "") === sum ? "right" : `${numbers.textContent} and not ${sum}`}`;
+              }),
               clear: async () => {
                 await until(name, () => numbers.textContent.includes("ms a picture"));
                 const chosen = new DataTransfer(), input = find('input[type="file"]');
@@ -294,7 +302,7 @@ public sealed partial class ExampleGalleryTests
             }
         }
 
-        Assert.Equal(["clear", "colors", "cycles", "rain", "guard", "scene", "postcard", "silk", "sprint"], names);
+        Assert.Equal(["carry", "clear", "colors", "cycles", "rain", "guard", "scene", "postcard", "silk", "sprint"], names);
         // Gears' figure is made by its script, from the picture in the README that the page includes.
         page.AppendLine("<p><img src=\"/examples/media/gears.jpg\"></p>").AppendLine(Regex.Match(File.ReadAllText(Page("gears.md")), "<script.*</script>").Value);
 
@@ -306,6 +314,8 @@ public sealed partial class ExampleGalleryTests
         using var browser = new Browser(program, new Uri(server.Address, "examples/all.html"), "pages");
         JsonElement told = await browser.Evaluate(EveryFigure, TestContext.Current.CancellationToken);
 
+        // Five parts, and what stands in front of the loop and behind it. ARM64 needs two instructions more to add to memory.
+        Assert.Equal([$"{1 + 5 * 6 + 1} steps, right", $"{1 + 5 * 8 + 1} steps, right"], Texts(told.GetProperty("carry")));
         if (told.TryGetProperty("clear", out JsonElement clear)) Assert.Equal("The browser cannot play this film.", clear.GetString());
         Assert.Equal("false, true, true, 1", told.GetProperty("recording").GetString());
 

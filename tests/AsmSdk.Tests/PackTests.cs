@@ -53,6 +53,21 @@ public sealed class PackTests(SdkUnderTest sdk)
         Assert.All(pinned, entry => Assert.EndsWith($": {sdk.Version}", entry));
     }
 
+    /// <summary>
+    /// The samples that are one C# file name the package for assembly inside C# with its version, which is
+    /// the SDK's: after a version bump, an old one would be the published package and not the one under test.
+    /// </summary>
+    [Fact]
+    public void File_based_samples_pin_the_version_under_test()
+    {
+        var inline = new System.Text.RegularExpressions.Regex(@"^#:package AsmFoundation\.Sdk\.InlineAssembly@(\S+)", System.Text.RegularExpressions.RegexOptions.Multiline);
+        string[] pinned = Directory.EnumerateFiles(Repo.Samples, "*.cs", SearchOption.AllDirectories)
+            .SelectMany(path => inline.Matches(File.ReadAllText(path)).Select(match => $"{Repo.Relative(path)}: {match.Groups[1].Value}"))
+            .ToArray();
+        Assert.NotEmpty(pinned);
+        Assert.All(pinned, entry => Assert.EndsWith($": {sdk.Version}", entry));
+    }
+
     /// <summary>AsmFoundation.Sdk packs.</summary>
     [Fact]
     public void The_sdk_packs() =>

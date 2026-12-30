@@ -55,16 +55,13 @@ public sealed partial class GivenATranslationToWriteDown
         Assert.Equal(versions.Count, after.Count);
         foreach ((AsmVersion version, AsmText text) in versions.Zip(after))
         {
-            Assert.Equal(Normal(Harness.Lines(version.Text!)), Normal(Harness.Lines(text)));
+            Assert.Equal(Harness.Normal(Harness.Lines(version.Text!)), Harness.Normal(Harness.Lines(text)));
             // The registers that C#'s values get follow their order in the text or in the file, so only names keep them.
-            if (text.Plain) Assert.Equal(Normal(Rendered(version.Text!, version.Plan)), Normal(Rendered(text, AsmVersion.For(text, system).Plan)));
+            if (text.Plain) Assert.Equal(Harness.Normal(Rendered(version.Text!, version.Plan)), Harness.Normal(Rendered(text, AsmVersion.For(text, system).Plan)));
         }
         return versions.Count;
 
         static IEnumerable<string> Rendered(AsmText text, AsmPlan plan) => text.Render(plan, "", "end", why => [$"stop {why}"]).Select(l => l.Line);
-
-        // Spaces, remarks and lines without anything mean nothing, and a label may stand in front of its instruction or above it.
-        static string Normal(IEnumerable<string> lines) => string.Join('\n', lines.Select(l => Regex.Replace(l, "(;|//).*$", "")).SelectMany(l => Regex.Split(l, @"(?<=^\s*[\w.$]+:)")).Select(l => Regex.Replace(l.Trim(), @"\s+", " ")).Where(l => l.Length > 0));
     }
 
     /// <summary>One case of WrittenDown.md: its name, the offer, the version of C#, and the file before and after it.</summary>

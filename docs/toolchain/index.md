@@ -18,6 +18,9 @@ Every package builds the same outputs, for all ten runtime identifiers: Windows,
 (glibc and musl) and macOS, on x64 and ARM64, and WebAssembly (`browser-wasm`, `wasi-wasm`).
 A team can mix Windows, Linux and macOS machines.
 
+The package for [assembly inside C#](../guide/inline-assembly.md) (not released yet) uses none of these. It
+brings the same `nasm` and `llvm-mc` itself, for all five build machines.
+
 ## How a build gets it
 
 - **You never reference the package yourself.** Restore adds this to every `.asmproj`:

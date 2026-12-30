@@ -100,4 +100,10 @@ internal static class Harness
             yield return shown;
         }
     }
+
+    /// <summary>What two texts have in common that differ in their comments and blanks only, or in whether a label has a line of its own.</summary>
+    /// <param name="lines">The lines of a text.</param>
+    /// <returns>One line for each label and each instruction.</returns>
+    public static string Normal(IEnumerable<string> lines) =>
+        string.Join('\n', lines.Select(l => Regex.Replace(l, "(;|//).*$", "")).SelectMany(l => Regex.Split(l, @"(?<=^\s*[\w.$]+:)")).Select(l => Regex.Replace(l.Trim(), @"\s+", " ")).Where(l => l.Length > 0));
 }

@@ -73,6 +73,8 @@ AsmSdk rides on `Microsoft.NET.Sdk`, the way Microsoft's NoTargets SDK does:
   and a C# caller for eight platforms in a few minutes, or takes them from a template.
 - **Calling it:** [Calling assembly from .NET](interop.md) covers the generated C# bindings,
   the C header, and where the libraries go.
+- **A few instructions in the middle of C#:** [Assembly inside C#](inline-assembly.md) needs a
+  package and no project of its own. Not released yet.
 - **Several platforms:** [Platforms and runtime identifiers](platforms.md) says which file
   builds which platform, and how one source serves Windows, Linux and macOS.
 - **Writing the code:** [Writing NASM for AsmSdk](writing-nasm.md) lists the rules that

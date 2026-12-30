@@ -2,17 +2,27 @@
   <!-- The SDK package, the templates package and the toolchain package projects, and the test
        projects: the end-to-end suite (AsmSdk.Tests, which packs the SDK and builds real projects)
        and the in-process ones (AsmSdk.Tasks.Tests for the MSBuild tasks, AsmSdk.Bindings.Tests
-       for the bindings generator), mirroring dotnet/sdk's split between its build tests and its
-       task tests. The samples have their own solution (samples/Samples.slnx): they consume the
+       for the bindings generator, AsmSdk.InlineAssembly.Tests for assembly inside C#), mirroring
+       dotnet/sdk's split between its build tests and its task tests. The package for assembly inside
+       C# is seven projects: the first one packs what the others build. The samples have their own solution (samples/Samples.slnx): they consume the
        packed SDK like a user would, and the end-to-end suite builds them that way. -->
   <Project Path="src/AsmFoundation.Sdk/AsmFoundation.Sdk.csproj" />
   <Project Path="src/AsmFoundation.Sdk.Tasks/AsmFoundation.Sdk.Tasks.csproj" />
   <Project Path="src/AsmFoundation.Sdk.Bindings/AsmFoundation.Sdk.Bindings.csproj" />
   <Project Path="src/AsmFoundation.Templates/AsmFoundation.Templates.csproj" />
+  <Folder Name="/inline assembly/">
+    <Project Path="src/AsmFoundation.Sdk.InlineAssembly/AsmFoundation.Sdk.InlineAssembly.csproj" />
+    <Project Path="src/AsmFoundation.Sdk.InlineAssembly.Analyzer/AsmFoundation.Sdk.InlineAssembly.Analyzer.csproj" />
+    <Project Path="src/AsmFoundation.Sdk.InlineAssembly.Build/AsmFoundation.Sdk.InlineAssembly.Build.csproj" />
+    <Project Path="src/AsmFoundation.Sdk.InlineAssembly.Colors/AsmFoundation.Sdk.InlineAssembly.Colors.csproj" />
+    <Project Path="src/AsmFoundation.Sdk.InlineAssembly.Editing/AsmFoundation.Sdk.InlineAssembly.Editing.csproj" />
+    <Project Path="src/AsmFoundation.Sdk.InlineAssembly.Tasks/AsmFoundation.Sdk.InlineAssembly.Tasks.csproj" />
+  </Folder>
   <Project Path="toolchain/AsmFoundation.Toolchain.csproj" />
   <Folder Name="/tests/">
     <Project Path="tests/AsmSdk.Tests/AsmSdk.Tests.csproj" />
     <Project Path="tests/AsmSdk.Tasks.Tests/AsmSdk.Tasks.Tests.csproj" />
     <Project Path="tests/AsmSdk.Bindings.Tests/AsmSdk.Bindings.Tests.csproj" />
+    <Project Path="tests/AsmSdk.InlineAssembly.Tests/AsmSdk.InlineAssembly.Tests.csproj" />
   </Folder>
 </Solution>

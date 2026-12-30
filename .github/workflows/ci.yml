@@ -10,9 +10,10 @@
 #      nasm.exe, which it runs under emulation. The staged folder is cached by the hash of the
 #      pins and the program, so the 0.7-2 GB LLVM archives are only downloaded when a pin
 #      changes.
-#   2. tests/AsmSdk.Tasks.Tests and tests/AsmSdk.Bindings.Tests run in-process (the tasks with a
-#      mock build engine, the ASM code registry, the bindings generator in Roslyn's driver), in
-#      seconds. Then tests/AsmSdk.Tests (xunit v3, dotnet test) packs the SDK, the templates and that
+#   2. tests/AsmSdk.Tasks.Tests, tests/AsmSdk.Bindings.Tests and tests/AsmSdk.InlineAssembly.Tests
+#      run in-process (the tasks with a mock build engine, the ASM code registry, the bindings
+#      generator in Roslyn's driver, the reader, the checks and the translators of assembly inside
+#      C#), in one to three minutes. Then tests/AsmSdk.Tests (xunit v3, dotnet test) packs the SDK, the templates and that
 #      toolchain, builds the samples and the test projects with them for every RID, and checks
 #      the outputs with the bundled llvm-readobj, the package layouts, incremental builds and
 #      IDE integration.
@@ -36,6 +37,9 @@
 #      with asm libraries, unit tests of asm code, NumSharp, OptunaSharp and KvAsm.Client
 #      (from nuget.org, pinned) beside asm, programs, tools. KvAsmClient starts the KvAsm image,
 #      so it needs linux/amd64 containers: the Linux x64 runner runs it, the others skip it.
+#      InlineAssemblyTests packs AsmFoundation.Sdk.InlineAssembly (assembly inside C#) and runs
+#      its programs in every way that .NET can: on the ARM64 machines nearly all of their
+#      assembly is a translation, and its 650 results have to be those of x64.
 #      PlugAndPlay and PlugAndPlayVSTest install the dotnet new templates the suite packs
 #      (AsmFoundation.Templates) into a CLI home of their own and take what they create through
 #      build, run, test (Microsoft.Testing.Platform and VSTest), sln add, publish and pack.
@@ -242,19 +246,21 @@ jobs:
 
       # The in-process tests: the MSBuild tasks with a mock build engine and the ASM code registry
       # (tests/AsmSdk.Tasks.Tests), the bindings generator in Roslyn's driver against approved
-      # sources (tests/AsmSdk.Bindings.Tests). Seconds, and no toolchain needed, so a regression
-      # in a task shows before the end-to-end suite starts. bash, not the Windows runners' pwsh:
+      # sources (tests/AsmSdk.Bindings.Tests), assembly inside C# without a build
+      # (tests/AsmSdk.InlineAssembly.Tests). A few minutes at most, and no toolchain needed, so a
+      # regression in a task shows before the end-to-end suite starts. bash, not the Windows runners' pwsh:
       # pwsh goes on after a native command fails, so a failing first project would be masked by
       # a passing second one; bash -e stops at the first.
       # Every test step leaves out the OpenBugs category (tests/Shared/OpenBugsAttribute.cs):
       # known-failing reproductions of bugs found and not fixed yet. They assert the right
       # behavior, so they fail until the fix, and a known bug must not fail the build while
       # coverage grows. A local run without the filter includes them.
-      - name: Unit tests (tasks, bindings generator)
+      - name: Unit tests (tasks, bindings generator, inline assembly)
         shell: bash
         run: |
           dotnet test --project tests/AsmSdk.Tasks.Tests/AsmSdk.Tasks.Tests.csproj -c Release --filter-not-trait "Category=OpenBugs"
           dotnet test --project tests/AsmSdk.Bindings.Tests/AsmSdk.Bindings.Tests.csproj -c Release --filter-not-trait "Category=OpenBugs"
+          dotnet test --project tests/AsmSdk.InlineAssembly.Tests/AsmSdk.InlineAssembly.Tests.csproj -c Release --filter-not-trait "Category=OpenBugs"
 
       # global.json selects Microsoft.Testing.Platform, which `dotnet test --project` needs.
       # ASMSDK_TEST_WASM_APPS (matrix.wasm-apps): "required" on Linux x64 and Windows x64, which

@@ -10,6 +10,9 @@ and llvm-mc. The rows of what 0.4.0 added (WebAssembly, programs, the bindings, 
 to `ASM0058`, `ASM0094`, the loader's message when no build fits, solution platforms) from
 0.5.0.
 
+Assembly in the middle of C# has codes of its own, `ASM0201` to `ASM0299`: they are in the
+[inline assembly reference](inline-assembly-reference.md#codes).
+
 **First, get the real message.** A failed assembler run is reported as **ASM0007**, naming the
 source, right after the assembler's own errors. Those are MSBuild errors at their file and line,
 which every verbosity shows: NASM's `a.asm(5): error : instruction expected, found 'movx eax'`,

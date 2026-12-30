@@ -841,6 +841,31 @@ html.wasm-demo-full-open { overflow: hidden; }
 .ex-says { margin: 0; padding-top: 0.6rem; border-top: 1px solid #17302d; font: 600 0.9rem/1.45 "Archivo", system-ui, sans-serif; color: #7fa39c; min-height: 3.6em; }
 .ex-says.ex-broken { color: #ffb454; }
 @media (max-width: 640px) { .ex-suspects { grid-template-columns: 1fr; } .ex-suspects ul { border-right: 0; border-bottom: 1px solid #17302d; } }
+/* Two numbers and the loop that adds them (media/carry/carry.js): on the left the text, on the right what it works on. */
+.ex-adder { display: grid; grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); border: 1px solid var(--asm-paper-line); border-radius: 4px 4px 0 0; background: var(--asm-night-deep); color: var(--asm-mist); }
+.ex-adder .ex-listing { max-height: none; margin: 0; padding: 0.9rem 0; border-right: 1px solid #17302d; line-height: 1.75; }
+.ex-adder .ex-listing span { padding: 0 1.1rem; }
+.ex-adder .ex-now { background: #12312e; box-shadow: inset 3px 0 0 #3eea8c; }
+.ex-parts { display: flex; flex-direction: column; min-width: 0; min-height: 19.5rem; padding: 0.9rem 1.1rem; }
+.ex-parts table { width: auto; margin: 0 0 0.9rem -0.25rem; /* the space between its cells also stands in front of the first */ border-collapse: separate; border-spacing: 0.25rem 0.2rem; font: 500 min(0.95rem, 3.2vw)/1.5 var(--bs-font-monospace); }
+.ex-parts :is(th, td) { padding: 0.1rem 0.45rem; border: 0; border-radius: 4px; background: none; color: inherit; font-weight: 500; text-align: center; }
+.ex-parts th { padding-left: 0; text-align: left; color: #7fa39c; }
+.ex-parts td { min-width: 3.4rem; height: 1.75rem; }
+.ex-parts td.ex-here { background: #12312e; }
+.ex-parts td.ex-summed { color: #3eea8c; }
+.ex-parts td.ex-one { background: #ffb454; color: #04211f; font-weight: 700; }
+.ex-parts dl { display: flex; flex-wrap: wrap; gap: 0.25rem 1.4rem; margin: 0 0 0.9rem; font: 500 0.86rem/1.6 var(--bs-font-monospace); }
+.ex-parts dl div { display: flex; gap: 0.3rem; }
+.ex-parts dt { font-weight: 500; color: #7fa39c; }
+.ex-parts dd { min-width: 1.6em; margin: 0; padding: 0 0.35rem; border-radius: 4px; text-align: center; }
+.ex-parts dd.ex-one { background: #ffb454; color: #04211f; font-weight: 700; }
+.ex-parts .ex-says { margin-top: auto; color: var(--asm-mist); }
+@media (max-width: 720px) {
+  .ex-adder { grid-template-columns: 1fr; }
+  .ex-adder .ex-listing { border-right: 0; border-bottom: 1px solid #17302d; }
+  .ex-parts td { min-width: 0; }
+  .ex-parts :is(th, td) { padding: 0.1rem 0.25rem; }
+}
 .ex-start { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 0.8rem 1.6rem; border: 0; border-radius: 6px; box-shadow: 0 4px 24px rgb(0 0 0 / 0.5); font: 700 1.15rem "Archivo", system-ui, sans-serif; color: #04211f; background: #3eea8c; cursor: pointer; }
 .ex-start:hover { background: #6ff2ab; }
 .ex-start:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }

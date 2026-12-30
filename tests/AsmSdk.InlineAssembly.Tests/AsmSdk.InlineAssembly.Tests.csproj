@@ -48,6 +48,11 @@
     <EmbeddedResource Include="../projects/InlineCorpus/Texts.cs" LogicalName="Texts.cs" />
     <!-- The pages whose examples and tables GivenTheDocumentation compares with the package. -->
     <EmbeddedResource Include="../../docs/guide/inline-assembly.md;../../docs/guide/inline-assembly-reference.md;../../docs/examples/carry.md;../../src/AsmFoundation.Sdk.InlineAssembly/README.md" LogicalName="docs/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../samples/Carry/carry.cs;../../docs/examples/media/carry/carry.js" LogicalName="docs/%(Filename)%(Extension)" />
+    <!-- The package's names, the files that define them, and the list that was reviewed (GivenAPublicSurface). -->
+    <EmbeddedResource Include="../../src/AsmFoundation.Sdk.InlineAssembly/build/*.props;../../src/AsmFoundation.Sdk.InlineAssembly/build/*.targets" LogicalName="build/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/AsmFoundation.Sdk.InlineAssembly.Build/*.cs;../../src/AsmFoundation.Sdk.InlineAssembly.Tasks/*.cs" LogicalName="code/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Surface.Shipped.txt" LogicalName="Surface.Shipped.txt" />
   </ItemGroup>
 
   <ItemGroup>

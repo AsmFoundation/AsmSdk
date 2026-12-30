@@ -23,6 +23,10 @@ Every source archive is pinned by SHA-256 in
 [toolchain/versions.json](toolchain/versions.json), and the build verifies it
 before use.
 
+The `AsmFoundation.Sdk.InlineAssembly` package redistributes two tools, the same files: `nasm` and
+`llvm-mc`, a part of LLVM. They are in `tools/<rid>/` for each of the five build machines, with the two
+license texts beside them.
+
 Programs built with AsmFoundation.Sdk contain none of these tools. A program
 built for `TargetFramework=libc` links glibc **dynamically** at run time: it ships
 no glibc code.

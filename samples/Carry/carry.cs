@@ -1,7 +1,7 @@
 #:package AsmFoundation.Sdk.InlineAssembly@0.5.0
 #:property Optimize=true
 
-// carry.cs - adds numbers of a hundred thousand digits, with six instructions between two lines of C#.
+// carry.cs - adds numbers of a hundred thousand digits, with a loop of six instructions between two lines of C#.
 //
 //   dotnet run carry.cs                 the 500,000th Fibonacci number, made in four ways
 //   dotnet run carry.cs -- 1000000      another one
@@ -33,12 +33,13 @@ if (results.Any(result => result.Number != results[0].Number))
 }
 
 string digits = results[0].Number.ToString();
-Console.WriteLine($"Fibonacci number {which:N0} has {digits.Length:N0} digits: {(digits.Length > 40 ? $"{digits[..16]} ... {digits[^16..]}" : digits)}\n");
+Console.WriteLine($"Fibonacci number {which:N0} has {digits.Length:N0} digits:");
+Console.WriteLine($"{(digits.Length > 50 ? $"{digits[..22]} ... {digits[^22..]}" : digits)}\n");
 double slowest = results.Max(result => result.Seconds);
 foreach ((string name, _, double seconds) in results)
 {
     // Green for the assembly and yellow for the others, unless the output goes to a file.
-    string line = $"{name,-12} {seconds,6:0.00} s  ", bar = new('█', Math.Max(1, (int)(seconds / slowest * 40)));
+    string line = $"{name,-12} {seconds,6:0.00} s  ", bar = new('█', Math.Max(1, (int)(seconds / slowest * 30)));
     Console.WriteLine(Console.IsOutputRedirected ? line + bar : name == "assembly" ? $"\e[92m{line}{bar}\e[0m" : $"{line}\e[33m{bar}\e[0m");
 }
 

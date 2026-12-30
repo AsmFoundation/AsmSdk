@@ -3,7 +3,9 @@
 #   2. versions  the tag must equal <Version> in Directory.Build.props
 #   3. nuget     AsmFoundation.Sdk <version>, AsmFoundation.Templates <version> (the dotnet new
 #                templates, released with the SDK of the same version, whose version they
-#                write into new projects) and AsmFoundation.Toolchain.<rid> (win-x64,
+#                write into new projects), AsmFoundation.Sdk.InlineAssembly <version> (assembly
+#                inside C#, with NASM and llvm-mc for all five build machines in it) and
+#                AsmFoundation.Toolchain.<rid> (win-x64,
 #                win-arm64, linux-x64, linux-arm64, osx-arm64) to nuget.org through trusted
 #                publishing (no API key).
 #                Toolchain packages carry their own version (toolchain/versions.json): pushing
@@ -95,6 +97,8 @@ jobs:
           for d in artifacts/staged/toolchain-*; do mv "$d" "artifacts/toolchain/${d##*/toolchain-}"; done
           dotnet pack src/AsmFoundation.Sdk/AsmFoundation.Sdk.csproj -c Release -nologo
           dotnet pack src/AsmFoundation.Templates/AsmFoundation.Templates.csproj -c Release -nologo
+          # AsmAllMachines: without the assemblers of one machine the package would build nowhere there.
+          dotnet pack src/AsmFoundation.Sdk.InlineAssembly/AsmFoundation.Sdk.InlineAssembly.csproj -c Release -nologo -p:AsmAllMachines=true
           for rid in win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64; do
             dotnet pack toolchain/AsmFoundation.Toolchain.csproj -c Release -nologo -p:ToolchainRid=$rid
           done

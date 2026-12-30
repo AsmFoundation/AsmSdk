@@ -4,7 +4,7 @@ _disableAffix: true
 ---
 # Examples
 
-Three screensavers and thirteen small programs. Each one shows something that assembly can do now. The line
+Three screensavers and fourteen small programs. Each one shows something that assembly can do now. The line
 on top is what you type, and the picture under it is what you get. Open one to try it: the screensavers and
 ten of the programs run right there, in your browser.
 
@@ -32,6 +32,7 @@ ten of the programs run right there, in your browser.
 <a class="ex-card" href="cycles.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Cycles/App</span><span class="ex-pic"><img src="media/cycles.png" alt="" class="ex-top"></span><span class="ex-say"><strong>Let C# write the assembly</strong><span>A line of text per instruction becomes the loops that time it on your processor.</span></span></a>
 <a class="ex-card" href="fibers.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project consumers/Rain</span><span class="ex-pic"><video src="media/rain.mp4" poster="media/rain.jpg" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>Get new words from a package</strong><span>A package adds SPAWN and SLEEP to assembly. A hundred and sixty raindrops use them.</span></span></a>
 <a class="ex-card" href="silk.md"><span class="ex-cmd"><b>&gt;</b> dotnet run silk.cs</span><span class="ex-pic"><img src="media/silk.jpg" alt=""></span><span class="ex-say"><strong>Give a C# script an engine</strong><span>One C# file, one line that names an assembly project, a billion points.</span></span></a>
+<a class="ex-card" href="carry.md"><span class="ex-cmd"><b>&gt;</b> dotnet run carry.cs</span><span class="ex-pic"><img src="media/carry.png" alt="" class="ex-top"></span><span class="ex-say"><strong>Put assembly between lines of C#</strong><span>C# has no word for the carry flag. A loop of six instructions adds numbers of 100,000 digits in less than half the time.</span></span></a>
 </div>
 
 ## Running them
@@ -46,9 +47,10 @@ cd AsmSdk/samples
 ```
 
 The commands on this page and on each example's page start from there. Rain needs its package first
-(`dotnet pack Fibers`). `flame.cs` and `silk.cs` are in the folders `Flame` and `Silk`, Turbo's race
-is in `Turbo`, and [ffmpeg has to be told](clear.md) where its effect is. Colors and Guard have x64 and
-ARM64 sources, and Gears, Turbo and the screensavers are WebAssembly. The other nine are x64 assembly. What runs at the top
+(`dotnet pack Fibers`). `flame.cs`, `silk.cs` and `carry.cs` are in the folders `Flame`, `Silk` and `Carry`,
+Turbo's race is in `Turbo`, and [ffmpeg has to be told](clear.md) where its effect is. Colors and Guard have
+x64 and ARM64 sources, Carry has one text for both, and Gears, Turbo and the screensavers are WebAssembly. The
+other nine are x64 assembly. What runs at the top
 of an example's page is its WebAssembly version, and most samples keep that in a folder called `Page`.
 
 To use one in a repository of your own, copy its folder next to a `global.json` that names the SDK:
@@ -86,7 +88,7 @@ gRPC. That page has the figures for one processor too, and what GrpcAsm does not
 Every example runs in AsmSdk's end-to-end tests on every push. Five machines run them, with Windows,
 Linux and macOS, on x64 and ARM64. Each page says at its end what is checked, and where. The tests are
 [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.cs)
-for the sixteen above,
+for the seventeen above,
 [`ExampleTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleTests.cs)
 for Crc32C, WordCount and HexDump, and
 [`CallerTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/CallerTests.cs)

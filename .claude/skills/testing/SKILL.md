@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Run, read, extend and measure AsmSdk's test suite, and take a change through the .NET SDK bands and CI. Three xunit v3 projects on Microsoft.Testing.Platform mirror the .NET SDK's test kinds. tests/AsmSdk.Tests is end to end (in-place classes, the Build/Clean/Rebuild/Evaluation/Publish/Pack kinds run in parallel, OpenBugs for known bugs); tests/AsmSdk.Tasks.Tests and tests/AsmSdk.Bindings.Tests run in-process. The skill covers filters for one class, test, theory row or scenario; reading a local or CI log with the bundled summarizer; every ASMSDK_TEST_* switch and skip reason; adding a fact, a tests/scenarios scenario.json, a test project or a sample; running another .NET 10 or 11 band locally; CI on a temporary branch; target, task, diagnostic and C# line coverage. Use it whenever you run, write, fix, debug or review AsmSdk tests or scenarios, chase a failing or skipped test or a red CI run, check how an SDK band behaves, or answer "is this covered?", even when the user only says "run the tests" in the AsmSdk repository.
+description: Run, read, extend and measure AsmSdk's test suite, and take a change through the .NET SDK bands and CI. Four xunit v3 projects on Microsoft.Testing.Platform mirror the .NET SDK's test kinds. tests/AsmSdk.Tests is end to end (in-place classes, the Build/Clean/Rebuild/Evaluation/Publish/Pack kinds run in parallel, OpenBugs for known bugs); tests/AsmSdk.Tasks.Tests, tests/AsmSdk.Bindings.Tests and tests/AsmSdk.InlineAssembly.Tests run in-process. The skill covers filters for one class, test, theory row or scenario; reading a local or CI log with the bundled summarizer; every ASMSDK_TEST_* switch and skip reason; adding a fact, a tests/scenarios scenario.json, a test project or a sample; running another .NET 10 or 11 band locally; CI on a temporary branch; target, task, diagnostic and C# line coverage. Use it whenever you run, write, fix, debug or review AsmSdk tests or scenarios, chase a failing or skipped test or a red CI run, check how an SDK band behaves, or answer "is this covered?", even when the user only says "run the tests" in the AsmSdk repository.
 keywords: asmsdk tests, AsmSdk.Tests, dotnet test, xunit v3, Microsoft.Testing.Platform, scenario.json, tests/scenarios, ASMSDK_TEST_RUN, ci.yml, sdk band, test coverage
 keywords-sparse: run the tests, add a test, why was this skipped, ci is red, run one scenario, test on 10.0.1xx, is this covered, coverage report
 ---
@@ -18,13 +18,14 @@ On 2026-11-26 the suite had 29 classes and 520 cases, 15 of them scenarios. The 
 took about 25 minutes on the owner's Windows PC and 17 to 23 minutes per CI machine.
 
 The same day, the tests began mirroring the .NET SDK's own test kinds (the owner's choice; plan
-in the catalog, `asmsdk/plans/sdk-mirrored-tests.md`). There are now three projects:
+in the catalog, `asmsdk/plans/sdk-mirrored-tests.md`). With assembly inside C# (2026-12-30) there are four projects:
 
 | Project | What it holds | Time |
 |---|---|---|
 | `tests/AsmSdk.Tests` | the end-to-end suite. Today's 29 classes build `tests/projects` in place, one at a time, in the `InPlaceCollection`. The mirrored kinds are folders (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`, `Pack/`, `TestFrameworkTests/`) whose tests each build a copy of their own, in parallel. | about 21-26 min |
 | `tests/AsmSdk.Tasks.Tests` | the 23 MSBuild tasks in-process with a `MockBuildEngine`; the ASM code registry (`GivenThatWeHaveAsmCodes`); the public surface baseline (`GivenThatWeHaveAPublicSurface`, `Surface.Shipped.txt`) | seconds |
 | `tests/AsmSdk.Bindings.Tests` | the bindings generator in Roslyn's `CSharpGeneratorDriver`, with generated C# compared against `Approved/` | seconds |
+| `tests/AsmSdk.InlineAssembly.Tests` | assembly inside C# (`src/AsmFoundation.Sdk.InlineAssembly*`): the reader, the checks, the translators, the build step's parts and the editor's, each asked directly. Its end-to-end half is `InlineAssemblyTests` | 1-2 min |
 
 This skill covers running the suite, reading what it says, adding to it, taking a change
 through the other SDK bands and CI, and measuring coverage. Read the repository's own pages
@@ -72,12 +73,13 @@ This skill's own files, for when the task needs them:
 
 ## 2. Run it
 
-The in-process projects need no fixture and no toolchain, and finish in seconds. They may run
+The in-process projects need no fixture and no toolchain, and finish in seconds, the third one in a minute or two. They may run
 beside an end-to-end run, which no second end-to-end run may (§1):
 
 ```sh
 dotnet test --project tests/AsmSdk.Tasks.Tests/AsmSdk.Tasks.Tests.csproj
 dotnet test --project tests/AsmSdk.Bindings.Tests/AsmSdk.Bindings.Tests.csproj
+dotnet test --project tests/AsmSdk.InlineAssembly.Tests/AsmSdk.InlineAssembly.Tests.csproj
 ```
 
 The end-to-end suite runs from the repository root as
@@ -174,13 +176,14 @@ What the outcomes mean:
 | What you are proving | Where it goes |
 |---|---|
 | a task's logic or error path (a file that cannot be read or written, an odd input) | `tests/AsmSdk.Tasks.Tests`, `GivenAn<Task>`: set the task's parameters and a `MockBuildEngine`, then check `Execute()`, the engine's `Errors`, `Warnings` and `Messages`, and the files written. `TestFolder.Lock(file)` makes a read or write fail on every OS |
+| what a text of assembly inside C# means, a mark on it, or its translation | `tests/AsmSdk.InlineAssembly.Tests`: a case in `AnalyzerCases.cs` (the mark stands in the C#: `[|word|]{ASM0201}`), `TranslationCases.cs` or `ReaderCases.cs`. A new instruction in a translator also gets texts in `tests/projects/InlineCorpus/Texts.cs`; `results.txt` beside it is what the program prints on x64, without the last line |
 | what the bindings generator writes or reports | `tests/AsmSdk.Bindings.Tests`, through `GeneratorHarness.Run` (the app's source, API files, C# version); generated C# goes through `Approval.Verify` |
 | a default of the SDK (a property, an item list) | `tests/AsmSdk.Tests/Evaluation/`, with `GetValuesCommand` (MSBuild's `-getProperty` and `-getItem`): nothing is built |
 | a build, clean, rebuild, publish or pack behaviour | the kind's folder of `tests/AsmSdk.Tests`, named after the dotnet/sdk class it mirrors. The project comes from `sdk.CopyTestAsset("<tests/projects name>")` (copied with every folder it points into) or `sdk.CreateTestProject(new TestAsmProject { ... })`, and runs through `new BuildCommand(sdk, asset).Execute(...).ShouldPass()` and the folder assertions |
 | how .NET projects of any language take asm code through packages and projects (wrappers, levels, publish forms, frameworks) | `tests/AsmSdk.Tests/Integration/`, as a package chain: `sdk.CreateChain(identifier)` adds levels bottom-up (`AddAsm`, `AddLibrary(name, language, [new("Asm", Hop.Package, Shape.Embedded)])`, `AddApp`), `PackRequired()` packs what the package hops need into the chain's own feed and version, then `Build`/`RunBuilt`/`Publish`/`RunPublished`; `BuildOutput` reads where the library went (files, deps.json, compiled types, imported package targets). A theory's rows each pass an identifier, so each is a chain of its own |
 | a user's journey: several `dotnet` commands on a small repository | a scenario: `tests/scenarios/<Name>/` with a `.slnx`, its projects and `scenario.json`, and no C#. The format and its rules are in `docs/ecosystem/scenarios.md` |
 | a project shape the SDK must build, or must refuse with a code | `tests/projects/<Name>/`, used through `CopyTestAsset` in a mirrored class. An older class builds it in place with `sdk.BuildTestProject("<Name>")` |
-| a sample the docs walk through | `samples/` and `Samples.slnx`, and a test of what its page says in `ExampleGalleryTests` (the screensavers and thirteen small programs; a new one gets a file of its own, `ExampleGalleryTests.<Sample>.cs`) or `ExampleTests` |
+| a sample the docs walk through | `samples/` and `Samples.slnx`, and a test of what its page says in `ExampleGalleryTests` (the screensavers and fourteen small programs; a new one gets a file of its own, `ExampleGalleryTests.<Sample>.cs`) or `ExampleTests` |
 
 Reviewed data that a change must update in the same commit:
 

@@ -4,12 +4,12 @@
 > Not released yet: the package comes with the next release.
 
 When two large numbers are added, each part may leave something to carry into the next. A processor has a flag for
-that, and C# has no word for it. So six instructions stand between two lines of C# here, and numbers of a
-hundred thousand digits are added in less than half the time. Follow the carry through the loop:
+that, and C# has no word for it. So a loop of six instructions stands between two lines of C# here, and numbers of a
+hundred thousand digits are added in less than half the time. Follow the carry through it:
 
 <figure class="ex-shot ex-live ex-carry">
 <div class="ex-stage">
-<img src="media/carry.png" width="1200" height="452" alt="A terminal: Fibonacci number 500,000 has 104,494 digits. Assembly 0.55 seconds, C# with UInt128 1.30, C# with ulong 1.93, BigInteger 2.22, each with a bar">
+<img src="media/carry.png" width="1200" height="675" alt="A terminal: Fibonacci number 500,000 has 104,494 digits. Assembly takes 0.52 seconds, C# with UInt128 1.27, C# with ulong 1.87, BigInteger 2.06, each with a bar">
 <div class="ex-adder" hidden>
 <pre class="ex-listing"></pre>
 <div class="ex-parts">
@@ -39,10 +39,10 @@ takes half a million additions, and the program does them in four ways. On an In
 
 | Way | Time |
 |---|---|
-| assembly | 0.55 s |
-| C# with `UInt128`, which has room for the carry | 1.30 s |
-| C# with `ulong`: a sum that is smaller than one of its parts has lost a carry | 1.93 s |
-| `BigInteger` | 2.22 s |
+| assembly | 0.52 s |
+| C# with `UInt128`, which has room for the carry | 1.27 s |
+| C# with `ulong`: a sum that is smaller than one of its parts has lost a carry | 1.87 s |
+| `BigInteger` | 2.06 s |
 
 `dotnet run carry.cs -- 1000000` makes another one. All four ways have to give the same digits, or the program
 says so.

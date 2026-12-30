@@ -12,6 +12,27 @@ Each SDK release names the one it was tested with.
 
 ### Added
 
+- **Assembly inside C#: the package `AsmFoundation.Sdk.InlineAssembly`.** `asm = "add low, n; adc high, 0"`
+  stands between two lines of C# and uses C#'s variables by their names, without a call and without a library:
+  the build makes machine code of the text, and that stands in the middle of the machine code that .NET makes of the
+  C# around it.
+  - **One text for every machine.** It is x64 assembly in NASM's syntax, written as on Linux. On Windows and on ARM64 a
+    translation runs, made by the build, with exactly the same result; where there is none, the build says why.
+    `asm.x64`, `asm.win_x64`, `asm.unix_x64` and `asm.arm64` are texts for one CPU or system, and the closest one wins.
+    `if (asm.skipped)` is C# for the others.
+  - **A text can be a value**, `asm["sqrtsd xmm0, x"] ?? Math.Sqrt(x)`, and can take any C# expression in a hole,
+    `$"add {sum}, {point.X}"`.
+  - **Checked while it is written**: a wrong instruction or name, sizes that do not match, a register that nothing has
+    set, a stack that is not put back (codes `ASM0201` to `ASM0299`), with light bulbs, completion and colors. One of the
+    light bulbs writes the translation for ARM64 down as C#.
+  - **In every way that .NET runs a program**: `dotnet run` with one C# file, Debug, Release, ReadyToRun, trimmed, single
+    file and Native AOT, on .NET 8 to 11. On .NET 8 and 9, and in two kinds of published programs, a text is
+    called instead, with the same result. A null pointer in a text is a `NullReferenceException`, a debugger stops at
+    a text as at any line, and tools for test coverage count it as one.
+  - A program needs nothing where it runs. To build it takes the .NET SDK 10 or later and C# 12.
+  - The [guide](https://asmfoundation.github.io/AsmSdk/guide/inline-assembly.html), the
+    [reference](https://asmfoundation.github.io/AsmSdk/guide/inline-assembly-reference.html), and the example Carry
+    (`samples/Carry`): six instructions add numbers of a hundred thousand digits in less than half the time.
 - **Samples: thirteen small programs, each showing one thing that assembly can do with the SDK.** They
   open the documentation's Examples section, whose page is new: a card per program with the command,
   what it shows and one sentence. All of them build with 0.5.0.

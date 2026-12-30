@@ -292,7 +292,8 @@ A text is checked while you write it, in Visual Studio, VS Code and Rider:
 - **A light bulb corrects** a mistyped word, and writes the question for the other CPUs behind a text for one.
 - **It also writes a translation down**: "Write the ARM64 translation down as asm.arm64" puts the text for ARM64 above
   the other one, to read it or to make it better by hand.
-- **Names and instructions are completed** as you type, and the parts of a text have colors.
+- **Names and instructions are completed** as you type. Rider takes that from packages since its version 2025.2.
+- **The parts of a text have colors** in Visual Studio and VS Code: instructions, registers, C#'s variables, numbers.
 
 The checks of the build are the same, and what only an assembler knows, such as operands that an instruction does not
 take, comes from NASM and llvm-mc with its place in the C# file.
@@ -303,6 +304,10 @@ text changes it, the package keeps them silent. Everything else that they have t
 editor and in the build, at the same line and column. Of a file with assembly only the editor says that its header is
 missing, that its namespace does not fit its folder, and that a method is too long or too complicated. And on a line that
 a text shares with other C#, the build passes on what the compiler itself says, and nothing else.
+
+**Rider also has inspections of its own**, and nobody can tell those about a text. They call a variable unused that only
+a text reads, and a condition always true that a text has changed. In a hole, as in `$"add {sum}, {n}"`, they see that a variable is
+read. For the rest there is `// ReSharper disable once UnusedVariable`.
 
 ## Building and publishing
 
@@ -365,5 +370,5 @@ static uint Sum(uint a, uint b)
 ## See also
 
 - [Inline assembly reference](inline-assembly-reference.md): registers, the translated instructions, limits, codes.
-- [Carry](../examples/carry.md): numbers of 200,000 digits, added by six instructions between two lines of C#.
+- [Carry](../examples/carry.md): numbers of 100,000 digits, added by a loop of six instructions between two lines of C#.
 - [Writing NASM for AsmSdk](writing-nasm.md): the syntax, and assembly in files of its own.

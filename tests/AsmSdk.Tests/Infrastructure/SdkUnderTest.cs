@@ -64,6 +64,23 @@ public sealed class SdkUnderTest : IAsyncLifetime
     public CommandResult PackTemplates { get; private set; } = null!;
 
     /// <summary>
+    /// dotnet pack of AsmFoundation.Sdk.InlineAssembly (assembly inside C#), at the SDK's version, into the
+    /// local feed and from there into the run's NuGet cache.
+    /// </summary>
+    /// <remarks>
+    /// On first use and not at the start, because only the tests of this package and one sample need it.
+    /// Whoever restores a project that names it asks here first: without that, NuGet would find nothing, or
+    /// what nuget.org has under the same version.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The cache holds the package from somewhere else.</exception>
+    public CommandResult PackInlineAssembly => Once("pack AsmFoundation.Sdk.InlineAssembly", () =>
+    {
+        CommandResult pack = Dotnet("pack", "src/AsmFoundation.Sdk.InlineAssembly/AsmFoundation.Sdk.InlineAssembly.csproj", "-c", "Release");
+        if (pack.ExitCode == 0) SeedNuGetCache("nuget-seed-inline", ("AsmFoundation.Sdk.InlineAssembly", Version));
+        return pack;
+    });
+
+    /// <summary>
     /// The Release build of samples/Samples.slnx, at normal verbosity: several tests read the
     /// NASM and linker command lines from its log.
     /// </summary>
@@ -158,15 +175,21 @@ public sealed class SdkUnderTest : IAsyncLifetime
         PackToolchains = StagedRids.ToDictionary(rid => rid, rid =>
             Dotnet("pack", "toolchain/AsmFoundation.Toolchain.csproj", "-c", "Release", $"-p:ToolchainRid={rid}"));
         PackTemplates = Dotnet("pack", "src/AsmFoundation.Templates/AsmFoundation.Templates.csproj", "-c", "Release");
-        SeedNuGetCache();
+        using (JsonDocument versions = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repo.Root, "toolchain", "versions.json"))))
+        {
+            SeedNuGetCache("nuget-seed", ("AsmFoundation.Sdk", Version), ($"AsmFoundation.Toolchain.{Repo.HostRid}", versions.RootElement.GetProperty("packageVersion").GetString()!));
+        }
+
         SamplesBuild = Dotnet("build", "samples/Samples.slnx", "-c", "Release", "-v:n");
         return ValueTask.CompletedTask;
     }
 
     /// <summary>
-    /// Puts the SDK and this machine's toolchain, as just packed, into the run's NuGet cache before
-    /// anything restores the samples.
+    /// Puts packages, as just packed, into the run's NuGet cache before anything restores a sample that
+    /// names them.
     /// </summary>
+    /// <param name="name">The folder under artifacts/test-run for the project that fetches them. Each call has its own.</param>
+    /// <param name="packages">Their names and versions. All of them are in the local feed.</param>
     /// <exception cref="InvalidOperationException">
     /// The cache does not hold the packages of this checkout. Going on would build the samples with
     /// the published SDK of the same version, and every test of them would pass or fail for the
@@ -178,16 +201,10 @@ public sealed class SdkUnderTest : IAsyncLifetime
     /// a version it finds there, so what this method puts there is what the samples get. The other
     /// projects' nuget.config files name the local feed, and get the same packages either way.
     /// </remarks>
-    private void SeedNuGetCache()
+    private void SeedNuGetCache(string name, params (string Id, string Version)[] packages)
     {
-        string folder = Directory.CreateDirectory(Path.Combine(Repo.Artifacts, "test-run", "nuget-seed")).FullName;
+        string folder = Directory.CreateDirectory(Path.Combine(Repo.Artifacts, "test-run", name)).FullName;
         string feed = Path.Combine(Repo.Artifacts, "packages");
-        using JsonDocument versions = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repo.Root, "toolchain", "versions.json")));
-        (string Id, string Version)[] packages =
-        [
-            ("AsmFoundation.Sdk", Version),
-            ($"AsmFoundation.Toolchain.{Repo.HostRid}", versions.RootElement.GetProperty("packageVersion").GetString()!),
-        ];
 
         // The folder is inside the repository: without files of its own it would get the root's settings.
         File.WriteAllText(Path.Combine(folder, "Directory.Build.props"), "<Project />");

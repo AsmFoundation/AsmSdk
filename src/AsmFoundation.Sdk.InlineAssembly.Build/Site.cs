@@ -38,8 +38,6 @@ internal sealed class Site(int index, IReadOnlyList<AsmVersion> versions, string
     /// <summary>Whether the call that marks the text's place goes without the address of the C# local that the function wants.</summary>
     /// <remarks>The function keeps its way back there. A text in the middle of .NET's code has none, and only changed values that go back through memory need the local in both cases.</remarks>
     public bool Bare => !Text.ThroughMemory && Rooms.Longs > 0;
-    /// <summary>Writes the C# that takes the text's place. It can be asked only when the machine code is there, because that says how much room C# has to leave.</summary>
-    public Func<string>? Write { get; set; }
 
     /// <summary>What has to be kept while the text runs as a function, and where. Both halves of the generated code follow it: the machine code around the text, and the C# that calls it.</summary>
     /// <exception cref="AsmException">More values than registers.</exception>

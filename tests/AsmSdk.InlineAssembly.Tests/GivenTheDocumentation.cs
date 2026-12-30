@@ -78,6 +78,27 @@ public sealed partial class GivenTheDocumentation
         Assert.True(errors.Length == 0, $"{code}\n{string.Join('\n', errors)}");
     }
 
+    /// <summary>
+    /// The example Carry has its text in four places: in the program, on its page, and in the script that goes through it there step by step, which has
+    /// the translation for ARM64 as well. Who changes the program finds out here what else has to change.
+    /// </summary>
+    [Fact]
+    public void Its_page_about_Carry_shows_the_program_and_the_translation()
+    {
+        string page = Page("carry.md"), script = Page("carry.js");
+        AsmText program = Only(Page("carry.cs"));
+        string x64 = Harness.Normal(Harness.Lines(program)), arm64 = Harness.Normal(Harness.Lines(AsmVersion.For(program, AsmSystem.Arm64).Text!));
+        Assert.Equal(x64, Harness.Normal(Harness.Lines(Only(Block.Match(page).Groups["code"].Value))));
+        Assert.Equal(arm64, Harness.Normal(Regex.Match(page, @"^```text\r?\n(.*?)^```", RegexOptions.Multiline | RegexOptions.Singleline).Groups[1].Value.Split('\n')));
+        Assert.Equal((x64, arm64), (Steps("x64"), Steps("arm64")));
+
+        // The only text of a file. Whether the file is right as C# is a question for others.
+        static AsmText Only(string code) => Assert.Single(Harness.Texts(Harness.Compile(Regex.Replace(code, "^#:.*$", "", RegexOptions.Multiline))));
+
+        // The script has a list for each CPU. A step begins with its instruction in quotation marks.
+        string Steps(string cpu) => Harness.Normal(Regex.Matches(Regex.Match(script, $@"^  {cpu}: \[\r?\n(.*?)^  \],", RegexOptions.Multiline | RegexOptions.Singleline).Groups[1].Value, @"^    \[""([^""]*)""", RegexOptions.Multiline).Select(s => s.Groups[1].Value));
+    }
+
     /// <summary>The table of translated instructions names those that the translator knows, all of them and no others.</summary>
     [Fact]
     public void Its_table_of_translated_instructions_is_the_translators()

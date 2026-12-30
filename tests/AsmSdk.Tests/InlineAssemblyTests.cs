@@ -52,7 +52,7 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
     /// <returns>The path of the .nupkg in the local feed.</returns>
     private string Pack()
     {
-        CommandResult pack = sdk.Once("pack " + Id, () => sdk.Dotnet("pack", $"src/{Id}/{Id}.csproj", "-c", "Release"));
+        CommandResult pack = sdk.PackInlineAssembly;
         Assert.True(pack.ExitCode == 0, pack.Tail());
         return Path.Combine(Repo.Artifacts, "packages", $"{Id}.{sdk.Version}.nupkg");
     }

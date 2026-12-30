@@ -124,6 +124,24 @@ in IntelliSense too, from the same design-time builds:
 - **A package:** its baseline is part of the package (`contentFiles/`), so the IDE knows it
   as soon as the package is restored, with no build.
 
+## Assembly inside C#
+
+> [!NOTE]
+> Not released yet: the package comes with the next release.
+
+For [assembly between lines of C#](inline-assembly.md) no IDE needs an extension. The package
+`AsmFoundation.Sdk.InlineAssembly` brings what the C# engine of the IDE runs:
+
+| | Visual Studio | VS Code | Rider |
+|---|---|---|---|
+| Mistakes marked at the word, with a code | yes | yes | yes |
+| Light bulbs: a mistyped word, a translation written down | yes | yes | yes |
+| Names and instructions completed | yes | yes | since 2025.2 |
+| Colors inside a text | yes | yes | no |
+
+[In the editor](inline-assembly.md#in-the-editor) says more, also about Rider's own inspections, which
+cannot see what a text does with C#'s variables.
+
 ## Running and debugging
 
 Each machine runs the outputs of its own platform, plus the x64 ones under emulation on

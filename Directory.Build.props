@@ -5,7 +5,8 @@
     the SDK the way a user would, so they must not inherit these).
   -->
   <PropertyGroup>
-    <!-- Version of AsmFoundation.Sdk. The toolchain packages carry their own version, in
+    <!-- Version of AsmFoundation.Sdk, and of the templates and AsmFoundation.Sdk.InlineAssembly,
+         which are released with it. The toolchain packages carry their own version, in
          toolchain/versions.json, so that a new SDK release does not re-download ~100 MB of
          unchanged tools. -->
     <Version>0.5.0</Version>

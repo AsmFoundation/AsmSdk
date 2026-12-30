@@ -11,7 +11,7 @@ command (`linux-x64;wasi-wasm`).
 In a clone, `dotnet build` and `dotnet run` work in the folder at once: its `global.json` names a
 published version of the SDK, and nuget.org has it.
 
-**The gallery** opens the [Examples](../examples/index.md): three screensavers and thirteen small programs, each
+**The gallery** opens the [Examples](../examples/index.md): three screensavers and fourteen small programs, each
 showing one thing that assembly can do with the SDK.
 
 | Sample | Shows | Runs on |
@@ -30,6 +30,7 @@ showing one thing that assembly can do with the SDK.
 | [`Cycles`](../examples/cycles.md) (`Probes`, `App`) | assembly written by a C# file during the build, once for all platforms and only when its list changes; the time each instruction takes | x64 |
 | [`Fibers`](../examples/fibers.md), [`consumers/Rain`](../examples/fibers.md) | a package that gives assembly new words: macros in an include file, a static library per platform, used by version | x64 |
 | [`Silk`](../examples/silk.md) (`silk.cs`, `Orbit`) | one C# file with an assembly engine behind it, through `#:project` | x64 |
+| [`Carry`](../examples/carry.md) (`carry.cs`) | assembly in the middle of a C# method, from the package `AsmFoundation.Sdk.InlineAssembly` (not released yet): one x64 text, translated for ARM64 | Windows and Linux, x64 and ARM64, and Macs with ARM64 |
 
 Where the table says x64 alone, the project builds for Windows, Linux (glibc and musl) and macOS.
 
@@ -76,7 +77,7 @@ its folder, so `Clear`, `Fibers` and `Postcard` leave `Page` out with `DefaultIt
 
 `Samples.slnx` holds them all, with four exceptions: the projects under `consumers/`, because the
 packages they use must be packed first; `callers/`, which build with their own languages' tools;
-`silk.cs` and `flame.cs`, which are files and not projects (their assembly is in the solution); and
+`silk.cs`, `flame.cs` and `carry.cs`, which are files and not projects (the assembly of the first two is in the solution); and
 Sprint's C# function with the other versions it is compared with, which Native AOT compiles on Linux.
 
 **The [WebAssembly](../guide/webassembly.md) samples** run in a browser, Node or wasmtime:
@@ -128,7 +129,7 @@ its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
   the screensavers' worlds, in which nothing gets lost, equal to the last bit for one thread and for four;
   the exact mistakes the guard names on each platform; one run of the generator for four platforms;
   the Fibers package, and Rain's picture, equal on Windows, Linux and macOS; Silk's engine, bit for
-  bit against C#; the calls that Flame's profiler notes, against a program whose calls are known;
+  bit against C#; the digits of Carry's sum on every CPU, and its page's lists against the program; the calls that Flame's profiler notes, against a program whose calls are known;
   Sprint's zip, and its pictures against C#; Clear's pictures, byte for byte against C#; the line
   that Tracer names, and every register it saw; Turbo's functions against the ones they replace in
   four builds of FFmpeg, and a film converted with both; the WebAssembly versions against the same
@@ -142,12 +143,15 @@ its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
   KvAsm.Client; asm programs that link libraries, that a C# app starts, and that are packed as
   .NET tools (see [Scenario tests](scenarios.md)).
 
-Two more projects test the SDK's parts in-process, as the .NET SDK tests its own (since the
+Three more projects test the parts in-process, as the .NET SDK tests its own (since the
 round of 2026-11-26, after 0.4.0). `tests/AsmSdk.Tasks.Tests` runs the MSBuild tasks with a
 mock build engine, including the errors a full build never reaches (a file that cannot be read
 or written), checks every `ASM` code (documented, one meaning, asserted by a test), and keeps
 the SDK's public surface as a reviewed baseline. `tests/AsmSdk.Bindings.Tests` runs the
-bindings generator in Roslyn's driver and compares the C# it writes with approved files. The
+bindings generator in Roslyn's driver and compares the C# it writes with approved files.
+`tests/AsmSdk.InlineAssembly.Tests` runs the reader, the checks and the translators of assembly
+inside C# over thousands of texts; what only a real CPU can show about them is in the end-to-end
+project (`InlineAssemblyTests`), where 650 texts have to give the same result on all five machines. The
 end-to-end project's newer tests are grouped by the .NET SDK's kinds (`Build/`, `Clean/`,
 `Rebuild/`, `Evaluation/`, `Publish/`, `Pack/`), and each builds its own copy of its project,
 so they run in parallel.

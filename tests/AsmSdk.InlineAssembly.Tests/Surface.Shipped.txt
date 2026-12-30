@@ -1,0 +1,102 @@
+# The names of AsmFoundation.Sdk.InlineAssembly: checked by GivenAPublicSurface; ASMSDK_TEST_ACCEPT=1 writes it anew.
+code ASM0201
+code ASM0202
+code ASM0203
+code ASM0204
+code ASM0205
+code ASM0206
+code ASM0207
+code ASM0208
+code ASM0209
+code ASM0210
+code ASM0211
+code ASM0212
+code ASM0213
+code ASM0214
+code ASM0215
+code ASM0216
+code ASM0217
+code ASM0218
+code ASM0219
+code ASM0220
+code ASM0221
+code ASM0222
+code ASM0223
+code ASM0224
+code ASM0225
+code ASM0226
+code ASM0227
+code ASM0290
+code ASM0291
+code ASM0292
+code ASM0293
+code ASM0294
+code ASM0295
+code ASM0296
+code ASM0297
+code ASM0298
+code ASM0299
+item Compile
+item EditorConfigFiles
+item FileWrites
+item Using
+property AllowUnsafeBlocks
+property AsmInlineToolsPath
+property FileBasedProgramCanSkipMSBuild
+target AsmInline
+target AsmInlineBehind
+target AsmInlineMake
+target AsmInlineNative
+target AsmInlineSettings
+task AsmInlineStep
+word AsmHoles.AsmHoles(int, int, out bool)
+word AsmResult.AsmResult(long)
+word AsmResult.implicit operator bool(AsmResult)
+word AsmResult.implicit operator byte(AsmResult)
+word AsmResult.implicit operator char(AsmResult)
+word AsmResult.implicit operator double(AsmResult)
+word AsmResult.implicit operator float(AsmResult)
+word AsmResult.implicit operator int(AsmResult)
+word AsmResult.implicit operator long(AsmResult)
+word AsmResult.implicit operator nint(AsmResult)
+word AsmResult.implicit operator nuint(AsmResult)
+word AsmResult.implicit operator sbyte(AsmResult)
+word AsmResult.implicit operator short(AsmResult)
+word AsmResult.implicit operator uint(AsmResult)
+word AsmResult.implicit operator ulong(AsmResult)
+word AsmResult.implicit operator ushort(AsmResult)
+word AsmResult? AsmText.this[AsmHoles] { get; }
+word AsmResult? AsmText.this[string] { get; }
+word AsmResult? AsmTexts.this[AsmHoles] { get; }
+word AsmResult? AsmTexts.this[string] { get; }
+word AsmText AsmText.One
+word AsmText AsmTexts.arm64 { get; set; }
+word AsmText AsmTexts.unix_x64 { get; set; }
+word AsmText AsmTexts.win_x64 { get; set; }
+word AsmText AsmTexts.x64 { get; set; }
+word AsmText.AsmText(int, int)
+word AsmText.implicit operator AsmText(string)
+word AsmTexts AsmTexts.All
+word AsmTexts InlineAssembly.asm { get; set; }
+word AsmTexts.AsmTexts(int, int)
+word AsmTexts.implicit operator AsmTexts(string)
+word bool AsmTexts.skipped { get; }
+word class AsmFoundation.AsmRunning
+word class AsmFoundation.AsmText
+word class AsmFoundation.AsmTexts
+word class AsmFoundation.InlineAssembly
+word readonly void AsmHoles.AppendFormatted(void*)
+word readonly void AsmHoles.AppendFormatted<T>(T)
+word readonly void AsmHoles.AppendLiteral(string)
+word string AsmResult.ToString()
+word string AsmTexts.running { get; }
+word struct AsmFoundation.AsmHoles
+word struct AsmFoundation.AsmResult
+word void AsmRunning.Describe(ref string)
+word void AsmRunning.Lost()
+word void AsmText.AppendFormatted(void*)
+word void AsmText.AppendFormatted<T>(T)
+word void AsmText.AppendLiteral(string)
+word void AsmTexts.AppendFormatted(void*)
+word void AsmTexts.AppendFormatted<T>(T)
+word void AsmTexts.AppendLiteral(string)

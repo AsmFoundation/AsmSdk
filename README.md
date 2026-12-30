@@ -74,6 +74,9 @@ that wants the project, dependency and build management the .NET world takes for
 - **Generated bindings** - a `PROTO` line beside each `FUNCTION` gives C# and F# a typed API and C a
   header, checked against every platform's binary; a package carries them, so its consumers need no
   AsmSdk.
+- **Assembly inside C#** (not released yet) - `asm = "add low, n; adc high, 0"` between two lines of
+  C#, with C#'s variables by their names. One x64 text serves ARM64 too, and stands in the middle of
+  .NET's machine code: see [the guide](docs/guide/inline-assembly.md).
 - **Packages** - asm libraries are versioned NuGet packages with transitive restore, for asm and
   .NET projects alike; a portable .NET build gets every platform's library in
   `runtimes/<rid>/native/`.
@@ -223,14 +226,15 @@ Only the .NET SDK (10 or 11, both supported) is needed:
 dotnet run toolchain/fetch.cs -- --rid win-x64                                  # or win-arm64, linux-x64, linux-arm64, osx-arm64: stages the tools
 dotnet test --project tests/AsmSdk.Tasks.Tests/AsmSdk.Tasks.Tests.csproj        # the MSBuild tasks in-process, the ASM code registry, the SDK's surface: seconds
 dotnet test --project tests/AsmSdk.Bindings.Tests/AsmSdk.Bindings.Tests.csproj  # the bindings generator against approved sources: seconds
+dotnet test --project tests/AsmSdk.InlineAssembly.Tests/AsmSdk.InlineAssembly.Tests.csproj  # assembly inside C#, read, checked and translated: a minute
 dotnet test --project tests/AsmSdk.Tests/AsmSdk.Tests.csproj                    # packs, builds the samples and test projects, checks and runs them
 dotnet run tests/qa/delivery-matrix.cs                                          # before a release: every delivery path, RID and layout
 ```
 
-The test projects mirror the .NET SDK's own: in-process tests of the tasks and the bindings
-generator, and end-to-end kinds (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`, `Pack/`)
+The test projects mirror the .NET SDK's own: in-process tests of the tasks, the bindings generator
+and assembly inside C#, and end-to-end kinds (`Build/`, `Clean/`, `Rebuild/`, `Evaluation/`, `Publish/`, `Pack/`)
 whose tests each build their own copy of a project, in parallel. CI builds the toolchain on each of
-the five build machines, then runs the three projects on each: Windows x64 and Arm, Linux x64 and
+the five build machines, then runs the four projects on each: Windows x64 and Arm, Linux x64 and
 ARM64, and Apple silicon, so every platform's outputs run natively somewhere. Releases are tags:
 `vX.Y.Z` publishes to nuget.org through trusted publishing
 ([release.yml](.github/workflows/release.yml)).
@@ -271,6 +275,7 @@ The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.g
   [Programs](https://asmfoundation.github.io/AsmSdk/guide/programs.html) ·
   [The dotnet CLI](https://asmfoundation.github.io/AsmSdk/guide/dotnet-cli.html) ·
   [Calling assembly from .NET, Python and C](https://asmfoundation.github.io/AsmSdk/guide/interop.html) ·
+  [Assembly inside C#](https://asmfoundation.github.io/AsmSdk/guide/inline-assembly.html) ·
   [.NET languages and package chains](https://asmfoundation.github.io/AsmSdk/guide/dotnet-languages-and-chains.html) ·
   [IDEs](https://asmfoundation.github.io/AsmSdk/guide/ides.html) ·
   [CI and releases](https://asmfoundation.github.io/AsmSdk/guide/ci-and-release.html) ·
@@ -292,7 +297,8 @@ The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.g
   [a test that catches lost registers](https://asmfoundation.github.io/AsmSdk/examples/guard.html) ·
   [assembly written by C#](https://asmfoundation.github.io/AsmSdk/examples/cycles.html) ·
   [new words from a package](https://asmfoundation.github.io/AsmSdk/examples/fibers.html) ·
-  [an engine for a C# script](https://asmfoundation.github.io/AsmSdk/examples/silk.html)
+  [an engine for a C# script](https://asmfoundation.github.io/AsmSdk/examples/silk.html) ·
+  [assembly between two lines of C#](https://asmfoundation.github.io/AsmSdk/examples/carry.html)
 - **Examples in depth** -
   [Crc32C](https://asmfoundation.github.io/AsmSdk/examples/crc32c.html) ·
   [Shipping to .NET through NuGet](https://asmfoundation.github.io/AsmSdk/examples/nuget-for-dotnet.html) ·
@@ -308,8 +314,8 @@ The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.g
 
 ## License
 
-[Apache-2.0](LICENSE). The toolchain packages also contain NASM (BSD-2-Clause) and LLVM's tools
-(Apache-2.0 WITH LLVM-exception); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Apache-2.0](LICENSE). The toolchain packages and the one for assembly inside C# also contain NASM
+(BSD-2-Clause) and LLVM's tools (Apache-2.0 WITH LLVM-exception); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Related AsmFoundation projects
 

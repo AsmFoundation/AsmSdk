@@ -122,12 +122,13 @@ function carry(figure) {
       row("carry", (i) => [state.into[i] ? "1" : "", state.into[i] ? "ex-one" : ""]),
       row("to", (i) => [hex(state.to[i]), state.to[i] !== state.before[i] ? `${here(i)} ex-summed` : here(i)]),
       row("from", (i) => [hex(state.from[i]), here(i)]));
-    registers.replaceChildren(...[...Object.entries(state.registers).map(([name, n]) => [name, hex(n)]), ["count", state.count], ["carry flag", state.flag]].flatMap(([name, value]) => {
-      const dt = document.createElement("dt"), dd = document.createElement("dd");
+    registers.replaceChildren(...[...Object.entries(state.registers).map(([name, n]) => [name, hex(n)]), ["count", state.count], ["carry flag", state.flag]].map(([name, value]) => {
+      const pair = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
       dt.textContent = name;
       dd.textContent = value;
       if (name === "carry flag" && value) dd.className = "ex-one";
-      return [dt, dd];
+      pair.append(dt, dd);                              // on a phone the line breaks between two pairs, and not inside of one
+      return pair;
     }));
     play.textContent = playing ? "Stop" : "Play";
     numbers.textContent = done ? `${hex(state.carry)} ${[...state.to].reverse().map(hex).join(" ")}` : `part ${state.part + 1} of ${PARTS}`;
