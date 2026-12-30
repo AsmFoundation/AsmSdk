@@ -29,7 +29,7 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
     public const string CanReturn = "ret";
 
     private static readonly DiagnosticDescriptor s_instruction = Rule("ASM0201", "Unknown instruction", "'{0}' is not an instruction of {1}{2}", DiagnosticSeverity.Error);
-    private static readonly DiagnosticDescriptor s_name = Rule("ASM0202", "Unknown name", "'{0}' is no register, no label of this text and no {1}{2}", DiagnosticSeverity.Error);
+    private static readonly DiagnosticDescriptor s_name = Rule("ASM0202", "Unknown name", "'{0}' is {1}{2}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_register = Rule("ASM0203", "The register belongs to the system", "x18 belongs to the operating system on Windows and macOS. Use another register.", DiagnosticSeverity.Warning);
     private static readonly DiagnosticDescriptor s_sizes = Rule("ASM0204", "Different sizes", "'{0}' has {1} bits here and '{2}' has {3}, and {4} wants the same on both sides. {5}", DiagnosticSeverity.Error);
     private static readonly DiagnosticDescriptor s_place = Rule("ASM0205", "The text stands where it cannot work", "The text has to be written out where it is used: asm = \"...\"; or asm[\"...\"] ?? C#. {0}", DiagnosticSeverity.Error);
@@ -237,8 +237,11 @@ public sealed class AsmAnalyzer : DiagnosticAnalyzer
             names ??= text.Plain ? [.. text.Reach().Select(o => o.Name)] : [];
             // After a rename C# has a variable that the text does not know, and the text a name that C# does not know.
             string[] unused = [.. names.Where(o => !text.Words.Any(w => w.Kind == AsmKind.Operand && w.Text == o))];
-            Report(s_name, word, [.. Suggest(word.Text, names.Concat(text.Labels).Concat(text.Defined)).Concat(unused.Length == 1 ? unused : []).Distinct().Take(3)], word.Text, text.Plain ? "C# variable above it" : "hole in braces");
+            Report(s_name, word, [.. Suggest(word.Text, names.Concat(text.Labels).Concat(text.Defined)).Concat(unused.Length == 1 ? unused : []).Distinct().Take(3)], word.Text, "no register, no label of this text and no " + (text.Plain ? "C# variable above it" : "hole in braces"));
         }
+        foreach (AsmWord word in text.Words.Where(w => w.Kind == AsmKind.Label && w.Operand >= 0 && text.Stack.Misses(w)))
+            Report(s_name, word, [.. text.Labels.Where(l => l != word.Text && l.EndsWith(word.Text, StringComparison.Ordinal)).Take(3)], word.Text,
+                word.Text[0] == '.' ? "no label here: a name with a dot belongs to the last label without one" : $"no label here: no '{word.Text.Substring(0, word.Text.Length - 1)}:' stands {(word.Text.EndsWith("b", StringComparison.Ordinal) ? "in front of" : "behind")} this line");
         foreach (AsmWord word in text.Doubtful) context.ReportDiagnostic(Diagnostic.Create(s_doubt, Place(text, word), word.Text));
         // The type is all there is to go by: in an nint, or behind an address in memory, there may be any function.
         foreach (AsmWord word in text.Words.Where(w => w.Kind == AsmKind.Operand && w.Operand == 0 && !w.Address && (AsmEffects.Calls(text.X64, w.Instruction) || AsmEffects.Leaves(text.X64, w.Instruction))

@@ -43,7 +43,7 @@ namespace AsmFoundation.Sdk.InlineAssembly.Build
                 BinaryPrimitives.WriteInt32LittleEndian(stamp[AsmInside.StampPlaced..], placed);
                 BinaryPrimitives.WriteInt32LittleEndian(stamp[AsmInside.StampCalled..], called);
                 BinaryPrimitives.WriteInt32LittleEndian(stamp[AsmInside.StampReady..], 1);
-                Console.WriteLine($"{Path.GetFileName(path)}: assembly inside at {placed} places, called at {called}");
+                Console.WriteLine($"AsmFoundation.Sdk.InlineAssembly: {Path.GetFileName(path)} has assembly inside at {placed} place{(placed == 1 ? "" : "s")}{(called > 0 ? $", and at {called} it is called" : "")}");
                 changed = true;
             }
             if (changed) File.WriteAllBytes(path, file);

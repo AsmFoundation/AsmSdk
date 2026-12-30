@@ -120,7 +120,7 @@ public sealed class AsmText
     public IReadOnlyList<AsmOperand> Operands { get; }
     /// <summary>The words of the text, in the file's order.</summary>
     public IReadOnlyList<AsmWord> Words { get; }
-    /// <summary>The labels that the text defines.</summary>
+    /// <summary>The names by which the text's labels can be used. NASM's with a dot have two: ".done", and from everywhere in the text "first.done".</summary>
     public IReadOnlyCollection<string> Labels { get; }
     /// <summary>What the text does to the stack, which is the C# function's own while it runs.</summary>
     public AsmStack Stack { get; }
@@ -176,7 +176,7 @@ public sealed class AsmText
         _lines = lines;
         bool x64 = X64;
         Home = model.GetEnclosingSymbol(value.SpanStart, cancellation) as IMethodSymbol;
-        Labels = new HashSet<string>(_lines.Select(l => Labelled(l.Text)).Where(m => m.Success).Select(m => m.Groups[1].Value));
+        Labels = new HashSet<string>(LabelNames());
         _macro = Macros();
         _own = [.. _lines.Select((_, i) => Command(i).Success || (x64 ? s_x64Pieces : s_arm64Pieces).IsMatch(Code(i)))];
         Match[] defines = [.. _lines.Select(l => s_define.Match(l.Text)).Where(m => m.Success)];
@@ -489,6 +489,8 @@ public sealed class AsmText
                 string? other = word.Kind switch
                 {
                     AsmKind.Operand => plan.Name(Named(word)!, Width(word, Named(word)!)),
+                    // In "first.done" it is the part in front of the dot that gets another name where it is defined.
+                    AsmKind.Label when X64 && word.Text.IndexOf('.') is > 0 and var dot && !Stack.Defines(word.Text) => word.Text.Insert(dot, suffix),
                     AsmKind.Label when !char.IsDigit(word.Text[0]) && !(X64 && word.Text[0] == '.') => word.Text + suffix,
                     AsmKind.Comment => null,
                     AsmKind.Instruction when last && Returns(word) => jump,
@@ -606,6 +608,20 @@ public sealed class AsmText
         // NASM needs no colon in front of data. But "add times, 1" is an instruction, and a C# variable called times.
         match = s_data.Match(line);
         return match.Success && s_x64.Contains(match.Groups[1].Value.ToLowerInvariant()) ? Match.Empty : match;
+    }
+
+    /// <summary>Collects the names of all labels.</summary>
+    /// <returns>Each label as it is written, and one of NASM's with a dot also behind the last label without one, which is its whole name.</returns>
+    private IEnumerable<string> LabelNames()
+    {
+        string parent = "";
+        foreach (string name in _lines.Select(l => Labelled(l.Text)).Where(m => m.Success).Select(m => m.Groups[1].Value))
+        {
+            yield return name;
+            if (!X64) continue;
+            if (name[0] != '.') parent = name;
+            else if (parent.Length > 0) yield return parent + name;
+        }
     }
 
     /// <summary>Finds the lines of macros, from the one with the name to the one that ends it.</summary>

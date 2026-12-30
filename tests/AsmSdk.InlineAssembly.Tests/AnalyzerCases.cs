@@ -20,9 +20,13 @@ internal static class AnalyzerCases
         ("x64: typo", In(add, "x64", "[|movv|]{ASM0201} rax, [x]")),
         ("x64: swapped letters", In(add, "x64", "mov rax, [x]\n[|acd|]{ASM0201} rax, [y]")),
         ("arm64: typo", In(add, "arm64", "[|adsc|]{ASM0201} x9, x9, x10")),
-        ("arm64: an x64 instruction", In(add, "arm64", "[|jnz|]{ASM0201} 1b")),
+        ("arm64: an x64 instruction", In(add, "arm64", "1: [|jnz|]{ASM0201} 1b")),
         ("x64: unknown name", In(add, "x64", "xor r10d, r10d\nmov rax, [[|z|]{ASM0202} + r10*8]")),
         ("x64: label that is not there", In(add, "x64", ".word:\ndec n\njnz [|.wrod|]{ASM0202}")),
+        ("x64: a label with a dot under another label", Method("void M(int a)", "asm.x64 = \"jmp [|.done|]{ASM0202}; first: inc a; .done: inc a; jmp .done\"; if (asm.skipped) a++;")),
+        ("x64: its whole name, and one name under two labels", Method("void M(int a, int b)", "asm.x64 = \"jmp second.next; first: inc a; .next: dec b; jnz .next; second: inc a; .next: jnz .next; jmp first.next\"; if (asm.skipped) a += b;")),
+        ("arm64: a number that stands on the other side", Method("void M(int a)", "asm.arm64 = \"1: add a, a, #1; cbz a, 1b; b [|1f|]{ASM0202}\"; if (asm.skipped) a++;")),
+        ("arm64: a dot means nothing there", Method("void M(int a)", "asm.arm64 = \"b .Ldone; first: add a, a, #1; .Ldone: add a, a, #2\"; if (asm.skipped) a++;")),
         ("x64: masks, data, prefixes", In(add, "x64", "vpxorq zmm2, zmm2, zmm2\nvmovdqa64 zmm3, zmm2\nmov eax, 1\nmov ecx, 8\nmov rsi, x\nmov rdi, sum\nvpaddq zmm1{k1}{z}, zmm2, zmm3\nlock xadd qword [sum], rax\nrep movsb\nmov rax, [rel table]\nret\nalign 16\ntable: dq 1, 0x20\nother dq 3")),
         ("x64: texts and places in data", In(add, "x64", "lea rax, [rel text]\nret\ntext: db 'movv; it''s', 0, \"z\"\nlength equ $ - text\ntimes 8 - ($ - $$) % 8 db 0\ntimes 4 nop")),
         ("arm64: texts and places in data", In(add, "arm64", "adr x9, 2f\nldrb w9, [x9]\nret\n2: .asciz \"adsc // zz\"\n.word . - 2b\n.inst 0xd503201f")),
@@ -220,6 +224,14 @@ internal static class AnalyzerCases
         ("a value with a closer one behind it", Method(number, "return asm[\"pdep eax, a, b\"] ?? (asm.arm64[\"add w0, a, b\"] ?? a); /* no ASM0222 */")),
         ("a value without a closer one", Method(number, "return asm.win_x64[\"lea eax, [a + b]\"] ?? asm[\"[|pdep|]{ASM0222} eax, a, b\"] ?? a;")),
         ("a closer value somewhere else in the expression", Method(number, "return a > b ? asm.arm64[\"add w0, a, b\"] ?? a : asm[\"[|pdep|]{ASM0222} eax, a, b\"] ?? b;")),
+
+        // What only one system has a say in.
+        ("two pieces of work side by side, and one system has only the second", Method("void M(int a)", "[|asm.x64|]{ASM0223} = \"add a, 1\"; asm.x64 = \"add a, 2\"; asm.arm64 = \"add a, a, #2\"; if (asm.skipped) a += 3;")),
+        ("the same with a text for every system in both", Method("void M(int a)", "asm = \"add a, 1\"; asm.x64 = \"add a, 2\"; asm.x64 = \"add a, 3\"; asm.arm64 = \"add a, a, #3\"; if (asm.skipped) a += 6;")),
+        ("below the stack pointer in a text for Windows", Method("int M(int a)", "asm.win_x64 = \"[|mov|]{ASM0224} [rsp - 8], a; mov eax, [rsp - 8]; ret\"; return a;")),
+        ("the same on Linux, and with room that was taken first", Method("int M(int a)", "asm.unix_x64 = \"mov [rsp - 8], a; mov eax, [rsp - 8]; ret\"; asm.win_x64 = \"sub rsp, 16; mov [rsp + 8], a; mov eax, [rsp + 8]; add rsp, 16; ret\"; return a;")),
+        ("the same in a text that has to serve Windows, too", Method("int M(int a)", "asm.x64 = \"[|mov|]{ASM0221} [rsp - 8], a; mov eax, [rsp - 8]; ret\"; return a;")),
+        ("and one that Windows does not need, because it has its own", Method("int M(int a)", "asm.x64 = \"mov [rsp - 8], a; mov eax, [rsp - 8]; ret\"; asm.win_x64 = \"mov eax, a; ret\"; return a; /* no ASM0221 */")),
         ("eighteen values", Method($"int M({string.Join(", ", Enumerable.Range(0, 18).Select(i => $"int v{i}x"))})", $"asm.x64 = \"xor eax, eax; {string.Join("; ", Enumerable.Range(0, 18).Select(i => $"add eax, {(i == 14 ? "[|" : "")}v{i}x{(i == 14 ? "|]{ASM0291}" : "")}"))}; ret\"; return 0;")),
     ];
 

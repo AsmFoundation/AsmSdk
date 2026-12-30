@@ -200,6 +200,7 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
     /// <param name="name">A word for the folder.</param><param name="switches">MSBuild properties, parted by spaces.</param><param name="alone">Whether .NET comes along.</param><param name="running">What the program has to say about its texts.</param>
     [Theory]
     [InlineData("ready", "-p:PublishReadyToRun=true", false, Inside)]
+    [InlineData("ready-alone", "-p:PublishReadyToRun=true", true, Inside)]
     [InlineData("single", "-p:PublishSingleFile=true", false, Inside)]
     [InlineData("trimmed", "-p:PublishTrimmed=true", true, Inside)]
     [InlineData("single-alone", "-p:PublishSingleFile=true", true, Called)]
@@ -343,6 +344,38 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
             Assert.Contains(old, text);
             File.WriteAllText(path, text.Replace(old, other));
         }
+    }
+
+    /// <summary>What a build says when the trouble is not in the texts: one code, whatever else is wrong, and nothing goes on from there.</summary>
+    /// <param name="properties">MSBuild properties, parted by spaces.</param><param name="expected">The only code in the output.</param>
+    [Theory]
+    [InlineData("-p:AsmInlineToolsPath=nowhere/", "ASM0293")]
+    [InlineData("-p:AsmInlineToolsPath=../", "ASM0293")]
+    [InlineData("-p:NETCoreSdkVersion=9.0.100", "ASM0294")]
+    [InlineData("-p:AllowUnsafeBlocks=false", "ASM0295")]
+    [InlineData("-p:_AsmInlineStep=nothing.dll", "ASM0296")]
+    [InlineData("-p:LangVersion=11", "ASM0297")]
+    public void A_project_hears_what_is_missing(string properties, string expected)
+    {
+        Pack();
+        string folder = Own("missing", ("App.csproj", OwnProject), ("Program.cs", "int n = 20;\nasm = \"add n, n\";\nSystem.Console.WriteLine(n);\n"));
+        CommandResult build = sdk.DotnetIn(folder, ["build", "-c", "Release", .. properties.Split(' ')]);
+        Assert.NotEqual(0, build.ExitCode);
+        Assert.Equal([expected], Regex.Matches(build.StdOut, @"error (\w+\d+):").Select(m => m.Groups[1].Value).Distinct());
+    }
+
+    /// <summary>An address that is right in one place in memory only. Nobody knows where the text will stand, so the build stops, on every machine and for either CPU.</summary>
+    /// <param name="text">The text with its word in front.</param>
+    [Theory]
+    [InlineData("asm.x64 = \"mov rax, .table; movzx eax, byte [rax]; mov n, eax; jmp .done; .table: db 1; .done:\"")]
+    [InlineData("asm.arm64 = \"adr x9, table; ldr x9, [x9]; mov n, w9; b done; table: .quad table; done:\"")]
+    public void A_text_that_only_one_address_suits_stops_the_build(string text)
+    {
+        Pack();
+        string folder = Own("address", ("App.csproj", OwnProject), ("Program.cs", $"int n = 20;\n{text};\nif (asm.skipped) n = 1;\nSystem.Console.WriteLine(n);\n"));
+        CommandResult build = sdk.DotnetIn(folder, ["build", "-c", "Release"]);
+        Assert.NotEqual(0, build.ExitCode);
+        Assert.Matches(@"Program\.cs\(2\): error ASM0217: ", build.StdOut);
     }
 
     /// <summary>What a project wants to hear about a rule: from its .editorconfig, and with NoWarn, as with every other analyzer.</summary>

@@ -158,9 +158,8 @@ internal static class Blocks
     /// that, so the question comes first: a branch between the call and them would bring the counters of .NET's profile in
     /// between. Everything is spelled out, because in a debug build the JIT puts no method in the place of its call.
     /// <para>
-    /// The size of Vector&lt;T&gt; is known only on the computer that runs the program. A method that asks for it is therefore left out
-    /// when a program is compiled ahead of time (ReadyToRun), and that is the whole purpose of the question: nobody looks for
-    /// keys in such code. The JIT knows the answer, so it costs nothing there.
+    /// Where the text is only called, a call of AsmJit.Leave stands in front of that. It does nothing, but for its sake the whole method is left out when a
+    /// program is compiled ahead of time in part (ReadyToRun): nobody looks for keys in such code. The JIT makes nothing of it.
     /// </para>
     /// <para>
     /// The key is the call's last value on x64. On ARM64 the JIT would load a number of that size in front of a loop, so there two
@@ -186,7 +185,7 @@ internal static class Blocks
         bool x64 = site.X64;
         string spare = string.Concat(Enumerable.Repeat(x64 ? " global::System.Runtime.Intrinsics.X86.Sse.StoreFence();" : " global::System.Runtime.Intrinsics.Arm.ArmBase.Yield();", site.Spare));
         string marks = x64 ? "" : $"{Generated}.AsmMarks.Mark = 0x{site.Key & 0xFFFF:X4}; {Generated}.AsmMarks.Mark = 0x{site.Key >> 32 & 0xFFFF:X4}; ";
-        return $"{(type == "void" ? "" : $"{type} {got}; ")}if ({Generated}.AsmImage.I{site.Index} && global::System.Numerics.Vector<byte>.Count != 0) {{ {marks}{take}{call(x64 ? Key(site) : "")};{spare} }} else {(local.Length > 0 ? $"{{ {local}{take}{call(null)}; }}" : $"{take}{call(null)};")}"
+        return $"{(type == "void" ? "" : $"{type} {got}; ")}if ({Generated}.AsmImage.I{site.Index}) {{ {marks}{take}{call(x64 ? Key(site) : "")};{spare} }} else {{ {Generated}.AsmJit.Leave(); {local}{take}{call(null)}; }}"
             + (stops ? $" if ({why} != 0) {Generated}.AsmBlocks.Stopped((long){why});" : "") + (kind == "void" || got == name ? "" : $" {kind} {name} = {got}.Value;");
     }
 

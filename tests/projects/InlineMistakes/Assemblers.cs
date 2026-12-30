@@ -15,6 +15,8 @@ internal static class Assemblers
             bfi     a, a, #40, #1                           // error ASM0225: bfi     a, a, #40, #1
             """;
         if (asm.skipped) a++;
+        asm.x64 = "inc a; add a, [rsp + rsp]; .next: dec a; jnz .next"; // error ASM0225: add a, [rsp + rsp]
+        if (asm.skipped) a++;
         return a;
     }
 }

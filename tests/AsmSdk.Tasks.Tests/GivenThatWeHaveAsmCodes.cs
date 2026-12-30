@@ -14,7 +14,9 @@ namespace AsmSdk.Tasks.Tests;
 /// The codes are read from the SDK's sources: <c>Code="ASMnnnn"</c> in its props and targets,
 /// <c>"ASMnnnn"</c> in the tasks and the bindings generator. The numbering has gaps on purpose
 /// (blocks per area: 00xx toolchain and sources, 004x layouts, 006x packages, 010x replaced
-/// settings, 013x API, 014x bindings), so dotnet/sdk's "no gaps" rule does not apply.
+/// settings, 013x API, 014x bindings, 02xx assembly inside C#), so dotnet/sdk's "no gaps" rule
+/// does not apply. AsmFoundation.Sdk.InlineAssembly shares the registry, because one build can
+/// have both kinds of code: its analyzer names them as strings, and its build step prints them.
 /// </para>
 /// <para>
 /// The two lists below are reviewed data. A code raised at a second place must be added to
@@ -48,11 +50,22 @@ public sealed partial class GivenThatWeHaveAsmCodes
         ["ASM0143"] = "the generated bindings would not compile (a name collision)",
         ["ASM0144"] = "an API file cannot be read (tasks and the generator)",
         ["ASM0146"] = "bindings options that do not fit together",
+        ["ASM0201"] = "an instruction in a text that no assembler knows (the analyzer, and its light bulb)",
+        ["ASM0202"] = "a name in a text that is nothing in assembly and no C# variable (the analyzer, its light bulb, and the build where only the assembler can tell)",
+        ["ASM0205"] = "a block of assembly in a place where the build step cannot take it, or whose brace is never closed (the analyzer and the build)",
+        ["ASM0206"] = "the C# below a text goes on where the text has not run (the analyzer, and its light bulb)",
+        ["ASM0217"] = "a text with an address, or with data in another section, that only a linker could put right",
+        ["ASM0219"] = "a text cannot stand in the middle of C#'s own machine code (the analyzer, and the build where only the machine code shows it)",
+        ["ASM0290"] = "the type of a C# value is none that a register holds, or is not known (the analyzer and the build)",
+        ["ASM0291"] = "a text and its C# values want more registers than there are (the analyzer and the build)",
+        ["ASM0293"] = "the package has no assemblers for the build machine (the targets and the build)",
+        ["ASM0298"] = "a part of AsmFoundation.Sdk.InlineAssembly got something that no other part of it should have given it",
+        ["ASM0299"] = "the checks of AsmFoundation.Sdk.InlineAssembly themselves have failed (the analyzer, and the build that runs it)",
     };
 
     /// <summary>
     /// The codes no test asserts (names in a string, a scenario.json or a test project), each
-    /// with what it would take. Empty since the round of 2026-11-27, which tested the last seven
+    /// with what it would take. None of AsmFoundation.Sdk's own since the round of 2026-11-27, which tested the last seven
     /// the coverage report of 2026-11-26 had found: ASM0004 and ASM0006
     /// (Build/GivenThatWeWantDiagnosticsWhenTheToolchainCannotBeFound), ASM0046
     /// (GivenAnAsmResolveNativeLayouts), ASM0048 (GivenAnAsmLayOutProgramDependencies), ASM0060
@@ -60,7 +73,10 @@ public sealed partial class GivenThatWeHaveAsmCodes
     /// ASM0148 (GivenAnAsmWritePackageBindings). A new code goes here only with the reason no
     /// test can raise it yet.
     /// </summary>
-    private static readonly Dictionary<string, string> Untested = new();
+    private static readonly Dictionary<string, string> Untested = new()
+    {
+        ["ASM0299"] = "says that AsmFoundation.Sdk.InlineAssembly's analyzer itself has failed; no text is known that makes it",
+    };
 
     /// <summary>Every code the SDK defines, with the files that raise it.</summary>
     private static readonly Dictionary<string, SortedSet<string>> Defined = ReadDefinedCodes();
@@ -138,25 +154,28 @@ public sealed partial class GivenThatWeHaveAsmCodes
             .Select(code => $"{code}: the SDK no longer defines it; remove it from Untested"));
     }
 
-    /// <summary>The SDK's source files that can raise a code: its props and targets, the tasks, the generator.</summary>
+    /// <summary>The SDK's source files that can raise a code: its props and targets, the tasks, the generator, and the same of the package for assembly inside C#.</summary>
     /// <returns>The files' full paths.</returns>
     private static IEnumerable<string> SourceFiles() =>
         Repository.Files("src/AsmFoundation.Sdk", ".props", ".targets")
             .Concat(Repository.Files("src/AsmFoundation.Sdk.Tasks", ".cs"))
-            .Concat(Repository.Files("src/AsmFoundation.Sdk.Bindings", ".cs"));
+            .Concat(Repository.Files("src/AsmFoundation.Sdk.Bindings", ".cs"))
+            .Concat(Repository.Files("src/AsmFoundation.Sdk.InlineAssembly", ".props", ".targets"))
+            .Concat(new[] { "Analyzer", "Editing", "Colors", "Build", "Tasks" }.SelectMany(part => Repository.Files("src/AsmFoundation.Sdk.InlineAssembly." + part, ".cs")));
 
     /// <summary>Reads every code the SDK defines, with the files that raise it.</summary>
     /// <returns>Code to file names.</returns>
     /// <remarks>
     /// Only codes in the forms that raise them count: <c>Code="..."</c> in MSBuild files, a string
-    /// literal in C#. A code mentioned in a comment is not a definition.
+    /// literal in C#, a message in MSBuild's form that a tool prints. A code mentioned in a comment is
+    /// not a definition.
     /// </remarks>
     private static Dictionary<string, SortedSet<string>> ReadDefinedCodes()
     {
         var defined = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
         foreach (string file in SourceFiles())
         {
-            Regex form = file.EndsWith(".cs", StringComparison.Ordinal) ? QuotedCode() : CodeAttribute();
+            Regex form = file.EndsWith(".cs", StringComparison.Ordinal) ? RaisedCode() : CodeAttribute();
             foreach (Match match in form.Matches(File.ReadAllText(file)))
             {
                 string code = match.Groups["code"].Value;
@@ -208,8 +227,9 @@ public sealed partial class GivenThatWeHaveAsmCodes
     }
 
     /// <summary>
-    /// The codes the tests assert: a code in a C# string literal of any test project, or
-    /// anywhere in a scenario.json or a test project's MSBuild files.
+    /// The codes the tests assert: a code in a C# string literal of any test project, a mark in a
+    /// case of the inline assembly tests, or a code anywhere in a scenario.json or a test project's
+    /// MSBuild files.
     /// </summary>
     /// <returns>The asserted codes.</returns>
     /// <remarks>
@@ -223,7 +243,7 @@ public sealed partial class GivenThatWeHaveAsmCodes
         var asserted = new HashSet<string>(StringComparer.Ordinal);
         foreach (string file in Repository.Files("tests", ".cs").Where(f => Path.GetFileName(f) != $"{nameof(GivenThatWeHaveAsmCodes)}.cs" && !GivenThatWeHaveOpenBugs.IsOpenBugsFile(f)))
         {
-            foreach (Match match in QuotedCode().Matches(File.ReadAllText(file)))
+            foreach (Match match in AssertedCode().Matches(File.ReadAllText(file)))
             {
                 asserted.Add(match.Groups["code"].Value);
             }
@@ -245,10 +265,18 @@ public sealed partial class GivenThatWeHaveAsmCodes
     [GeneratedRegex(@"Code=""(?<code>ASM\d{4})""")]
     private static partial Regex CodeAttribute();
 
-    /// <summary>A code in a C# string literal: <c>"ASMnnnn"</c> (group "code").</summary>
+    /// <summary>A code where C# raises it: a string literal, <c>"ASMnnnn"</c>, or a message in MSBuild's form that a tool prints, <c>error ASMnnnn:</c> (group "code").</summary>
     /// <returns>The regex.</returns>
-    [GeneratedRegex(@"""(?<code>ASM\d{4})""")]
-    private static partial Regex QuotedCode();
+    [GeneratedRegex(@"""(?<code>ASM\d{4})""|(?:error|warning) (?<code>ASM\d{4}):")]
+    private static partial Regex RaisedCode();
+
+    /// <summary>
+    /// A code where a test asserts it: a string literal, the mark of an analyzer case, <c>[|word|]{ASMnnnn}</c>, or the expectation beside a planted mistake,
+    /// <c>// error ASMnnnn: word</c> (group "code").
+    /// </summary>
+    /// <returns>The regex.</returns>
+    [GeneratedRegex(@"""(?<code>ASM\d{4})""|\|\]\{(?<code>ASM\d{4})\}|(?:error|warning) (?<code>ASM\d{4}):")]
+    private static partial Regex AssertedCode();
 
     /// <summary>A code anywhere in text, as a whole word.</summary>
     /// <returns>The regex.</returns>

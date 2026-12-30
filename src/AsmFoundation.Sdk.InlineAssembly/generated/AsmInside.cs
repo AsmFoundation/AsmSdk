@@ -66,6 +66,33 @@ namespace AsmFoundation.Generated
         internal static volatile ushort Mark;
     }
 
+    /// <summary>Leaves the method around a text to the JIT when a program is compiled ahead of time in part (ReadyToRun).</summary>
+    /// <remarks>
+    /// Nobody looks for keys in code from ahead of time, so a text would only be called there, and a mistake in it would end the program instead of being an exception.
+    /// The compiler for such code leaves out every method that calls into a generic type with ten others nested in it, and the JIT makes it when the program runs. That is so on
+    /// every CPU and whatever else is compiled along. The size of Vector&lt;T&gt; would not do: on ARM64 it is known ahead of time.
+    /// <para>
+    /// This is a name for that type. C# writes the type itself wherever the name stands in front of <see cref="AsmDeep{T}.Leave"/>.
+    /// </para>
+    /// </remarks>
+    [global::Microsoft.CodeAnalysis.Embedded]
+    internal abstract class AsmJit : AsmDeep<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<AsmNest<byte>>>>>>>>>>> { }
+
+    /// <summary>One level of <see cref="AsmJit"/>. A struct, because all classes share one code, and that would have to ask which one it is for.</summary>
+    /// <typeparam name="T">The next level.</typeparam>
+    [global::Microsoft.CodeAnalysis.Embedded]
+    internal struct AsmNest<T> { }
+
+    /// <summary>The type around the levels.</summary>
+    /// <typeparam name="T">The first level.</typeparam>
+    [global::Microsoft.CodeAnalysis.Embedded]
+    internal class AsmDeep<T>
+    {
+        /// <summary>Does nothing. Its call stands where a text is called and not in the middle of the code, and vanishes when the JIT optimizes.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void Leave() { }
+    }
+
     /// <summary>Puts pieces of assembly into the middle of the machine code that .NET's JIT has made of the C# around them.</summary>
     /// <remarks>
     /// C# has no way to say "these instructions, here", so it says "call this function", with a number beside it that nobody else

@@ -30,6 +30,8 @@ internal sealed class Assembler(string tools, string work, Severities severities
     private static readonly Regex s_nasm = new(@"^.+?\((?<line>\d+)\) : (?<kind>warning|error|fatal|panic): (?<text>.*?)(?:\s*\[-w\+(?:error=)?(?<name>[a-z0-9-]+)\])?\s*$", RegexOptions.CultureInvariant);
     /// <summary>llvm-mc's messages. The column is one of the line with the registers in it, so it means nothing in C#.</summary>
     private static readonly Regex s_llvm = new(@"^.+?:(?<line>\d+):\d+: (?<kind>error|warning): (?<text>.*)$", RegexOptions.CultureInvariant);
+    /// <summary>What NASM says about every label behind a mistake: without the line that it has refused they stand elsewhere than it had thought. Nobody could mend that.</summary>
+    private static readonly Regex s_aftermath = new(@"changed during code generation \(offset", RegexOptions.CultureInvariant);
     /// <summary>The warnings that were passed on already. Windows' and Linux' version of a text are assembled at the same time, and both have the same to say about it.</summary>
     private readonly ConcurrentDictionary<(string Place, string Why), bool> _warned = new();
     /// <summary>Warnings that the project has declared to be errors. They stop the build when all assemblers are done: nobody wants to hear of them one by one.</summary>
@@ -290,8 +292,8 @@ internal sealed class Assembler(string tools, string work, Severities severities
                 else Console.WriteLine(all);
             }
             if (process.ExitCode == 0) return;
-            (string, string, string)[] errors = [.. said.Where(m => m.Groups["kind"].Value != "warning").Select(About)];
-            throw errors.Length > 0 ? new Refused(errors) : new AsmException($"AsmFoundation.Sdk.InlineAssembly : error ASM0298: {tool} has failed: {log.ReplaceLineEndings(" ")}");
+            Match[] errors = [.. said.Where(m => m.Groups["kind"].Value != "warning")], causes = [.. errors.Where(m => !s_aftermath.IsMatch(m.Groups["text"].Value))];
+            throw errors.Length > 0 ? new Refused([.. (causes.Length > 0 ? causes : errors).Select(About)]) : new AsmException($"AsmFoundation.Sdk.InlineAssembly : error ASM0298: {tool} has failed: {log.ReplaceLineEndings(" ")}");
         }
 
         // A message with its place in C#, and what stood there for the assembler: "mov cx, edx" says at once why "mov level, n" was wrong.

@@ -167,7 +167,7 @@ public sealed class AsmStack
         // Two labels in one operand are a distance between them, which is a number like any other.
         Taken = text.Words.Where(w => w.Kind == AsmKind.Label && w.Operand >= 0 && w.Instruction.Length > 0 && !Calls(w) && !AsmEffects.Jumps(text.X64, w.Instruction)
             && text.Line(w.Line).Count(o => o.Kind == AsmKind.Label && o.Operand == w.Operand) == 1
-            && _labels.TryGetValue(char.IsDigit(w.Text[0]) ? w.Text.Substring(0, w.Text.Length - 1) : w.Text, out List<int>? places) && places.Any(IsCode)).Select(w => (AsmWord?)w).FirstOrDefault();
+            && Places(w.Text, w.Line).Any(IsCode)).Select(w => (AsmWord?)w).FirstOrDefault();
         Below = !text.X64 ? null : verbs.Where(w => s_below.IsMatch(text.From(w))).Select(w => (AsmWord?)w).FirstOrDefault();
 
         AsmWord[] returns = [.. text.Words.Where(w => text.Returns(w) || (w.Kind == AsmKind.Name && w.Text.Equals("ret", StringComparison.OrdinalIgnoreCase)))];
@@ -307,18 +307,34 @@ public sealed class AsmStack
     /// <summary>The line that a label stands for.</summary>
     /// <param name="label">Its name, as the text uses it.</param><param name="line">The line that uses it: numbered labels and those with a dot mean the nearest one.</param>
     /// <returns>The line, counted from 0; null when the label cannot be found for certain.</returns>
-    internal int? Place(string label, int line)
+    internal int? Place(string label, int line) => Places(label, line) is { Count: 1 } places ? places[0] : null;
+
+    /// <summary>The lines where the assembler finds a label.</summary>
+    /// <param name="label">Its name, as the text uses it.</param><param name="line">The line that uses it.</param>
+    /// <returns>One line; none when no such label is where the assembler looks for it; several when it is defined more than once, which the assembler refuses.</returns>
+    private IReadOnlyList<int> Places(string label, int line)
     {
         bool numbered = char.IsDigit(label[0]);
-        if (!_labels.TryGetValue(numbered ? label.Substring(0, label.Length - 1) : label, out List<int>? places)) return null;
+        // The whole name of one of NASM's labels with a dot, "first.done", unless the text defines a label of just that name.
+        int dot = _text.X64 && !_labels.ContainsKey(label) ? label.IndexOf('.') : -1;
+        if (!_labels.TryGetValue(numbered ? label.Substring(0, label.Length - 1) : dot > 0 ? label.Substring(dot) : label, out List<int>? places)) return [];
         // 1b is the last 1 up to here, 1f the next one.
-        if (numbered) places = label[label.Length - 1] == 'b' ? [.. places.Where(p => p <= line).Skip(places.Count(p => p <= line) - 1)] : [.. places.Where(p => p > line).Take(1)];
+        if (numbered) return label[label.Length - 1] == 'b' ? [.. places.Where(p => p <= line).Skip(places.Count(p => p <= line) - 1)] : [.. places.Where(p => p > line).Take(1)];
+        if (dot > 0) return _labels.TryGetValue(label.Substring(0, dot), out List<int>? parents) ? [.. places.Where(p => parents.Contains(Parent(p)))] : [];
         // NASM's names with a dot belong to the last name without one.
-        else if (places.Count > 1) places = [.. places.Where(p => Parent(p) == Parent(line))];
-        return places.Count == 1 ? places[0] : null;
+        return _text.X64 && label[0] == '.' ? [.. places.Where(p => Parent(p) == Parent(line))] : places;
 
         int Parent(int from) => _labels.Where(l => l.Key[0] != '.').SelectMany(l => l.Value).Where(p => p <= from).DefaultIfEmpty(-1).Max();
     }
+
+    /// <summary>Whether a label of exactly this name stands somewhere in the text.</summary>
+    /// <param name="label">The name.</param><returns>False for a name that the assembler puts together itself, such as "first.done".</returns>
+    internal bool Defines(string label) => _labels.ContainsKey(label);
+
+    /// <summary>Whether the assembler will not find a label although the text has one of that name: ".done" under another label, or "1f" with every 1 in front of it.</summary>
+    /// <param name="use">A label behind an instruction.</param>
+    /// <returns>False also in a text with macros or definitions: those may bring labels along, or put them elsewhere.</returns>
+    internal bool Misses(AsmWord use) => Places(use.Text, use.Line).Count == 0 && !Enumerable.Range(0, _text.Lines).Any(_text.Own);
 
     /// <summary>Where the stack is behind an instruction.</summary>
     /// <param name="line">The line, counted from 0.</param>
