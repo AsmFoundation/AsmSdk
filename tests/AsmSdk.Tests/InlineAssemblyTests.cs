@@ -507,22 +507,39 @@ public sealed partial class InlineAssemblyTests(SdkUnderTest sdk)
             Assert.Equal(File.ReadAllBytes(Path.Combine(folders[0], "bin", "Release", "net10.0", file)), File.ReadAllBytes(Path.Combine(folders[1], "bin", "Release", "net10.0", file)));
     }
 
-    /// <summary>What a build says when the trouble is not in the texts: one code, whatever else is wrong, and nothing goes on from there.</summary>
-    /// <param name="properties">MSBuild properties, parted by spaces.</param><param name="expected">The only code in the output.</param>
+    /// <summary>What a build says when the trouble is not in the texts: one code, whatever else is wrong, and nothing goes on from there. The message names what the project can change.</summary>
+    /// <param name="properties">MSBuild properties, parted by spaces.</param><param name="expected">The only code in the output.</param><param name="names">What the message has to name.</param>
     [Theory]
-    [InlineData("-p:AsmInlineToolsPath=nowhere/", "ASM0293")]
-    [InlineData("-p:AsmInlineToolsPath=../", "ASM0293")]
-    [InlineData("-p:NETCoreSdkVersion=9.0.100", "ASM0294")]
-    [InlineData("-p:AllowUnsafeBlocks=false", "ASM0295")]
-    [InlineData("-p:_AsmInlineStep=nothing.dll", "ASM0296")]
-    [InlineData("-p:LangVersion=11", "ASM0297")]
-    public void A_project_hears_what_is_missing(string properties, string expected)
+    [InlineData("-p:AsmInlineToolsPath=nowhere/", "ASM0293", "The one that AsmInlineToolsPath names")]
+    [InlineData("-p:AsmInlineToolsPath=../", "ASM0293", "The folder that AsmInlineToolsPath names")]
+    [InlineData("-p:NETCoreSdkVersion=9.0.100", "ASM0294", "9.0.100")]
+    [InlineData("-p:AllowUnsafeBlocks=false", "ASM0295", "AllowUnsafeBlocks")]
+    [InlineData("-p:_AsmInlineStep=nothing.dll", "ASM0296", "-v:normal")]
+    [InlineData("-p:LangVersion=11", "ASM0297", "C# 11")]
+    public void A_project_hears_what_is_missing(string properties, string expected, string names)
     {
         Pack();
         string folder = Own("missing", ("App.csproj", OwnProject), ("Program.cs", "int n = 20;\nasm = \"add n, n\";\nSystem.Console.WriteLine(n);\n"));
         CommandResult build = sdk.DotnetIn(folder, ["build", "-c", "Release", .. properties.Split(' ')]);
         Assert.NotEqual(0, build.ExitCode);
         Assert.Equal([expected], Regex.Matches(build.StdOut, @"error (\w+\d+):").Select(m => m.Groups[1].Value).Distinct());
+        Assert.Contains(names, build.StdOut);
+    }
+
+    /// <summary>
+    /// Assemblers of the project's own, for a build machine that the package has none for, such as Alpine Linux. The folder is named from the project's, and the build is
+    /// started from another one. That the build uses it and not the package's, the test above says: with a folder that lacks them it stops.
+    /// </summary>
+    [Fact]
+    public void A_project_may_bring_its_own_assemblers()
+    {
+        Pack();
+        string folder = Own("own-assemblers", ("App.csproj", OwnProject.Replace("<OutputType>", "<AsmInlineToolsPath>assemblers</AsmInlineToolsPath><OutputType>", StringComparison.Ordinal)), ("Program.cs", "int n = 20;\nasm = \"add n, n\";\nSystem.Console.WriteLine(n);\n"));
+        string assemblers = Directory.CreateDirectory(Path.Combine(folder, "assemblers")).FullName, staged = Path.Combine(Repo.Artifacts, "toolchain", Repo.HostRid, "tools");
+        foreach (string file in Directory.GetFiles(staged).Where(f => Path.GetFileNameWithoutExtension(f) is "nasm" or "llvm-mc")) File.Copy(file, Path.Combine(assemblers, Path.GetFileName(file)));
+        CommandResult build = sdk.Dotnet("build", Path.Combine(folder, "App.csproj"), "-c", "Release");
+        Assert.True(build.ExitCode == 0, build.Tail());
+        Assert.Equal("40", Run(Path.Combine(folder, "bin", "Release", "net10.0", "App.dll"), []).StdOut.Trim());
     }
 
     /// <summary>An address that is right in one place in memory only. Nobody knows where the text will stand, so the build stops, on every machine and for either CPU.</summary>

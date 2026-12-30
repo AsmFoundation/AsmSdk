@@ -16,7 +16,7 @@
                             Alpine Linux and Macs with an Intel processor.
 
     Errors of this file:
-      ASM0293  no assemblers for this build machine
+      ASM0293  no assemblers for this build machine, or none in the folder that the project names
       ASM0294  the .NET SDK is older than 10, or has no compiler library where it should be
       ASM0295  AllowUnsafeBlocks is switched off
       ASM0296  the build step could not be started (from the task AsmInlineStep)
@@ -42,8 +42,9 @@
     <_AsmInlineMachine Condition="$([MSBuild]::IsOSPlatform('Windows'))">win-$(_AsmInlineCpu)</_AsmInlineMachine>
     <_AsmInlineMachine Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-$(_AsmInlineCpu)</_AsmInlineMachine>
     <_AsmInlineMachine Condition="$([MSBuild]::IsOSPlatform('Linux')) and !$(NETCoreSdkRuntimeIdentifier.Contains('musl')) and !$(NETCoreSdkRuntimeIdentifier.StartsWith('alpine'))">linux-$(_AsmInlineCpu)</_AsmInlineMachine>
-    <_AsmInlineTools>$(AsmInlineToolsPath)</_AsmInlineTools>
-    <_AsmInlineTools Condition="'$(_AsmInlineTools)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../tools/$(_AsmInlineMachine)'))</_AsmInlineTools>
+    <!-- A folder that the project names counts from the project's own, wherever the build was started. -->
+    <_AsmInlineTools Condition="'$(AsmInlineToolsPath)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(AsmInlineToolsPath)'))</_AsmInlineTools>
+    <_AsmInlineTools Condition="'$(AsmInlineToolsPath)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../tools/$(_AsmInlineMachine)'))</_AsmInlineTools>
     <!-- The build step runs on the .NET that builds the project, with the compiler library of the same SDK: it knows exactly the C# that the compiler
          behind it knows. MSBuild in Visual Studio has a compiler of its own, for .NET Framework, so the place is named and not asked for. -->
     <_AsmInlineDotnet>$(DOTNET_HOST_PATH)</_AsmInlineDotnet>
@@ -72,7 +73,8 @@
     <Error Condition="'$(AllowUnsafeBlocks)' != 'true'" Code="ASM0295" Text="Assembly in C# needs AllowUnsafeBlocks, and this project switches it off. Your own code need not be unsafe; the C# that the package writes for the assembly is." />
     <!-- .NET 8 itself begins with C# 12, so this is a project that asks for less. A name such as latest is new enough. -->
     <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(LangVersion)', '^(iso-?[12]|[1-9]|7\.[0-3]|1[01])(\.0)?$', System.Text.RegularExpressions.RegexOptions.IgnoreCase))" Code="ASM0297" Text="Assembly in C# needs C# 12 or later, and this project asks for C# $(LangVersion). Without LangVersion it gets the C# of its target framework, which is new enough." />
-    <Error Condition="!Exists('$(_AsmInlineTools)')" Code="ASM0293" Text="AsmFoundation.Sdk.InlineAssembly has no assemblers for this build machine ($(NETCoreSdkRuntimeIdentifier)). It has them for Windows and Linux with x64 and ARM64 and for macOS with ARM64. Install NASM and LLVM, and set AsmInlineToolsPath to a folder with nasm and llvm-mc." />
+    <Error Condition="'$(AsmInlineToolsPath)' != '' and !Exists('$(_AsmInlineTools)')" Code="ASM0293" Text="There is no folder $(_AsmInlineTools). The one that AsmInlineToolsPath names has to hold nasm and llvm-mc." />
+    <Error Condition="'$(AsmInlineToolsPath)' == '' and !Exists('$(_AsmInlineTools)')" Code="ASM0293" Text="AsmFoundation.Sdk.InlineAssembly has no assemblers for this build machine ($(NETCoreSdkRuntimeIdentifier)). It has them for Windows and Linux with x64 and ARM64 and for macOS with ARM64. Install NASM and LLVM, and set AsmInlineToolsPath to a folder with nasm and llvm-mc." />
     <PropertyGroup>
       <!-- Combine, because the obj folder may be anywhere: UseArtifactsOutput and programs of a single file give a full path. -->
       <_AsmInlineOut>$([MSBuild]::NormalizeDirectory($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'asm'))))</_AsmInlineOut>

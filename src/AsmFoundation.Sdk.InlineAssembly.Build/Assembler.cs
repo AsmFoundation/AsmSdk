@@ -270,7 +270,8 @@ internal sealed class Assembler(string tools, string work, Severities severities
     private void Run(string tool, IEnumerable<string> arguments, Regex message, Listing listing, bool speaks)
     {
         string path = Path.Combine(tools, tool + (OperatingSystem.IsWindows() ? ".exe" : ""));
-        if (!File.Exists(path)) throw new AsmException($"AsmFoundation.Sdk.InlineAssembly : error ASM0293: The package has no {tool} for this machine ({path}). Assembly in C# can be built on Windows and Linux with x64 and ARM64, and on macOS with ARM64");
+        // The package's own folder has both of them or is not there at all, and then the targets have said so. So this is a folder that the project names.
+        if (!File.Exists(path)) throw new AsmException($"AsmFoundation.Sdk.InlineAssembly : error ASM0293: There is no {Path.GetFileName(path)} in {tools}. The folder that AsmInlineToolsPath names has to hold nasm and llvm-mc");
         Process process;
         try { process = Process.Start(new ProcessStartInfo(Runnable(path), arguments) { RedirectStandardError = true, RedirectStandardOutput = true })!; }
         catch (System.ComponentModel.Win32Exception e) { throw new AsmException($"AsmFoundation.Sdk.InlineAssembly : error ASM0293: {tool} could not be started: {e.Message} ({path})"); }

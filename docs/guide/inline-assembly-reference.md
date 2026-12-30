@@ -143,6 +143,15 @@ Instructions of one extension (`crc32`, `aesenc`, `popcnt`) need a CPU that has 
 | `AsmInlineToolsPath` | A folder with `nasm` and `llvm-mc` that the build uses instead of the package's own. For machines that the package has none for: Alpine Linux, a Mac with an Intel processor. Programs run there without it |
 | `AllowUnsafeBlocks` | The package sets it to `true` when the project says nothing. The C# that it generates is unsafe, yours need not be |
 
+To build on Alpine Linux, take its own assemblers (these are the names in Alpine 3.24):
+
+```sh
+apk add nasm llvm22
+mkdir ~/asm-tools
+ln -s /usr/bin/nasm /usr/lib/llvm22/bin/llvm-mc ~/asm-tools
+dotnet build -p:AsmInlineToolsPath=$HOME/asm-tools
+```
+
 `ASM_INSIDE=0` in a program's environment makes it call every text instead of having it inside. If something is wrong
 with it and right without, please report that.
 
@@ -191,7 +200,7 @@ any other rule: `dotnet_diagnostic.ASM0206.severity = none`.
 | `ASM0290` | The value's type fits into no register | Its address, or a type that does |
 | `ASM0291` | The text and its values need more registers than there are | Several values in one array or struct, by its address |
 | `ASM0292` | Native AOT has made a program that is neither for Windows nor for Linux, or its file ends too early | |
-| `ASM0293` | The package has no assemblers for the machine that builds | `AsmInlineToolsPath` |
+| `ASM0293` | The package has no assemblers for the machine that builds, or the project's own folder lacks them | `AsmInlineToolsPath`, above |
 | `ASM0294` | The .NET SDK is older than 10 | Install a newer one. The project's target framework may stay |
 | `ASM0295` | The project sets `AllowUnsafeBlocks` to `false` | Leave it out |
 | `ASM0296` | The build step could not start | `dotnet build -v:n` shows why |
