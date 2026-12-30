@@ -182,14 +182,25 @@ public sealed partial class ExampleGalleryTests
             const numbers = figure.querySelector(".ex-numbers"), find = (what) => figure.querySelector(what);
             const all = (what) => [...figure.querySelectorAll(what)];
             told[name] = await {
-              carry: () => ["x64", "arm64"].map((cpu) => {
-                find(`button[data-cpu="${cpu}"]`).click();          // begins again, with two new numbers
-                const number = (row) => BigInt("0x" + [...find("table").rows[row].cells].slice(1).map((cell) => cell.textContent).join(""));
-                const sum = (number(1) + number(2)).toString(16).padStart(24, "0"), step = find('button[data-do="step"]');
-                let steps = 0;
-                while (numbers.textContent.startsWith("part") && steps < 100) { step.click(); steps++; }
-                return `${steps} steps, ${numbers.textContent.replaceAll(" ", "") === sum ? "right" : `${numbers.textContent} and not ${sum}`}`;
-              }),
+              carry: async () => {
+                // It once lost its last columns on an ordinary laptop: between the site's two menus there were 650 pixels, and it
+                // went by the window's 1280. So it gets every width that a page can give it, from a small phone's on. The site's
+                // letters are wider than others, and with others everything would fit.
+                if (!(await document.fonts.load('500 1em "Martian Mono"')).length) throw new Error("the site's letters are missing, so no width says anything");
+                return ["x64", "arm64"].map((cpu) => {
+                  find(`button[data-cpu="${cpu}"]`).click();        // begins again, with two new numbers
+                  const number = (row) => BigInt("0x" + [...find("table").rows[row].cells].slice(1).map((cell) => cell.textContent).join(""));
+                  const sum = (number(1) + number(2)).toString(16).padStart(24, "0"), step = find('button[data-do="step"]'), cut = [];
+                  let steps = 0;
+                  while (numbers.textContent.startsWith("part") && steps < 100) { step.click(); steps++; }
+                  for (let width = 288; width <= 1010; width++) {
+                    figure.style.width = `${width}px`;
+                    if (all("pre, .ex-parts, .ex-parts > *").some((part) => part.scrollWidth > part.clientWidth + 1)) cut.push(width);
+                  }
+                  figure.style.width = "";
+                  return `${steps} steps, ${numbers.textContent.replaceAll(" ", "") === sum ? "right" : `${numbers.textContent} and not ${sum}`}, ${cut.length ? `cut off at ${cut.length} widths from ${cut[0]} to ${cut.at(-1)}` : "nothing cut off"}`;
+                });
+              },
               clear: async () => {
                 await until(name, () => numbers.textContent.includes("ms a picture"));
                 const chosen = new DataTransfer(), input = find('input[type="file"]');
@@ -290,8 +301,9 @@ public sealed partial class ExampleGalleryTests
         if (program is null) Assert.Skip("No Chrome, Chromium or Edge to open the example pages with here");
         // Some machines ask for less motion, such as GitHub's Macs and Windows servers. Nothing moves by itself then, and this
         // test waits for things that move. So its page gives the answer to that question. It also keeps the reasons of
-        // figures that give up, because nobody reads the console here.
-        var page = new StringBuilder("<!doctype html><meta charset=\"utf-8\"><title>The live figures</title><script>matchMedia = () => ({ matches: false }); const said = []; console.warn = (...what) => said.push(what.join(' '));</script><article>\n");
+        // figures that give up, because nobody reads the console here. It looks as the site does: DocFX's own style sheet is
+        // not here, and the one rule of it that every measure builds on stands in front of the site's.
+        var page = new StringBuilder("<!doctype html><meta charset=\"utf-8\"><title>The live figures</title><style>*, ::before, ::after { box-sizing: border-box; }</style><link rel=\"stylesheet\" href=\"/template/public/main.css\"><script>matchMedia = () => ({ matches: false }); const said = []; console.warn = (...what) => said.push(what.join(' '));</script><article>\n");
         var names = new List<string>();
         foreach (string file in Directory.GetFiles(Page(), "*.md").Order(StringComparer.Ordinal))
         {
@@ -315,7 +327,7 @@ public sealed partial class ExampleGalleryTests
         JsonElement told = await browser.Evaluate(EveryFigure, TestContext.Current.CancellationToken);
 
         // Five parts, and what stands in front of the loop and behind it. ARM64 needs two instructions more to add to memory.
-        Assert.Equal([$"{1 + 5 * 6 + 1} steps, right", $"{1 + 5 * 8 + 1} steps, right"], Texts(told.GetProperty("carry")));
+        Assert.Equal([$"{1 + 5 * 6 + 1} steps, right, nothing cut off", $"{1 + 5 * 8 + 1} steps, right, nothing cut off"], Texts(told.GetProperty("carry")));
         if (told.TryGetProperty("clear", out JsonElement clear)) Assert.Equal("The browser cannot play this film.", clear.GetString());
         Assert.Equal("false, true, true, 1", told.GetProperty("recording").GetString());
 

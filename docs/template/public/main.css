@@ -841,13 +841,16 @@ html.wasm-demo-full-open { overflow: hidden; }
 .ex-says { margin: 0; padding-top: 0.6rem; border-top: 1px solid #17302d; font: 600 0.9rem/1.45 "Archivo", system-ui, sans-serif; color: #7fa39c; min-height: 3.6em; }
 .ex-says.ex-broken { color: #ffb454; }
 @media (max-width: 640px) { .ex-suspects { grid-template-columns: 1fr; } .ex-suspects ul { border-right: 0; border-bottom: 1px solid #17302d; } }
-/* Two numbers and the loop that adds them (media/carry/carry.js): on the left the text, on the right what it works on. */
+/* Two numbers and the loop that adds them (media/carry/carry.js): on the left the text, on the right what it works on. It goes by the room that
+   the page gives it and not by the window: between the site's two menus a window of 1280 pixels leaves 650. A letter of the text is 0.7 of its
+   size wide, a line of the program has 32 and a row of the table 25; what is taken off in front are the edges and the space between the cells. */
+.ex-carry .ex-stage { container-type: inline-size; }
 .ex-adder { display: grid; grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); border: 1px solid var(--asm-paper-line); border-radius: 4px 4px 0 0; background: var(--asm-night-deep); color: var(--asm-mist); }
-.ex-adder .ex-listing { max-height: none; margin: 0; padding: 0.9rem 0; border-right: 1px solid #17302d; line-height: 1.75; }
+.ex-adder .ex-listing { max-height: none; margin: 0; padding: 0.9rem 0; border-right: 1px solid #17302d; border-radius: 0; line-height: 1.75; }
 .ex-adder .ex-listing span { padding: 0 1.1rem; }
 .ex-adder .ex-now { background: #12312e; box-shadow: inset 3px 0 0 #3eea8c; }
 .ex-parts { display: flex; flex-direction: column; min-width: 0; min-height: 19.5rem; padding: 0.9rem 1.1rem; }
-.ex-parts table { width: auto; margin: 0 0 0.9rem -0.25rem; /* the space between its cells also stands in front of the first */ border-collapse: separate; border-spacing: 0.25rem 0.2rem; font: 500 min(0.95rem, 3.2vw)/1.5 var(--bs-font-monospace); }
+.ex-parts table { width: auto; margin: 0 0 0.9rem -0.25rem; /* the space between its cells also stands in front of the first */ border-collapse: separate; border-spacing: 0.25rem 0.2rem; font: 500 min(0.95rem, (100cqw - 7.3rem) / 17.5)/1.5 var(--bs-font-monospace); }
 .ex-parts :is(th, td) { padding: 0.1rem 0.45rem; border: 0; border-radius: 4px; background: none; color: inherit; font-weight: 500; text-align: center; }
 .ex-parts th { padding-left: 0; text-align: left; color: #7fa39c; }
 .ex-parts td { min-width: 3.4rem; height: 1.75rem; }
@@ -860,11 +863,16 @@ html.wasm-demo-full-open { overflow: hidden; }
 .ex-parts dd { min-width: 1.6em; margin: 0; padding: 0 0.35rem; border-radius: 4px; text-align: center; }
 .ex-parts dd.ex-one { background: #ffb454; color: #04211f; font-weight: 700; }
 .ex-parts .ex-says { margin-top: auto; color: var(--asm-mist); }
-@media (max-width: 720px) {
+@container (max-width: 40rem) {
   .ex-adder { grid-template-columns: 1fr; }
-  .ex-adder .ex-listing { border-right: 0; border-bottom: 1px solid #17302d; }
+  .ex-adder .ex-listing { border-right: 0; border-bottom: 1px solid #17302d; font-size: min(0.84rem, (100cqw - 2.4rem) / 22.4); }
+}
+@container (max-width: 26rem) or ((min-width: 40.01rem) and (max-width: 47rem)) {
   .ex-parts td { min-width: 0; }
   .ex-parts :is(th, td) { padding: 0.1rem 0.25rem; }
+}
+@container (min-width: 40.01rem) and (max-width: 47rem) {
+  .ex-parts table { font-size: min(0.95rem, (100cqw - 28.3rem) / 17.5); }
 }
 .ex-start { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 0.8rem 1.6rem; border: 0; border-radius: 6px; box-shadow: 0 4px 24px rgb(0 0 0 / 0.5); font: 700 1.15rem "Archivo", system-ui, sans-serif; color: #04211f; background: #3eea8c; cursor: pointer; }
 .ex-start:hover { background: #6ff2ab; }
