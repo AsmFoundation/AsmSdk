@@ -1,0 +1,23 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    War: the module of the screensaver "The Folding War". It moves a million painted soldiers in 4,096 regiments, lets
+    them fight, and sorts those that are in the picture, so that whoever stands in front is drawn last (war.wasm.s). The
+    page in ../Web paints them.
+
+    ../Pixels/Pixels.asmproj explains the settings; the three modules are built alike. This one may ask for 64 MiB.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>war</AssemblyName>
+    <AsmLlvmMcFlags>-mattr=+atomics</AsmLlvmMcFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <AsmIncludeDirectory Include="../Shared/" />
+    <None Include="../Shared/*.inc" />
+    <LinkerArg Include="--shared-memory" />
+    <LinkerArg Include="--import-memory" />
+    <LinkerArg Include="--initial-memory=131072" />
+    <LinkerArg Include="--max-memory=67108864" />
+    <LinkerArg Include="--extra-features=atomics,bulk-memory" />
+  </ItemGroup>
+</Project>

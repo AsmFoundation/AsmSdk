@@ -4,10 +4,16 @@ _disableAffix: true
 ---
 # Examples
 
-Thirteen small programs. Each one shows something that assembly can do now. The line on top is what you
-type, and the picture under it is what you get. Open one to try it: ten of them run right there, in your
-browser.
+Three screensavers and thirteen small programs. Each one shows something that assembly can do now. The line
+on top is what you type, and the picture under it is what you get. Open one to try it: the screensavers and
+ten of the programs run right there, in your browser.
 
+<h2 id="screensavers">Screensavers</h2>
+<div class="ex-cards">
+<a class="ex-card" href="pixels.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Screensavers/Web</span><span class="ex-pic"><video src="media/pixels.mp4" poster="media/pixels.jpg" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>Every pixel is real</strong><span>A world of 33 million grains. Each one falls, flows, burns or melts by itself.</span></span></a>
+<a class="ex-card" href="horde.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Screensavers/Web</span><span class="ex-pic"><video src="media/horde.mp4" poster="media/horde.jpg" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>The Horde</strong><span>A million of the undead climb over each other until the pile is as high as the wall.</span></span></a>
+<a class="ex-card" href="war.md"><span class="ex-cmd"><b>&gt;</b> dotnet run --project Screensavers/Web</span><span class="ex-pic"><video src="media/war.mp4" poster="media/war.jpg" autoplay muted loop playsinline aria-hidden="true"></video></span><span class="ex-say"><strong>The Folding War</strong><span>A painting in which a million soldiers fight, with heroes, dragons and gold leaf.</span></span></a>
+</div>
 <h2 id="run">Where assembly can run</h2>
 <div class="ex-cards">
 <a class="ex-card" href="clear.md"><span class="ex-cmd"><b>&gt;</b> ffplay -vf frei0r=clear dive.mp4</span><span class="ex-pic"><img src="media/clear.jpg" alt=""></span><span class="ex-say"><strong>Add an effect to ffmpeg</strong><span>One file of 3 KB takes the haze out of a video. ffmpeg and video editors load it.</span></span></a>
@@ -42,7 +48,7 @@ cd AsmSdk/samples
 The commands on this page and on each example's page start from there. Rain needs its package first
 (`dotnet pack Fibers`). `flame.cs` and `silk.cs` are in the folders `Flame` and `Silk`, Turbo's race
 is in `Turbo`, and [ffmpeg has to be told](clear.md) where its effect is. Colors and Guard have x64 and
-ARM64 sources, and Gears and Turbo are WebAssembly. The other nine are x64 assembly. What runs at the top
+ARM64 sources, and Gears, Turbo and the screensavers are WebAssembly. The other nine are x64 assembly. What runs at the top
 of an example's page is its WebAssembly version, and most samples keep that in a folder called `Page`.
 
 To use one in a repository of your own, copy its folder next to a `global.json` that names the SDK:
@@ -80,7 +86,7 @@ gRPC. That page has the figures for one processor too, and what GrpcAsm does not
 Every example runs in AsmSdk's end-to-end tests on every push. Five machines run them, with Windows,
 Linux and macOS, on x64 and ARM64. Each page says at its end what is checked, and where. The tests are
 [`ExampleGalleryTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleGalleryTests.cs)
-for the thirteen above,
+for the sixteen above,
 [`ExampleTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/ExampleTests.cs)
 for Crc32C, WordCount and HexDump, and
 [`CallerTests`](https://github.com/AsmFoundation/AsmSdk/blob/main/tests/AsmSdk.Tests/CallerTests.cs)

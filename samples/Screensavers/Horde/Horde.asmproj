@@ -1,0 +1,22 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Horde: the module of the screensaver "The Horde". It moves a million bodies, lets them climb over each other, and
+    lists the ones that the camera sees (horde.wasm.s). The page in ../Web draws them.
+
+    ../Pixels/Pixels.asmproj explains the settings; the three modules are built alike. This one may ask for 96 MiB.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>horde</AssemblyName>
+    <AsmLlvmMcFlags>-mattr=+atomics</AsmLlvmMcFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <AsmIncludeDirectory Include="../Shared/" />
+    <None Include="../Shared/*.inc" />
+    <LinkerArg Include="--shared-memory" />
+    <LinkerArg Include="--import-memory" />
+    <LinkerArg Include="--initial-memory=131072" />
+    <LinkerArg Include="--max-memory=100663296" />
+    <LinkerArg Include="--extra-features=atomics,bulk-memory" />
+  </ItemGroup>
+</Project>

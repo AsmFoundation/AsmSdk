@@ -19,7 +19,7 @@ namespace AsmSdk.Tests;
 
 /// <summary>
 /// The small programs that open the documentation's Examples section. Eight of them are in this
-/// file, and each of the others has one of its own (ExampleGalleryTests.Clear.cs and so on): Colors
+/// file, and each of the others, the screensavers too, has one of its own (ExampleGalleryTests.Clear.cs and so on): Colors
 /// (a SQLite extension), Postcard (a web server alone in its container), Gears (a web page that uses
 /// SIMD, threads and the graphics chip), Live (code swapped while it runs), Guard (calling-convention
 /// mistakes found by a test), Cycles (loops generated during the build), Fibers (new instructions
@@ -409,7 +409,7 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
             ["/gravity.relaxed.wasm"] = ("application/wasm", GearsModule("Relaxed", "gravity.relaxed.wasm")),
         };
         Assert.Equal(Directory.GetFiles(wwwroot).Length, files.Count - 3);      // "/" and the modules are not in it
-        using var server = new GearsServer();
+        using var server = new SampleServer("Gears", "Web", "bin", "Release", "net10.0", "gears.dll");
         using var client = new HttpClient { BaseAddress = server.Address };
         foreach ((string path, (string type, string file)) in files)
         {
@@ -472,7 +472,7 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
         string? program = Browser.Find();
         if (program is null) Assert.Skip("No Chrome, Chromium or Edge to open the page of Gears with here");
 
-        using var server = new GearsServer();
+        using var server = new SampleServer("Gears", "Web", "bin", "Release", "net10.0", "gears.dll");
         using var browser = new Browser(program, new Uri(server.Address, "?threads=4"), "gears");
         JsonElement page = await browser.Evaluate(EveryGear, TestContext.Current.CancellationToken);
 
@@ -502,6 +502,18 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
         Assert.True(quotes.Length >= 10, $"only {quotes.Length} pieces of code found in the guide");
         Assert.All(quotes, quote => Assert.True(files.Any(file => file.Contains(quote, StringComparison.Ordinal)), $"in no file of the example:\n{quote}"));
 
+        LinksLeadSomewhere(guide);
+
+        // A checkout on Windows may have other line ends than the text above.
+        static string Read(string file) => File.ReadAllText(file).ReplaceLineEndings("\n");
+    }
+
+    /// <summary>
+    /// Fails when a sample's README links to a file of this repository, or to a page or heading of the site, that is not there.
+    /// </summary>
+    /// <param name="guide">The README's text. Its links are whole addresses, because GitHub shows it too.</param>
+    private static void LinksLeadSomewhere(string guide)
+    {
         string[] linked = [.. Regex.Matches(guide, @"https://github\.com/AsmFoundation/AsmSdk/blob/main/([^)\s]+)").Select(link => link.Groups[1].Value)];
         Assert.NotEmpty(linked);
         Assert.All(linked, file => Assert.True(File.Exists(Path.Combine(Repo.Root, file)), $"the guide links to {file}, which is not there"));
@@ -519,9 +531,6 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
                     .Select(line => Regex.Replace(line.TrimStart('#').Trim().ToLowerInvariant(), "[^a-z0-9 -]", "").Replace(' ', '-')));
             }
         });
-
-        // A checkout on Windows may have other line ends than the text above.
-        static string Read(string file) => File.ReadAllText(file).ReplaceLineEndings("\n");
     }
 
     // ---- Live ----
@@ -905,14 +914,18 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
         }
     }
 
-    /// <summary>The web server of Gears, the sample's own program, on a free port of this machine.</summary>
-    private sealed class GearsServer : IDisposable
+    /// <summary>The web server of a sample, the sample's own program, on a free port of this machine.</summary>
+    private sealed class SampleServer : IDisposable
     {
-        private readonly Conversation _program = new("dotnet", [Repo.Sample("Gears", "Web", "bin", "Release", "net10.0", "gears.dll"), "--urls", "http://127.0.0.1:0"]);
+        private readonly Conversation _program;
 
         /// <summary>Starts it and waits until it says which port it got.</summary>
-        public GearsServer()
+        /// <param name="assembly">The program's .dll, as a path under samples/.</param>
+        /// <exception cref="System.ComponentModel.Win32Exception">There is no dotnet to start it with.</exception>
+        /// <remarks>The test fails, with the server's own words, when it ends or says nothing for too long.</remarks>
+        public SampleServer(params string[] assembly)
         {
+            _program = new Conversation("dotnet", [Repo.Sample(assembly), "--urls", "http://127.0.0.1:0"]);
             try
             {
                 Address = new Uri(_program.WaitFor(@"Now listening on: (http://127\.0\.0\.1:\d+)").Groups[1].Value);
@@ -965,7 +978,7 @@ public sealed partial class ExampleGalleryTests(SdkUnderTest sdk)
             }
             catch
             {
-                _program.Dispose();     // as in GearsServer
+                _program.Dispose();     // as in SampleServer
                 throw;
             }
         }

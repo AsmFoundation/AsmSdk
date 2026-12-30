@@ -1,0 +1,28 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Pixels: the module of the screensaver "Every pixel is real". It moves every grain of a world of up to 33
+    million cells (pixels.wasm.s). The page in ../Web draws it.
+
+    The three modules of this folder are built alike:
+      - ../Shared has what they share, as include files: crew.inc (the threads) and words.inc (macros). The
+        None item makes the build look at them too, so a change there assembles this module again.
+      - "+atomics", "shared-memory", "import-memory" and "extra-features" are what threads need. The Gears
+        example (samples/Gears) explains them one by one.
+      - The page makes the memory, as large as the world it wants. "max-memory" is the most it may ask for:
+        128 MiB. The module itself needs little: "initial-memory" is only its tables.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>browser-wasm</RuntimeIdentifiers>
+    <AssemblyName>pixels</AssemblyName>
+    <AsmLlvmMcFlags>-mattr=+atomics</AsmLlvmMcFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <AsmIncludeDirectory Include="../Shared/" />
+    <None Include="../Shared/*.inc" />
+    <LinkerArg Include="--shared-memory" />
+    <LinkerArg Include="--import-memory" />
+    <LinkerArg Include="--initial-memory=131072" />
+    <LinkerArg Include="--max-memory=134217728" />
+    <LinkerArg Include="--extra-features=atomics,bulk-memory" />
+  </ItemGroup>
+</Project>

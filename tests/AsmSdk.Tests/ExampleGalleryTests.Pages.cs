@@ -32,6 +32,8 @@ public sealed partial class ExampleGalleryTests
         ("gears/gravity.relaxed.wasm", "Gears/Relaxed/bin/Release/freestanding/browser-wasm/gravity.relaxed.wasm"),
         ("guard/suspects.asm", "Guard/Suspects/suspects.asm"),
         ("live/scene.wasm", "Live/Page/bin/Release/freestanding/browser-wasm/scene.wasm"),
+        .. SaverFiles().Select(file => ($"screensavers/{file}", $"Screensavers/Web/wwwroot/{file}")),
+        .. Savers.Select(saver => ($"screensavers/{saver.Name}.wasm", SaverModule(saver))),
         ("silk/orbit.wasm", "Silk/Orbit/bin/Release/freestanding/browser-wasm/orbit.wasm"),
         ("sprint/bars.wasm", "Sprint/Page/bin/Release/freestanding/browser-wasm/bars.wasm"),
     ];

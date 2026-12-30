@@ -50,6 +50,10 @@
     <Project Path="Live/Host/Host.csproj" />
     <Project Path="Postcard/Postcard.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Postcard/Page/PostcardPage.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Screensavers/Horde/Horde.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Screensavers/Pixels/Pixels.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Screensavers/War/War.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="Screensavers/Web/Screensavers.csproj" />
     <Project Path="Silk/Orbit/Orbit.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Sprint/Lambda/Lambda.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="Sprint/Bars/Bars.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />

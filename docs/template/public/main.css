@@ -845,6 +845,15 @@ html.wasm-demo-full-open { overflow: hidden; }
 .ex-start:hover { background: #6ff2ab; }
 .ex-start:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
 .ex-start:disabled { opacity: 0.7; cursor: progress; }
+/* A screensaver: a film of it, and after a click the saver itself in a frame (examples/media/screensavers/live.js). */
+.ex-starts { position: absolute; inset: 0; display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; align-content: center; justify-content: center; }
+.ex-starts .ex-start { position: static; margin: 0; }
+.ex-full { padding: 0.8rem 1.2rem; border: 1px solid rgb(255 255 255 / 0.55); border-radius: 6px; font: 600 1.05rem "Archivo", system-ui, sans-serif; color: #ffffff; background: rgb(4 14 14 / 0.72); cursor: pointer; }
+.ex-full:hover { background: #041010; border-color: #ffffff; }
+.ex-full:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+.ex-full kbd { margin-left: 0.5rem; padding: 0.05rem 0.45rem; border-radius: 4px; font: inherit; font-size: 0.86em; color: inherit; background: rgb(255 255 255 / 0.18); }
+.ex-saver iframe { width: 100%; aspect-ratio: 16 / 9; background: #000000; }
+.ex-saver .ex-stage:fullscreen :is(iframe, video) { width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; border-radius: 0; object-fit: cover; }
 .ex-wrong { color: #ff8f6b; }
 [data-bs-theme="light"] .ex-wrong { color: #b3401a; }
 .ex-live .wasm-demo-controls { font-size: 0.92rem; }

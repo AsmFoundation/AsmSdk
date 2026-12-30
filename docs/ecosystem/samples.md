@@ -11,11 +11,12 @@ command (`linux-x64;wasi-wasm`).
 In a clone, `dotnet build` and `dotnet run` work in the folder at once: its `global.json` names a
 published version of the SDK, and nuget.org has it.
 
-**The gallery** opens the [Examples](../examples/index.md): thirteen small programs, each showing one
-thing that assembly can do with the SDK.
+**The gallery** opens the [Examples](../examples/index.md): three screensavers and thirteen small programs, each
+showing one thing that assembly can do with the SDK.
 
 | Sample | Shows | Runs on |
 |---|---|---|
+| `Screensavers` ([`Pixels`](../examples/pixels.md), [`Horde`](../examples/horde.md), [`War`](../examples/war.md), `Web`) | three worlds in a web page, moved by every core: a million bodies or 33 million grains sixty times a second; three WebAssembly modules that share include files (`AsmIncludeDirectory`), macros that give names to WebAssembly's numbered locals, and a crew of threads that any module can take over | browsers with WebGL 2; the modules in Node |
 | [`Clear`](../examples/clear.md) | a video effect that ffmpeg and MLT load (a frei0r plugin): a library whose file name and nine functions its host decides, two `STRUCT` lines for what the host asks, `malloc` through the PLT | Windows and Linux x64 |
 | [`Turbo`](../examples/turbo.md) | functions that take the places of FFmpeg's own in a published ffmpeg.wasm: a module that lives in another program's memory (`--import-memory`, no data), macros that make 84 functions out of a few, and JavaScript that writes into a running program's table | WebAssembly: every browser with SIMD, Node.js |
 | [`Flame`](../examples/flame.md) (`Profiler`, `flame.cs`, `Shop`) | a .NET profiler: COM objects laid out in assembly, two functions that leave every register as it was, notes from many threads without a lock, a file mapped into memory; a C# file that runs it, through `#:project` | Windows and Linux x64, .NET 10 and later |
@@ -124,6 +125,7 @@ its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
   vector length up to 300; Postcard's answers, its size and its container; new code in a program
   that goes on running, a typo included; the web page's gears against double precision, its threads
   against one thread bit for bit, the page in a browser, and every piece of code its guide quotes;
+  the screensavers' worlds, in which nothing gets lost, equal to the last bit for one thread and for four;
   the exact mistakes the guard names on each platform; one run of the generator for four platforms;
   the Fibers package, and Rain's picture, equal on Windows, Linux and macOS; Silk's engine, bit for
   bit against C#; the calls that Flame's profiler notes, against a program whose calls are known;

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    Screensavers: the web server of the three screensavers (Program.cs) and their page (wwwroot).
+
+    The references build the modules first. A module is a file for the browser and not for this program, so the Content
+    items put it among the page's files. Link is its address, and ContentRoot the folder that it really lies in.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>screensavers</AssemblyName>
+    <RootNamespace>Samples.Screensavers</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <ModuleFolder>bin/$(Configuration)/freestanding/browser-wasm/</ModuleFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Pixels/Pixels.asmproj" />
+    <ProjectReference Include="../Horde/Horde.asmproj" />
+    <ProjectReference Include="../War/War.asmproj" />
+    <Content Include="../Pixels/$(ModuleFolder)pixels.wasm" Link="wwwroot/pixels.wasm" ContentRoot="$(MSBuildProjectDirectory)/../Pixels/$(ModuleFolder)" />
+    <Content Include="../Horde/$(ModuleFolder)horde.wasm" Link="wwwroot/horde.wasm" ContentRoot="$(MSBuildProjectDirectory)/../Horde/$(ModuleFolder)" />
+    <Content Include="../War/$(ModuleFolder)war.wasm" Link="wwwroot/war.wasm" ContentRoot="$(MSBuildProjectDirectory)/../War/$(ModuleFolder)" />
+  </ItemGroup>
+</Project>

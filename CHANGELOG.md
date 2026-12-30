@@ -43,6 +43,14 @@ Each SDK release names the one it was tested with.
     `samples/consumers/Rain`, which uses it.
   - `samples/Silk`: `silk.cs`, one C# file that names an assembly project with `#:project`.
   - `ExampleGalleryTests` checks what their pages say, on all five build machines.
+- **Three screensavers open the Examples.** `samples/Screensavers` is one page with F11 for the full screen and
+  three WebAssembly modules, each of which keeps a whole world moving on all cores: *Every pixel is real*
+  (up to 33 million grains that fall, flow and burn), *The Horde* (a million bodies that climb over each other and over
+  a wall) and *The Folding War* (a million painted soldiers, sorted from back to front for every picture). WebGL 2
+  draws them, and there is no picture, model or film among the files. When a saver starts, it tries out the processor and
+  the graphics chip and takes what they can carry: a small chip gets fewer bodies and a smaller picture, which the browser
+  enlarges. They play in their pages on the site, too. The modules share two include files: `crew.inc`, threads that a
+  module can take over as they are, and `words.inc`, macros that give names to WebAssembly's numbered locals.
 - **The examples run in their pages.** Where a page of the gallery had a picture, there is now something to
   try. Eight samples got a WebAssembly version for that, most of them in a folder `Page`: Clear works on the
   reader's own film, Colors is a guest in SQLite's own module, Postcard answers real requests in a service

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screensavers</title>
+<link rel="icon" href="data:,">
+<!--
+  The page of the three screensavers. The picture fills it. The words on it leave after three seconds, together with
+  the mouse pointer, and come back when it moves. saver.mjs does all that.
+
+  Nothing here comes from another site. Under the two headers that threads need (Program.cs), the browser refuses every
+  file whose site does not allow it.
+-->
+<style>
+  :root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; color: #f4efe6; background: #000; }
+  body { margin: 0; height: 100vh; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #words { position: fixed; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px;
+    padding: 90px 28px 24px; background: linear-gradient(#0000, #000000b8); transition: opacity .7s; }
+  #words.gone { opacity: 0; pointer-events: none; }
+  #shows { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; cursor: pointer; }
+  #shows button { opacity: .62; border-bottom: 2px solid #0000; }
+  #shows button:hover { opacity: 1; }
+  #shows button[aria-pressed="true"] { opacity: 1; font-weight: 600; border-color: currentColor; }
+  #numbers { margin: 6px 0 0; font-size: .92rem; min-height: 1.3em; font-variant-numeric: tabular-nums; }
+  #full { padding: 8px 14px; border: 1px solid #ffffff59; border-radius: 6px; background: #0000008c; }
+  #full:hover { background: #000; border-color: #fff; }
+  kbd { font: inherit; margin-left: 10px; padding: 1px 7px; border-radius: 4px; background: #ffffff26; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .loading canvas { visibility: hidden; }
+  @media (max-width: 560px) { #words { padding: 60px 16px 14px; } #numbers { font-size: .82rem; } }
+</style>
+</head>
+<body class="loading">
+<canvas></canvas>
+<div id="words">
+  <div>
+    <div id="shows" role="group" aria-label="Which one plays">
+      <button type="button" data-show="pixels">Every pixel is real</button>
+      <button type="button" data-show="horde">The Horde</button>
+      <button type="button" data-show="war">The Folding War</button>
+    </div>
+    <p id="numbers" role="status"></p>
+  </div>
+  <button type="button" id="full"><span>Full screen</span><kbd>F11</kbd></button>
+</div>
+<script type="module" src="saver.mjs"></script>
+</body>
+</html>

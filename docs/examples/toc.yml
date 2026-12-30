@@ -1,5 +1,13 @@
 - name: Overview
   href: index.md
+- name: Screensavers
+  items:
+  - name: "Every pixel is real: 33 million grains"
+    href: pixels.md
+  - name: "The Horde: a million at the wall"
+    href: horde.md
+  - name: "The Folding War: a million soldiers"
+    href: war.md
 - name: Where assembly can run
   items:
   - name: "Clear: add an effect to ffmpeg"

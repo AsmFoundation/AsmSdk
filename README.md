@@ -277,6 +277,9 @@ The documentation site, [asmfoundation.github.io/AsmSdk](https://asmfoundation.g
   [Extending the build](https://asmfoundation.github.io/AsmSdk/guide/extending.html) ·
   [Troubleshooting](https://asmfoundation.github.io/AsmSdk/guide/troubleshooting.html)
 - **[Examples](https://asmfoundation.github.io/AsmSdk/examples/index.html)** -
+  [a world of 33 million grains](https://asmfoundation.github.io/AsmSdk/examples/pixels.html) ·
+  [a million of the undead at a wall](https://asmfoundation.github.io/AsmSdk/examples/horde.html) ·
+  [a painting in which a million soldiers fight](https://asmfoundation.github.io/AsmSdk/examples/war.html) ·
   [an effect for ffmpeg](https://asmfoundation.github.io/AsmSdk/examples/clear.html) ·
   [a faster ffmpeg.wasm](https://asmfoundation.github.io/AsmSdk/examples/turbo.html) ·
   [a profiler inside .NET](https://asmfoundation.github.io/AsmSdk/examples/flame.html) ·
