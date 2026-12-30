@@ -297,9 +297,9 @@ A text is checked while you write it, in Visual Studio, VS Code and Rider:
 - **A light bulb corrects** a mistyped word, and writes the question for the other CPUs behind a text for one.
 - **It also writes a translation down**: "Write the ARM64 translation down as asm.arm64" puts the text for ARM64 below
   the other one, to read it or to make it better by hand.
-- **Names and instructions are completed** as you type. In VS Code the list opens behind the quotation mark and behind
-  each blank; for the first word of a line in a longer text press Ctrl+Space. Rider takes the list from packages
-  since its version 2025.2.
+- **Names and instructions are completed** as you type. In VS Code the list opens behind the quotation mark, and behind
+  a blank where a word has to follow; for the first word of a line in a longer text press Ctrl+Space. Rider takes the
+  list from packages since its version 2025.2.
 - **The parts of a text have colors** in Visual Studio and VS Code: instructions, registers, C#'s variables, numbers.
 
 The checks of the build are the same, and what only an assembler knows, such as operands that an instruction does not
