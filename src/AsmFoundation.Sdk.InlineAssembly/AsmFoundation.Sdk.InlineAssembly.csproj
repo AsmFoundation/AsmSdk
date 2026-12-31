@@ -90,6 +90,6 @@
       <_AsmMissing Include="@(_AsmMachine)" Exclude="@(_AsmStaged)" />
       <None Include="$(_AsmStagedTools)%(_AsmStaged.Identity)/tools/%(_AsmStaged.Nasm);$(_AsmStagedTools)%(_AsmStaged.Identity)/tools/%(_AsmStaged.LlvmMc);$(_AsmStagedTools)%(_AsmStaged.Identity)/tools/LICENSE.nasm.txt;$(_AsmStagedTools)%(_AsmStaged.Identity)/tools/LICENSE.llvm.txt" Pack="true" PackagePath="tools/%(_AsmStaged.Identity)/" />
     </ItemGroup>
-    <Error Condition="'@(_AsmStaged)' == '' or ('$(AsmAllMachines)' == 'true' and '@(_AsmMissing)' != '')" Code="SDK0002" Text="No assemblers for @(_AsmMissing, ', ') in $(_AsmStagedTools). On each of these machines run: dotnet run toolchain/fetch.cs" />
+    <Error Condition="'@(_AsmStaged)' == '' or ('$(AsmAllMachines)' == 'true' and '@(_AsmMissing)' != '')" Code="SDK0002" Text="No assemblers for @(_AsmMissing, ', ') in $(_AsmStagedTools). Each of them can get its own with: dotnet run toolchain/fetch.cs -- --rid &lt;its name&gt;" />
   </Target>
 </Project>
