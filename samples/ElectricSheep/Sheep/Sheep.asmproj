@@ -1,0 +1,9 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Sheep: the jumps of a fractal flame. One function, whose PROTO line gives ../Dream its C# method,
+    Sheep.Flame.Jump. The code is x64 with AVX2 and FMA, for Windows, Linux (glibc and musl) and macOS.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;osx-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+</Project>

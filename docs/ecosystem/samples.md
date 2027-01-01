@@ -34,7 +34,13 @@ showing one thing that assembly can do with the SDK.
 
 Where the table says x64 alone, the project builds for Windows, Linux (glibc and musl) and macOS.
 
-**A WebAssembly version** of most of them runs at the top of their page. It is a small project in the sample's
+**Outside the gallery,** with a README instead of a page:
+
+| Sample | Shows | Runs on |
+|---|---|---|
+| [`ElectricSheep`](https://github.com/AsmFoundation/AsmSdk/tree/main/samples/ElectricSheep) (`Sheep`, `Dream`) | fractal flames: a C# program invents them, and one assembly function moves eight points at a time, two billion jumps for a picture; a check that compares it with two versions in C#, cell for cell | x64 with AVX2 |
+
+**A WebAssembly version** of most of the gallery runs at the top of their page. It is a small project in the sample's
 folder `Page`, and shows one more way for a module to meet its host:
 
 | Sample | Its WebAssembly version |
@@ -129,7 +135,8 @@ its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
   the screensavers' worlds, in which nothing gets lost, equal to the last bit for one thread and for four;
   the exact mistakes the guard names on each platform; one run of the generator for four platforms;
   the Fibers package, and Rain's picture, equal on Windows, Linux and macOS; Silk's engine, bit for
-  bit against C#; the digits of Carry's sum on every CPU, and its page's lists against the program; the calls that Flame's profiler notes, against a program whose calls are known;
+  bit against C#; the digits of Carry's sum on every CPU, and its page's lists against the program; ElectricSheep's films in assembly
+  and C#, and the flock its README shows; the calls that Flame's profiler notes, against a program whose calls are known;
   Sprint's zip, and its pictures against C#; Clear's pictures, byte for byte against C#; the line
   that Tracer names, and every register it saw; Turbo's functions against the ones they replace in
   four builds of FFmpeg, and a film converted with both; the WebAssembly versions against the same

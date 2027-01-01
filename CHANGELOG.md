@@ -64,6 +64,10 @@ Each SDK release names the one it was tested with.
     `samples/consumers/Rain`, which uses it.
   - `samples/Silk`: `silk.cs`, one C# file that names an assembly project with `#:project`.
   - `ExampleGalleryTests` checks what their pages say, on all five build machines.
+- **`samples/ElectricSheep` draws fractal flames.** A C# program invents them and throws most of its ideas
+  away; an assembly function moves eight points at a time from mirror to mirror, two billion jumps for one
+  picture. Its `check` compares the assembly with a plain C# loop and with .NET's SIMD types, cell for
+  cell. It builds with 0.5.0.
 - **Three screensavers open the Examples.** `samples/Screensavers` is one page with F11 for the full screen and
   three WebAssembly modules, each of which keeps a whole world moving on all cores: *Every pixel is real*
   (up to 33 million grains that fall, flow and burn), *The Horde* (a million bodies that climb over each other and over

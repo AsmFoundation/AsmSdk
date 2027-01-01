@@ -6,6 +6,7 @@ artifacts/
 docs/_site/
 # What the samples make when they are run as their pages say
 samples/Silk/*.png
+samples/ElectricSheep/**/*.bmp
 samples/Postcard/out/
 samples/Clear/clear.mp4
 samples/Flame/flame.html
