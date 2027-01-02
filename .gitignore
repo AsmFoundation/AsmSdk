@@ -7,6 +7,10 @@ docs/_site/
 # What the samples make when they are run as their pages say
 samples/Silk/*.png
 samples/ElectricSheep/**/*.bmp
+samples/RubberDucks/Ducks/data/
+samples/RubberDucks/**/*.bmp
+samples/StarryNight/Night/*.png
+samples/StarryNight/Night/*.jpg
 samples/Postcard/out/
 samples/Clear/clear.mp4
 samples/Flame/flame.html

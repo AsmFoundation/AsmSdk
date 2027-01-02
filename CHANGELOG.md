@@ -68,6 +68,15 @@ Each SDK release names the one it was tested with.
   away; an assembly function moves eight points at a time from mirror to mirror, two billion jumps for one
   picture. Its `check` compares the assembly with a plain C# loop and with .NET's SIMD types, cell for
   cell. It builds with 0.5.0.
+- **`samples/StarryNight` repaints a picture in words.** Every word is the name of the color it stands on and runs along
+  the brushstroke that was there. SQLite finds the names with `vec_distance`, the extension of `samples/Colors`, which the
+  program uses as it is; its `race` holds the extension against a C# lambda and against C# function pointers. It builds
+  with 0.5.0.
+- **`samples/RubberDucks` throws a million bath toys into all oceans at once.** They drift through the real currents, ice
+  and winds from 1992 on, which C# fetches from two reanalyses, and after ten years they have found the five garbage
+  patches of the world; the nets of real ships, buoys and a schooner in the ice say how good that sea is. An assembly
+  function moves eight toys at a time, and a `check` compares it with two versions in C#, bit for bit. It builds with
+  0.5.0.
 - **Three screensavers open the Examples.** `samples/Screensavers` is one page with F11 for the full screen and
   three WebAssembly modules, each of which keeps a whole world moving on all cores: *Every pixel is real*
   (up to 33 million grains that fall, flow and burn), *The Horde* (a million bodies that climb over each other and over

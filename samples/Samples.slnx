@@ -69,6 +69,14 @@
     <Project Path="ElectricSheep/Sheep/Sheep.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
     <Project Path="ElectricSheep/Dream/Dream.csproj" />
   </Folder>
+  <!-- A million bath toys in all oceans, and van Gogh's night in words. Two programs with a README each, outside the gallery. -->
+  <Folder Name="/RubberDucks/">
+    <Project Path="RubberDucks/Flotsam/Flotsam.asmproj" Type="13B669BE-BB05-4DDF-9536-439F39A36129" />
+    <Project Path="RubberDucks/Ducks/Ducks.csproj" />
+  </Folder>
+  <Folder Name="/StarryNight/">
+    <Project Path="StarryNight/Night/Night.csproj" />
+  </Folder>
   <!-- The Wasm Demos' kernels (docs/demos): browser-wasm modules, which every build machine builds
        with the bundled llvm-mc and wasm-ld. -->
   <Folder Name="/WasmDemos/">

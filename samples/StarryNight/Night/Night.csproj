@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Night: repaints a picture in the names of its colors. It asks SQLite which name is nearest, and SQLite asks ../../Colors/Vec, the
+    extension in assembly that the ProjectReference builds and puts next to the program.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="SkiaSharp" Version="4.157.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.157.0" />
+    <ProjectReference Include="../../Colors/Vec/Vec.asmproj" />
+    <None Include="../../Colors/App/colors.txt" Link="colors.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="words.ttf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

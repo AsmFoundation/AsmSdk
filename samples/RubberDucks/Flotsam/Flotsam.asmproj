@@ -1,0 +1,10 @@
+<Project Sdk="AsmFoundation.Sdk">
+  <!--
+    Flotsam: one hour on the world's ocean for a crowd of bath toys. One function, whose PROTO and STRUCT lines give ../Ducks its C#
+    method and its two structs: Flotsam.Drift.Hour, Flotsam.Sea and Flotsam.Raft. The code is x64 with AVX2 and FMA, for Windows, Linux
+    (glibc and musl) and macOS.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;osx-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+</Project>

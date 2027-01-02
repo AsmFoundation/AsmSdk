@@ -39,6 +39,8 @@ Where the table says x64 alone, the project builds for Windows, Linux (glibc and
 | Sample | Shows | Runs on |
 |---|---|---|
 | [`ElectricSheep`](https://github.com/AsmFoundation/AsmSdk/tree/main/samples/ElectricSheep) (`Sheep`, `Dream`) | fractal flames: a C# program invents them, and one assembly function moves eight points at a time, two billion jumps for a picture; a check that compares it with two versions in C#, cell for cell | x64 with AVX2 |
+| [`RubberDucks`](https://github.com/AsmFoundation/AsmSdk/tree/main/samples/RubberDucks) (`Flotsam`, `Ducks`) | a million bath toys on their way through all oceans, from a day in 1992 on: a table that C# makes of fetched currents, ice and winds and one assembly function reads, for eight toys at a time; two `STRUCT` lines that both sides share | x64 with AVX2 |
+| [`StarryNight`](https://github.com/AsmFoundation/AsmSdk/tree/main/samples/StarryNight) (`Night`) | van Gogh's night, repainted in the names of its colors: the SQLite extension of `Colors` in a second program, which references its project, beside the same function as a C# lambda and with C# function pointers | Windows, Linux and macOS, x64 and ARM64 |
 
 **A WebAssembly version** of most of the gallery runs at the top of their page. It is a small project in the sample's
 folder `Page`, and shows one more way for a module to meet its host:
@@ -136,7 +138,7 @@ its tests (712 at 0.5.0, besides 5 that pin known bugs) checks one expectation:
   the exact mistakes the guard names on each platform; one run of the generator for four platforms;
   the Fibers package, and Rain's picture, equal on Windows, Linux and macOS; Silk's engine, bit for
   bit against C#; the digits of Carry's sum on every CPU, and its page's lists against the program; ElectricSheep's films in assembly
-  and C#, and the flock its README shows; the calls that Flame's profiler notes, against a program whose calls are known;
+  and C#, and the flock its README shows; RubberDucks' ways through the water, in assembly and C#, bit for bit; StarryNight's words, with SQLite's function in assembly and C#; the calls that Flame's profiler notes, against a program whose calls are known;
   Sprint's zip, and its pictures against C#; Clear's pictures, byte for byte against C#; the line
   that Tracer names, and every register it saw; Turbo's functions against the ones they replace in
   four builds of FFmpeg, and a film converted with both; the WebAssembly versions against the same
